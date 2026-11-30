@@ -1,25 +1,57 @@
 package cz.bazar.android.ui
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.View
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.fragment.app.Fragment
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import cz.bazar.android.R
+import cz.bazar.android.api.BazarClient
 
 /** Hlavní obrazovka se spodní navigací (domů / hledat / prodat / oblíbené / více). */
 class MainActivity : AppCompatActivity() {
+
+    private lateinit var nav: BottomNavigationView
+    private var pendingTabId: Int? = null
+
+    private val authLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode == RESULT_OK) {
+                pendingTabId?.let { tabId ->
+                    nav.selectedItemId = tabId
+                }
+            }
+            pendingTabId = null
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        val nav = findViewById<BottomNavigationView>(R.id.bottom_nav)
+        nav = findViewById(R.id.bottom_nav)
+
+        val client = BazarClient(this)
+
         findViewById<View>(R.id.brandbar).setOnClickListener {
             nav.selectedItemId = R.id.tab_home
         }
 
         nav.setOnItemSelectedListener { item ->
+            val protectedTab =
+                item.itemId == R.id.tab_sell ||
+                        item.itemId == R.id.tab_fav
+
+            if (protectedTab && !client.isLoggedIn()) {
+                pendingTabId = item.itemId
+
+                authLauncher.launch(
+                    Intent(this, AuthActivity::class.java)
+                )
+                return@setOnItemSelectedListener false
+            }
+
             val fragment: Fragment = when (item.itemId) {
                 R.id.tab_search -> SearchFragment()
                 R.id.tab_sell -> SellFragment()
@@ -33,7 +65,8 @@ class MainActivity : AppCompatActivity() {
             true
         }
 
-        // Při rotaci necháme fragment obnovit systém, jinak vložíme feed.
-        if (savedInstanceState == null) nav.selectedItemId = R.id.tab_home
+        if (savedInstanceState == null) {
+            nav.selectedItemId = R.id.tab_home
+        }
     }
 }

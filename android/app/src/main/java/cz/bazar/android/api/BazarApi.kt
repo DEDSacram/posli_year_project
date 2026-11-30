@@ -25,8 +25,7 @@ interface BazarApi {
 
     // ---------- autentizace ----------
     @POST("auth/register")
-    fun register(@Body body: Map<String, Any>): Call<JsonObject>
-
+    fun register(@Body body: Map<String, @JvmSuppressWildcards Any>): Call<JsonObject>
     @POST("auth/login")
     fun login(@Body body: Map<String, String>): Call<JsonObject>
 
