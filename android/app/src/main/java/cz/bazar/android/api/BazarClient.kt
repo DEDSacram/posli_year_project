@@ -59,7 +59,7 @@ class BazarClient(context: Context) {
         prefs.edit().remove(KEY_USER_ID).remove(KEY_TOKEN).remove(KEY_REFRESH).apply()
     }
 
-    fun isLoggedIn(): Boolean = token() != null
+    fun isLoggedIn(): Boolean = !token().isNullOrBlank()
 
     /** Přidá `Authorization: Bearer …` ke každému požadavku s uloženým tokenem. */
     private class AuthInterceptor(private val prefs: SharedPreferences) : Interceptor {
