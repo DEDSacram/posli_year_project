@@ -33,6 +33,9 @@ class DetailActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_detail)
         client = BazarClient(this)
+        findViewById<View>(R.id.btn_back).setOnClickListener {
+            finish()
+        }
         listingId = intent.getLongExtra("id", -1)
         load()
     }
