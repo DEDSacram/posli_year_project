@@ -37,6 +37,9 @@ class DealsActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_deals)
         client = BazarClient(this)
+        findViewById<View>(R.id.btn_back).setOnClickListener {
+            finish()
+        }
         setTitle(R.string.deals)
 
         if (!client.isLoggedIn()) {

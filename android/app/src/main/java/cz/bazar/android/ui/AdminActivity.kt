@@ -40,6 +40,9 @@ class AdminActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_admin)
         client = BazarClient(this)
+        findViewById<View>(R.id.btn_back).setOnClickListener {
+            finish()
+        }
         setTitle(R.string.admin)
 
         if (!client.isLoggedIn()) {

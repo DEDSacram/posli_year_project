@@ -3,6 +3,7 @@ package cz.bazar.android.ui
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
@@ -22,6 +23,9 @@ class ProfileActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_profile)
         val client = BazarClient(this)
+        findViewById<View>(R.id.btn_back).setOnClickListener {
+            finish()
+        }
         val id = intent.getLongExtra("id", -1)
 
         client.api().user(id).enqueue(

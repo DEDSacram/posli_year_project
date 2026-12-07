@@ -32,6 +32,9 @@ class AuthActivity : AppCompatActivity() {
 
         client = BazarClient(this)
 
+        findViewById<View>(R.id.btn_back).setOnClickListener {
+            finish()
+        }
         val email = findViewById<EditText>(R.id.email)
         val password = findViewById<EditText>(R.id.password)
         val confirmPassword = findViewById<EditText>(R.id.confirm_password)
