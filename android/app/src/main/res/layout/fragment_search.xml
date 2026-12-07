@@ -6,6 +6,7 @@
     android:orientation="vertical"
     android:padding="12dp">
 
+    <!-- Hlavní vyhledávání -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -28,71 +29,89 @@
 
     </LinearLayout>
 
-    <LinearLayout
+    <!-- Tlačítko filtrů -->
+    <Button
+        android:id="@+id/toggle_filters"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:layout_marginTop="4dp">
+        android:layout_marginTop="4dp"
+        android:text="⌄ Zobrazit filtry" />
 
-        <Spinner
-            android:id="@+id/category"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1" />
-
-        <Spinner
-            android:id="@+id/sort"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1" />
-
-    </LinearLayout>
-
+    <!-- Filtry -->
     <LinearLayout
+        android:id="@+id/filters_box"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:layout_marginTop="4dp">
+        android:orientation="vertical"
+        android:visibility="gone">
 
-        <EditText
-            android:id="@+id/zip"
-            android:layout_width="0dp"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:hint="@string/zip_hint"
-            android:inputType="number" />
+            android:orientation="horizontal"
+            android:layout_marginTop="4dp">
 
-        <EditText
-            android:id="@+id/radius"
-            android:layout_width="0dp"
+            <Spinner
+                android:id="@+id/category"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1" />
+
+            <Spinner
+                android:id="@+id/sort"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1" />
+
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:hint="@string/radius_hint"
-            android:inputType="numberDecimal" />
+            android:orientation="horizontal"
+            android:layout_marginTop="4dp">
 
-    </LinearLayout>
+            <EditText
+                android:id="@+id/zip"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:hint="@string/zip_hint"
+                android:inputType="number" />
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:layout_marginTop="4dp">
+            <EditText
+                android:id="@+id/radius"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:hint="@string/radius_hint"
+                android:inputType="numberDecimal" />
 
-        <EditText
-            android:id="@+id/minPrice"
-            android:layout_width="0dp"
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:hint="Cena od"
-            android:inputType="number" />
+            android:orientation="horizontal"
+            android:layout_marginTop="4dp">
 
-        <EditText
-            android:id="@+id/maxPrice"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:hint="Cena do"
-            android:inputType="number" />
+            <EditText
+                android:id="@+id/minPrice"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:hint="Cena od"
+                android:inputType="number" />
+
+            <EditText
+                android:id="@+id/maxPrice"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:hint="Cena do"
+                android:inputType="number" />
+
+        </LinearLayout>
 
     </LinearLayout>
 
@@ -106,7 +125,8 @@
     <ListView
         android:id="@+id/list"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
         android:dividerHeight="8dp"
         android:layout_marginTop="4dp" />
 
