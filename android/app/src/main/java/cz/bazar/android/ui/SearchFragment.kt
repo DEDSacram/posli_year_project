@@ -7,6 +7,7 @@ import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.ProgressBar
 import android.widget.Spinner
@@ -43,6 +44,7 @@ class SearchFragment : Fragment() {
     ): View {
         val view = inflater.inflate(R.layout.fragment_search, container, false)
         client = BazarClient(requireContext())
+
         query = view.findViewById(R.id.q)
         zip = view.findViewById(R.id.zip)
         radius = view.findViewById(R.id.radius)
@@ -53,22 +55,55 @@ class SearchFragment : Fragment() {
         progress = view.findViewById(R.id.progress)
         empty = view.findViewById(R.id.empty)
 
+        // Rozbalování a schovávání filtrů
+        val filtersBox = view.findViewById<LinearLayout>(R.id.filters_box)
+        val toggleFilters = view.findViewById<Button>(R.id.toggle_filters)
+
+        toggleFilters.setOnClickListener {
+            val expanded = filtersBox.visibility != View.VISIBLE
+
+            filtersBox.visibility = if (expanded) {
+                View.VISIBLE
+            } else {
+                View.GONE
+            }
+
+            toggleFilters.text = if (expanded) {
+                "⌃ Skrýt filtry"
+            } else {
+                "⌄ Zobrazit filtry"
+            }
+        }
+
         category.adapter = ArrayAdapter(
-            requireContext(), android.R.layout.simple_spinner_dropdown_item, CAT_LABELS,
+            requireContext(),
+            android.R.layout.simple_spinner_dropdown_item,
+            CAT_LABELS,
         )
+
         sort.adapter = ArrayAdapter(
-            requireContext(), android.R.layout.simple_spinner_dropdown_item, SORT_LABELS,
+            requireContext(),
+            android.R.layout.simple_spinner_dropdown_item,
+            SORT_LABELS,
         )
 
         adapter = ListingAdapter(requireContext(), client.baseUrl()) { item ->
             DetailActivity.open(requireContext(), J.lng(item, "id"))
         }
+
         view.findViewById<ListView>(R.id.list).adapter = adapter
 
-        view.findViewById<Button>(R.id.go).setOnClickListener { run() }
-        query.setOnEditorActionListener { _, _, _ -> run(); true }
+        view.findViewById<Button>(R.id.go).setOnClickListener {
+            run()
+        }
+
+        query.setOnEditorActionListener { _, _, _ ->
+            run()
+            true
+        }
 
         prefillZip()
+
         return view
     }
 
@@ -83,7 +118,10 @@ class SearchFragment : Fragment() {
                 }
 
                 // Host nebo chyba: filtr funguje i bez profilu, nic nehlásíme.
-                override fun onFailure(call: retrofit2.Call<JsonObject>, t: Throwable) = Unit
+                override fun onFailure(
+                    call: retrofit2.Call<JsonObject>,
+                    t: Throwable,
+                ) = Unit
             },
         )
     }
@@ -91,6 +129,7 @@ class SearchFragment : Fragment() {
     private fun run() {
         val params = LinkedHashMap<String, String>()
         val text = query.text.toString().trim()
+
         if (text.isNotEmpty()) params["q"] = text
         params["category"] = CATS[category.selectedItemPosition]
         params["sort"] = SORTS[sort.selectedItemPosition]
@@ -107,7 +146,7 @@ class SearchFragment : Fragment() {
                 android.widget.Toast.makeText(
                     requireContext(),
                     "Zkontroluj zadané cenové rozmezí.",
-                    android.widget.Toast.LENGTH_SHORT
+                    android.widget.Toast.LENGTH_SHORT,
                 ).show()
                 return
             }
@@ -119,6 +158,7 @@ class SearchFragment : Fragment() {
             fetch(params)
             return
         }
+
         // PSČ → souřadnice, pak dotaz s okruhem.
         client.api().zip(z).enqueue(
             object : Ui<JsonObject>(requireActivity(), "PSČ nenalezeno") {
@@ -145,20 +185,37 @@ class SearchFragment : Fragment() {
 
                 override fun ok(body: JsonObject) {
                     if (!isAdded) return
+
                     adapter.set(J.data(body))
-                    empty.visibility = if (adapter.count == 0) View.VISIBLE else View.GONE
+                    empty.visibility = if (adapter.count == 0) {
+                        View.VISIBLE
+                    } else {
+                        View.GONE
+                    }
                 }
             },
         )
     }
 
     companion object {
-        /** Hodnoty pro API; `CAT_LABELS` jsou popisky ve stejném pořadí. */
-        val CATS = arrayOf("", "elektronika", "sport", "nabytok", "moda", "auto", "dum", "ostatni")
-        val CAT_LABELS = arrayOf(
-            "Vše", "Elektronika", "Sport", "Nábytek", "Móda", "Auto-moto", "Dům a zahrada", "Ostatní",
+        /** Hodnoty pro API; CAT_LABELS jsou popisky ve stejném pořadí. */
+        val CATS = arrayOf(
+            "", "elektronika", "sport", "nabytok",
+            "moda", "auto", "dum", "ostatni",
         )
-        val SORTS = arrayOf("relevance", "newest", "priceAsc", "priceDesc")
-        val SORT_LABELS = arrayOf("Relevance", "Nejnovější", "Od nejlevnějšího", "Od nejdražšího")
+
+        val CAT_LABELS = arrayOf(
+            "Vše", "Elektronika", "Sport", "Nábytek",
+            "Móda", "Auto-moto", "Dům a zahrada", "Ostatní",
+        )
+
+        val SORTS = arrayOf(
+            "relevance", "newest", "priceAsc", "priceDesc",
+        )
+
+        val SORT_LABELS = arrayOf(
+            "Relevance", "Nejnovější",
+            "Od nejlevnějšího", "Od nejdražšího",
+        )
     }
 }
