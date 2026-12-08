@@ -27,6 +27,14 @@ class TransactionLifecycleIT extends AbstractIntegrationTest {
     return new Party(acc, listingId);
   }
 
+  /** Samostatný inzerát téhož prodávajícího (stejná cena 2000 jako u party()). */
+  private long newListing(String title, Party seller) {
+    return post("/listings", Map.of(
+        "title", title, "description", "Popis", "priceCzk", 2000,
+        "category", "Jiné", "condition", "dobrý", "city", "Praha"), seller.account().token())
+        .get("id").asLong();
+  }
+
   @Test
   void reserveCompleteAndReviewFlow() {
     Party seller = party("flow-seller@t.cz", "private");
@@ -147,19 +155,24 @@ class TransactionLifecycleIT extends AbstractIntegrationTest {
   @Test
   void dealOverviewAggregatesSellerAndIncludesEarnedRating() {
     Party seller = party("ov-seller@t.cz", "private");
+    // inzerát po dokončení obchodu přechází do stavu completed a už se nedá
+    // rezervovat, takže každý obchod potřebuje vlastní inzerát
+    long listingA = seller.listingId();
+    long listingB = newListing("Druhý inzerát přehledu", seller);
+    long listingC = newListing("Třetí inzerát přehledu", seller);
 
     // dva dokončené obchody, jeden zrušený
     for (int i = 0; i < 2; i++) {
       Account buyer = registerAccount("ov-buyer" + i + "@t.cz", "private");
-      long txId = post("/transactions", Map.of("listingId", seller.listingId()), buyer.token())
-          .get("id").asLong();
+      long txId = post("/transactions",
+          Map.of("listingId", i == 0 ? listingA : listingB), buyer.token()).get("id").asLong();
       post("/transactions/" + txId + "/complete", null, seller.account().token());
       post("/transactions/" + txId + "/review",
           Map.of("rating", i == 0 ? 5 : 4, "text", "dobrý obchod"), buyer.token());
     }
     Account canceller = registerAccount("ov-buyer-x@t.cz", "private");
     long cancelledTx = post("/transactions",
-        Map.of("listingId", seller.listingId()), canceller.token()).get("id").asLong();
+        Map.of("listingId", listingC), canceller.token()).get("id").asLong();
     post("/transactions/" + cancelledTx + "/cancel", null, seller.account().token());
 
     JsonNode overview = get("/transactions/overview", seller.account().token());
@@ -184,6 +197,47 @@ class TransactionLifecycleIT extends AbstractIntegrationTest {
     assertThat(get("/transactions/mine?role=seller", buyer.token()).get("data")).isEmpty();
     assertThat(get("/transactions/mine?role=seller", seller.account().token()).get("data")).hasSize(1);
     assertThat(get("/transactions/mine", seller.account().token()).get("data")).hasSize(1);
+  }
+
+  @Test
+  void completedListingIsHiddenFromPublicButVisibleToParticipants() {
+    Account sellerAcc = registerAccount("vis-seller@t.cz", "private");
+    fillSellerProfile(sellerAcc.token(), "private");
+    Account buyer = registerAccount("vis-buyer@t.cz", "private");
+    Account stranger = registerAccount("vis-stranger@t.cz", "private");
+
+    // unikátní titulek/slůvko izoluje test od ostatních IT tříd sdílejících databázi
+    long listingId = post("/listings", Map.of(
+        "title", "Viditelny obchod 7788", "description", "Popis", "priceCzk", 2000,
+        "category", "Jiné", "condition", "dobrý", "city", "Praha"), sellerAcc.token())
+        .get("id").asLong();
+    assertThat(idsOf(get("/listings/search?q=Viditelny", null))).contains(listingId);
+
+    long txId = post("/transactions", Map.of("listingId", listingId), buyer.token())
+        .get("id").asLong();
+    assertThat(post("/transactions/" + txId + "/complete", null, sellerAcc.token())
+        .get("status").asText()).isEqualTo("completed");
+
+    // cizí inzerát po dokončení nevidí — 404 s LISTING_NOT_FOUND
+    ResponseEntity<String> outsider = exchange(HttpMethod.GET, "/listings/" + listingId, null,
+        stranger.token());
+    assertThat(outsider.getStatusCode().value()).isEqualTo(404);
+    assertThat(body(outsider).get("code").asText()).isEqualTo("LISTING_NOT_FOUND");
+
+    // prodejce a kupující inzerát dál vidí (ve stavu completed)
+    assertThat(get("/listings/" + listingId, sellerAcc.token()).get("status").asText())
+        .isEqualTo("completed");
+    assertThat(get("/listings/" + listingId, buyer.token()).get("status").asText())
+        .isEqualTo("completed");
+
+    // ve vyhledávání už není — search filtruje pouze inzeráty se stavem active
+    assertThat(idsOf(get("/listings/search?q=Viditelny", null))).doesNotContain(listingId);
+  }
+
+  private static java.util.List<Long> idsOf(JsonNode page) {
+    java.util.List<Long> ids = new java.util.ArrayList<>();
+    for (JsonNode n : page.get("data")) ids.add(n.get("id").asLong());
+    return ids;
   }
 
   @Test

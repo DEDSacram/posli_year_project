@@ -179,11 +179,41 @@ class TransactionServiceTest {
     SaleTransaction t = tx("reserved", "private", null);
     when(transactions.findById(50L)).thenReturn(Optional.of(t));
     when(transactions.save(any())).thenAnswer(inv -> inv.getArgument(0));
+    Listing l = new Listing();
+    l.setId(7L);
+    l.setStatus("active");
+    when(listings.findById(7L)).thenReturn(Optional.of(l));
 
     var out = service.toMap(service.complete(50L));
 
     assertThat(out.get("status")).isEqualTo("completed");
     assertThat((OffsetDateTime) t.getCompletedAt()).isNotNull();
+    // dokončená transakce zároveň označí inzerát jako dokončený
+    assertThat(l.getStatus()).isEqualTo("completed");
+    verify(listings).save(l);
+  }
+
+  @Test
+  void completeFailsWhenListingMissing() {
+    when(current.require()).thenReturn(user(1L));
+    SaleTransaction t = tx("reserved", "private", null);
+    when(transactions.findById(50L)).thenReturn(Optional.of(t));
+    when(transactions.save(any())).thenAnswer(inv -> inv.getArgument(0));
+    when(listings.findById(7L)).thenReturn(Optional.empty());
+
+    assertThatThrownBy(() -> service.complete(50L))
+        .isInstanceOf(ApiException.class)
+        .satisfies(e -> assertThat(((ApiException) e).getCode()).isEqualTo("LISTING_NOT_FOUND"));
+  }
+
+  @Test
+  void completeTwiceIsRejected() {
+    when(current.require()).thenReturn(user(1L));
+    when(transactions.findById(50L)).thenReturn(Optional.of(tx("completed", "private", OffsetDateTime.now())));
+
+    assertThatThrownBy(() -> service.complete(50L))
+        .isInstanceOf(ApiException.class)
+        .satisfies(e -> assertThat(((ApiException) e).getCode()).isEqualTo("INVALID_STATUS"));
   }
 
   @Test
