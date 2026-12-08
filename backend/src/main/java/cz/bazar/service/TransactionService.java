@@ -108,6 +108,10 @@ public class TransactionService {
       throw ApiException.badRequest("WITHDRAWAL_EXPIRED",
           "Lhůta 14 dní pro odstoupení už uplynula.");
     t.setStatus("withdrawn");
+    // TODO: withdrawn obchod nenechává inzerát znovu veřejný — zůstává ve stavu
+    // completed a zmizí z vyhledávání, i když k prodeji nakonec nedošlo.
+    // Obnovení inzerátu do stavu active (a zohlednění withdrawn transakcí v
+    // canViewCompleted) je otevřená otázka k řešení.
     t.setWithdrawnAt(OffsetDateTime.now());
     t.setWithdrawalReason(reason);
     SaleTransaction saved = transactions.save(t);
