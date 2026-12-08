@@ -1,5 +1,7 @@
 package cz.bazar.controller;
 
+import cz.bazar.crypto.envelope.KeyRegistryService;
+import cz.bazar.crypto.envelope.LegacyMigrationService;
 import cz.bazar.dto.Dtos.BlockRequest;
 import cz.bazar.dto.Dtos.DisputeResolve;
 import cz.bazar.dto.Dtos.VerificationDecision;
@@ -28,12 +30,16 @@ public class AdminController {
   private final AdminService admin;
   private final AuditService audit;
   private final CurrentUserService current;
+  private final LegacyMigrationService legacyMigration;
+  private final KeyRegistryService keyRegistry;
 
   public AdminController(ModerationService moderation, Dac7Service dac7, DisputeService disputes,
                          SellerService sellers, AdminService admin, AuditService audit,
-                         CurrentUserService current) {
+                         CurrentUserService current, LegacyMigrationService legacyMigration,
+                         KeyRegistryService keyRegistry) {
     this.moderation = moderation; this.dac7 = dac7; this.disputes = disputes;
     this.sellers = sellers; this.admin = admin; this.audit = audit; this.current = current;
+    this.legacyMigration = legacyMigration; this.keyRegistry = keyRegistry;
   }
 
   // ---------- moderace ----------
@@ -155,5 +161,39 @@ public class AdminController {
       res.setHeader("Content-Disposition", "attachment; filename=\"dac7-" + year + suffix + ".csv\"");
       res.getWriter().write(detail ? dac7.exportSalesCsv(year) : dac7.exportCsv(year));
     }
+  }
+
+  // ---------- správa šifrování (DEK/KEK) ----------
+
+  /** Stav envelope šifrování: KEK provider, aktivní DEK, počet zbývajících legacy polí. */
+  @GetMapping("/encryption/status")
+  public Map<String, Object> encryptionStatus() {
+    Map<String, Object> m = new java.util.LinkedHashMap<>(keyRegistry.status());
+    m.putAll(legacyMigration.status());
+    return m;
+  }
+
+  /**
+   * Ruční spuštění migrace legacy dat (globální klíč → DEK). Idempotentní —
+   * lze volit opakovaně; už migrovaná data se nepřepisují.
+   */
+  @PostMapping("/encryption/migrate")
+  public Map<String, Object> migrateLegacy() {
+    Long adminId = current.require().getId();
+    Map<String, Object> result = legacyMigration.migrateNow();
+    audit.log(adminId, "ENCRYPTION_LEGACY_MIGRATE", "encryption", null);
+    return result;
+  }
+
+  /**
+   * Rotace DEK: nový aktivní DEK, starý se archivuje (staré bloby se dál dešifrují
+   * jeho hlavičkou key_id). Data se nepřešifrovávají — rotace je lehká operace.
+   */
+  @PostMapping("/encryption/rotate-dek")
+  public Map<String, Object> rotateDek() {
+    Long adminId = current.require().getId();
+    long newKeyId = keyRegistry.rotateDek();
+    audit.log(adminId, "ENCRYPTION_ROTATE_DEK", "encryption", newKeyId);
+    return Map.of("newActiveKeyId", newKeyId);
   }
 }

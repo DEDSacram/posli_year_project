@@ -1,6 +1,6 @@
 package cz.bazar.service;
 
-import cz.bazar.crypto.AesGcmService;
+import cz.bazar.crypto.envelope.TestSupport;
 import cz.bazar.domain.Listing;
 import cz.bazar.domain.SellerTaxProfile;
 import cz.bazar.domain.User;
@@ -13,7 +13,6 @@ import org.junit.jupiter.api.Test;
 
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.Optional;
 import java.util.List;
 
@@ -29,7 +28,7 @@ class Dac7ServiceTest {
   private SellerTaxProfileRepository profiles;
   private ListingRepository listings;
   private Dac7Service service;
-  private AesGcmService crypto;
+  private cz.bazar.crypto.envelope.EnvelopeCryptoService crypto;
 
   @BeforeEach
   void setUp() {
@@ -37,8 +36,7 @@ class Dac7ServiceTest {
     users = mock(UserRepository.class);
     profiles = mock(SellerTaxProfileRepository.class);
     listings = mock(ListingRepository.class);
-    byte[] key = new byte[32];
-    crypto = new AesGcmService(Base64.getEncoder().encodeToString(key));
+    crypto = TestSupport.newEnvelopeCrypto();
     service = new Dac7Service(transactions, users, profiles, listings, crypto);
   }
 
@@ -200,8 +198,10 @@ class Dac7ServiceTest {
   }
 
   @Test
-  void undecryptableProfileDoesNotBreakTheWholeExport() {
-    // Data zašifrovaná jiným klíčem nesmí shodit celý výkaz.
+  void undecryptableProfileFailsTheExportLoudly() {
+    // Regrese na tichý catch: stará verze polyhla kryptografickou chybu a do
+    // výkazu tichem zkopírovala prázdnou hodnotu. Nově selhání dešifrace
+    // = vyjímka a pád celého exportu (DAC7 výkaz nesmí obsahovat nesmysly).
     when(transactions.aggregateBySellerAndYear(anyInt()))
         .thenReturn(agg(1L, 30L, 1000L));
     seller(1L, "a@test.cz");
@@ -210,7 +210,9 @@ class Dac7ServiceTest {
     broken.setFullName("not-encrypted".getBytes(java.nio.charset.StandardCharsets.UTF_8));
     when(profiles.findById(1L)).thenReturn(java.util.Optional.of(broken));
 
-    assertThat(service.collect(2025).get(0).fullName()).isEmpty();
+    assertThatThrownBy(() -> service.collect(2025))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("Dešifrování selhalo");
   }
 
   private static Listing listing(String title) {

@@ -1,6 +1,6 @@
 package cz.bazar.service;
 
-import cz.bazar.crypto.AesGcmService;
+import cz.bazar.crypto.envelope.EnvelopeCryptoService;
 import cz.bazar.domain.Listing;
 import cz.bazar.domain.SaleTransaction;
 import cz.bazar.domain.SellerTaxProfile;
@@ -32,7 +32,7 @@ public class Dac7Service {
   private final UserRepository users;
   private final SellerTaxProfileRepository profiles;
   private final ListingRepository listings;
-  private final AesGcmService crypto;
+  private final EnvelopeCryptoService crypto;
 
   /** Řádek výkazu — jedna obchodující osoba. */
   public record Row(Long userId, String email, String fullName, String taxId, String ico,
@@ -180,14 +180,15 @@ public class Dac7Service {
     return sb.toString();
   }
 
+  /**
+   * Dešifrování pole výkazu. SELHÁNÍ DEŠIFROVÁNÍ = VÝjimka a pád celého exportu —
+   * dřív se chyba polykala a do výkazu se tichem zkopírovala prázdná hodnota,
+   * což je regulátorské riziko (DAC7 výkaz nesmí obsahovat nesmysly).
+   */
   private String dec(byte[] v) {
     if (v == null || v.length == 0) return "";
-    try {
-      String s = crypto.decrypt(v);
-      return s == null ? "" : s;
-    } catch (Exception e) {
-      return ""; // starší šifra po rotaci klíče nesmí shodit celý výkaz
-    }
+    String s = crypto.decrypt(v);
+    return s == null ? "" : s;
   }
 
   private String esc(String s) {

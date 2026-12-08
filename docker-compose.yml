@@ -20,20 +20,70 @@ services:
       - bazar-net
     restart: unless-stopped
 
+  # HashiCorp Vault — drží KEK (master key) pro envelope šifrování.
+  # KEK nikdy neopustí Vault; aplikace smí jen volat transit/encrypt a transit/decrypt.
+  # Při prvním startu se server sama inicializuje, odomkne a nastaví transit klíč
+  # + AppRole (viz vault-config/entrypoint.sh) — stačí docker compose up, žádný
+  # ruční setup. Stav i klíče přežijí restart (named volumy vault-data, vault-secrets).
+  vault:
+    image: hashicorp/vault:1.18
+    container_name: bazar-vault
+    cap_add:
+      - IPC_LOCK # povolí mlock, aby se klíče dostaly na swap
+    environment:
+      VAULT_ADDR: "http://vault:8200"
+      VAULT_API_ADDR: "http://vault:8200"
+      # Volitelné pro existující instalace z předchozích verzí — nová instalace
+      # si klíče vygeneruje sama a uloží do volumu vault-secrets.
+      VAULT_UNSEAL_KEY: "${VAULT_UNSEAL_KEY:-}"
+      VAULT_ROOT_TOKEN: "${VAULT_ROOT_TOKEN:-}"
+    volumes:
+      - vault-data:/vault/data # file storage — PERSISTENT, přežije restart
+      - ./vault-config:/vault/config:ro
+      - vault-secrets:/vault/secrets # init výstup + unseal klíč — named volume
+                                     # (mimo repozitář, správa oprávnění na Dockeru)
+    entrypoint: ["/vault/config/entrypoint.sh"]
+    healthcheck:
+      test: ["CMD-SHELL", "vault status -format=json | grep -qE '\"sealed\"[[:space:]]*:[[:space:]]*false' || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 15s
+    networks:
+      - bazar-net # SDÍLENÁ síť → backend: http://vault:8200
+    restart: unless-stopped
+
   backend:
     build: ./backend
     container_name: bazar-backend
     depends_on:
       db:
         condition: service_healthy
+      vault: # backend startuje až po odomčení Vaultu
+        condition: service_healthy
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-bazar}
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-bazar}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-bazar}
       JWT_SECRET: ${JWT_SECRET:-dev-only-secret-key-min-32-bytes-long-0123456789}
+      # TAX_ENCRYPTION_KEY ZŮSTÁVÁ DOČASNĚ — slouží k přečtení legacy dat při migraci.
+      # Po ověření migrace (0 legacy polí) se odebere.
       TAX_ENCRYPTION_KEY: ${TAX_ENCRYPTION_KEY:-}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@bazar.cz}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      # Envelope šifrování DEK/KEK:
+      VAULT_ENABLED: ${VAULT_ENABLED:-true}
+      VAULT_ADDR: "http://vault:8200"
+      # AppRole credentials — buď z .env (existující instalace), nebo je
+      # backend/entrypoint.sh načte z /vault/secrets/approle.env (nová instalace,
+      # které je vygeneruje Vault kontejner při prvním startu).
+      VAULT_ROLE_ID: ${VAULT_ROLE_ID:-}
+      VAULT_SECRET_ID: ${VAULT_SECRET_ID:-}
+      VAULT_KEY_NAME: ${VAULT_KEY_NAME:-seller-profile-kek}
+      ENCRYPT_MIGRATE_LEGACY: ${ENCRYPT_MIGRATE_LEGACY:-true}
+    volumes:
+      # jen pro čtení: AppRole credentials z bootstrapu Vaultu (viz entrypoint.sh)
+      - vault-secrets:/vault/secrets:ro
     ports:
       - "${BACKEND_PORT:-8080}:8080"
     healthcheck:
@@ -87,3 +137,5 @@ networks:
 
 volumes:
   pgdata:
+  vault-data: # stav Vaultu (file storage) — bez něj by se při restartu ztratila transit klíče
+  vault-secrets: # init.txt + unseal.key — named volume mimo repozitář (stejně jako pgdata)

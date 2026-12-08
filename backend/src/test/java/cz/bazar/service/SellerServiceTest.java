@@ -1,6 +1,6 @@
 package cz.bazar.service;
 
-import cz.bazar.crypto.AesGcmService;
+import cz.bazar.crypto.envelope.TestSupport;
 import cz.bazar.domain.SellerTaxProfile;
 import cz.bazar.domain.User;
 import cz.bazar.exception.ApiException;
@@ -12,7 +12,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
 
 import java.nio.charset.StandardCharsets;
-import java.util.Base64;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.*;
@@ -34,9 +33,8 @@ class SellerServiceTest {
     users = mock(UserRepository.class);
     current = mock(CurrentUserService.class);
     audit = mock(AuditService.class);
-    byte[] key = new byte[32];
-    AesGcmService crypto = new AesGcmService(Base64.getEncoder().encodeToString(key));
-    service = new SellerService(profiles, users, mock(SaleTransactionRepository.class), crypto, current, audit);
+    service = new SellerService(profiles, users, mock(SaleTransactionRepository.class),
+        TestSupport.newEnvelopeCrypto(), current, audit);
   }
 
   private User trader(Long id) {

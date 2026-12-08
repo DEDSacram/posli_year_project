@@ -1,6 +1,6 @@
 package cz.bazar.service;
 
-import cz.bazar.crypto.AesGcmService;
+import cz.bazar.crypto.envelope.EnvelopeCryptoService;
 import cz.bazar.domain.SellerTaxProfile;
 import cz.bazar.domain.User;
 import cz.bazar.dto.Dtos.*;
@@ -30,7 +30,7 @@ public class SellerService {
   private final SellerTaxProfileRepository profiles;
   private final UserRepository users;
   private final SaleTransactionRepository transactions;
-  private final AesGcmService crypto;
+  private final EnvelopeCryptoService crypto;
   private final CurrentUserService current;
   private final AuditService audit;
 
@@ -66,8 +66,10 @@ public class SellerService {
   }
 
   private void validateForType(String type, SellerTaxProfile p) {
-    boolean hasIco = p.getIco() != null && crypto.decrypt(p.getIco()) != null
-        && !crypto.decrypt(p.getIco()).isBlank();
+    // Jedno dešifrování (dřív se volalo 2× — decrypt může být hovor do Vaultu,
+    // DEK se sice drží v cache, ale duplicitní volání je zbytečné).
+    String ico = p.getIco() == null ? null : crypto.decrypt(p.getIco());
+    boolean hasIco = ico != null && !ico.isBlank();
     boolean hasDoc = p.getIdDoc() != null && p.getIdDoc().length > 0;
     if ("trader".equals(type)) {
       if (!hasIco || !hasDoc || !p.isSelfCert()) {
@@ -104,7 +106,8 @@ public class SellerService {
       if (p.getPostalCode() == null) p.setPostalCode(crypto.encrypt("—"));
       if (p.getCountry() == null) p.setCountry(crypto.encrypt("—"));
       if (p.getIban() == null) p.setIban(crypto.encrypt("—"));
-      p.setIdDoc(file.getBytes());
+      // DOKLAD TOTOŽNOSTI SE ULOŽÍ ZŠIFROVANĚ (dřív plaintext — chyba; GDPR/DAC7).
+      p.setIdDoc(crypto.encryptBytes(file.getBytes()));
       // Nový doklad vždy znovu putuje k ověření administrátorem (DSA).
       p.applyVerificationStatus(SellerTaxProfile.STATUS_PENDING);
       p.setVerificationNote(null);

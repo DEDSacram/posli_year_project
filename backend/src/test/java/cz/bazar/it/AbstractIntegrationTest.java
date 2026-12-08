@@ -36,6 +36,8 @@ import java.util.Map;
 public abstract class AbstractIntegrationTest {
 
   static final PostgreSQLContainer<?> DB;
+  /** Dočasný KEK soubor pro IT testy (Vault v testech neběží — viz app.encryption.*). */
+  static final java.nio.file.Path KEK_FILE;
 
   static {
     DB = new PostgreSQLContainer<>(
@@ -49,6 +51,15 @@ public abstract class AbstractIntegrationTest {
         // kontejner umí být ukončen spolu s JVM
       }
     }));
+    try {
+      KEK_FILE = java.nio.file.Files.createTempFile("it-kek", ".bin");
+      byte[] kek = new byte[32];
+      new java.security.SecureRandom().nextBytes(kek);
+      java.nio.file.Files.write(KEK_FILE, kek);
+      KEK_FILE.toFile().deleteOnExit();
+    } catch (java.io.IOException e) {
+      throw new IllegalStateException("Nelze vytvořit dočasný KEK soubor pro testy.", e);
+    }
   }
 
   @DynamicPropertySource
@@ -62,6 +73,9 @@ public abstract class AbstractIntegrationTest {
     // Testy zakládají desítky účtů za sekundu — limity by je zastavily.
     // Jejich chování je pokryto samostatnými testy, ne náhodnou neshodou pořadí.
     r.add("app.rate-limit.enabled", () -> "false");
+    // Envelope šifrování: Vault v IT testech není — DEGRADED lokální KEK soubor.
+    r.add("app.encryption.vault-enabled", () -> "false");
+    r.add("app.encryption.kek-local-file", () -> KEK_FILE.toString());
   }
 
   @LocalServerPort
