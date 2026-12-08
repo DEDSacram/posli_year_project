@@ -51,8 +51,11 @@ class AesGcmServiceTest {
   }
 
   @Test
-  void missingKeyFailsFast() {
-    assertThatThrownBy(() -> new AesGcmService(""))
+  void missingKeyMakesServiceUnavailable() {
+    // Klíč je voluntary: start aplikace nespadne, ale legacy dešifrování hlásí chybu.
+    AesGcmService s = new AesGcmService("");
+    assertThat(s.isAvailable()).isFalse();
+    assertThatThrownBy(() -> s.decrypt(new byte[28]))
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("TAX_ENCRYPTION_KEY");
   }

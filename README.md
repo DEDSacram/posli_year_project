@@ -21,17 +21,46 @@ výkazy DAC7, GDPR).
 ## Rychlé spuštění
 
 ```bash
-cp .env.example .env
-# produkční hodnoty:
-#   JWT_SECRET            – nejméně 32 bajtů (např. openssl rand -hex 32)
-#   TAX_ENCRYPTION_KEY    – base64 32 náhodných bajtů (openssl rand -base64 32)
-#   ADMIN_EMAIL           – e-mail, který má roli administrátora
+cp .env.example .env          # volitelné — výchozí hodnoty stačí pro vývoj
 docker compose up --build -d
-docker compose ps                      # všechny služby healthy
-curl http://localhost:8081/health      # {"status":"UP","db":"UP"}
+docker compose ps                  # všechny služby healthy
+curl http://localhost:8081/health  # {"status":"UP","db":"UP"}
+```
+
+Vault se při prvním startu **inicializuje a nastaví sám** (transit klíč +
+AppRole) — klíče se ukládají do named volumu `vault-secrets` mimo repozitář.
+Žádný ruční setup skript není potřeba.
+
+Doporučené produkční hodnoty v `.env`:
+
+```bash
+#   JWT_SECRET            – nejméně 32 bajtů (např. openssl rand -hex 32)
+#   TAX_ENCRYPTION_KEY    – base64 32 náhodných bajtů (jen pro migraci legacy dat,
+#                           po jejím ověření se odebere)
+#   ADMIN_EMAIL           – e-mail, který má roli administrátora
 ```
 
 Web běží na <http://localhost:3000>, API na <http://localhost:8081>.
+
+### Šifrování citlivých dat (DEK/KEK + Vault)
+
+Daňový profil (`seller_tax_profile`, včetně kopie dokladu totožnosti) se šifruje
+dvouúrovňovou **envelope kryptografií**: data šifruje DEK (AES-256-GCM), DEK je
+uložen jen jako zabalený (`wrapped_dek`) v DB a KEK (master key) žije v **HashiCorp
+Vault Transit** — aplikaci se nikdy nezobrazí v čisté podobě.
+
+- Služba `vault` se při prvním startu sama inicializuje, odomkne a nastaví
+  transit klíč i AppRole s minimálními právy (`vault-config/entrypoint.sh`).
+- AppRole credentials si backend načte ze sdíleného volumu `vault-secrets`
+  (`backend/entrypoint.sh`) — nic se musí zapisovat do `.env`.
+- **Záloha:** unseal klíč uložte mimo repo (heslový správce/trezor):
+  `docker exec bazar-vault cat /vault/secrets/unseal.key`. Bez něj ztrácíte
+  přístup k zašifrovaným datům nevratně.
+
+- Správa klíčů pro administrátory: `GET /admin/encryption/status`,
+  `POST /admin/encryption/rotate-dek`, `POST /admin/encryption/migrate`.
+
+Podrobnosti: [`docs/07-narizeni-a-shoda.md`](docs/07-narizeni-a-shoda.md).
 
 ## Funkce
 

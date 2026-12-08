@@ -1,6 +1,7 @@
 .env
 *.env
 !.env.example
+# Vault — init výstup a unseal klíče nesmějí být v repozitáři
 # Android (lokální a generované)
 /android/local.properties
 /android/.gradle/
@@ -10,3 +11,7 @@
 
 # Backend (build artefakty Mavenu)
 /backend/target/
+
+# IDE (IntelliJ IDEA)
+/.idea/
+/backend/.idea/

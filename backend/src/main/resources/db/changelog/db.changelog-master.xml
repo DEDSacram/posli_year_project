@@ -33,4 +33,7 @@
   <changeSet id="V10__admin_governance" author="bazar">
     <sqlFile path="db/changelog/V10__admin_governance.sql" relativeToChangelogFile="false" splitStatements="true" stripComments="true"/>
   </changeSet>
+  <changeSet id="V11__data_encryption_keys" author="bazar">
+    <sqlFile path="db/changelog/V11__data_encryption_keys.sql" relativeToChangelogFile="false" splitStatements="true" stripComments="true"/>
+  </changeSet>
 </databaseChangeLog>

@@ -41,7 +41,24 @@ app:
     secret: ${JWT_SECRET:dev-only-secret-key-min-32-bytes-long-0123456789}
     access-minutes: 15
     refresh-days: 30
+  # Legacy globální klíč — ZACHOVÁVÁ SE DOČASNĚ kvůli přečtení starých dat při
+  # migraci na DEK/KEK (sekce V11). Po ověření 0 legacy polí se odebere.
   tax-key: ${TAX_ENCRYPTION_KEY:}
+  # Envelope šifrování (DEK/KEK). KEK žije v HashiCorp Vault Transit — aplikace
+  # smí jen encrypt/decrypt/rewrap konkrétního klíče (AppRole policy app-transit).
+  encryption:
+    vault-enabled: ${VAULT_ENABLED:true}
+    vault-addr: ${VAULT_ADDR:http://vault:8200}
+    vault-role-id: ${VAULT_ROLE_ID:}
+    vault-secret-id: ${VAULT_SECRET_ID:}   # jen z prostředí, nikdy v repo!
+    vault-key-name: ${VAULT_KEY_NAME:seller-profile-kek}
+    # Fallback pro dev/test (pokud je Vault vypnutý): soubor s 32B KEKem.
+    # Ve „produkčním“ běhu se má používat Vault — viz docs/06-nasazeni.md.
+    kek-local-file: ${KEK_LOCAL_FILE:}
+    # Migrace legacy dat (globál → DEK) při startu; idempotentní.
+    migrate-legacy: ${ENCRYPT_MIGRATE_LEGACY:true}
+    # TTL cache DEKů v paměti (SEC) — D8: 5 minut.
+    dek-cache-ttl-seconds: ${DEK_CACHE_TTL_SECONDS:300}
   admin-email: ${ADMIN_EMAIL:admin@bazar.cz}
   cors-origins: ${CORS_ORIGINS:http://localhost:3000}
   # Limity na zapisove endpointy (ochrana proti spamu); v testech se vypnou.

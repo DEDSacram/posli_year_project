@@ -155,9 +155,10 @@ je evidováno.
 - **Minimalizace.** Veřejné endpointy (`/users/{id}`, `/users/{id}/badges`)
   **nikdy nečtou daňový profil** — vracejí ID, zobrazované jméno, typ prodejce
   a odznaky.
-- **Šifrování.** Jméno, datum narození, adresa, DIČ, IČO a IBAN jsou
-  šifrované AES-GCM 256 s 12bajtovým IV. Klíč pochází z prostředí,
-  nikoli z kódu.
+- **Šifrování.** Jméno, datum narození, adresa, DIČ, IČO a IBAN (a obsah
+  dokladu totožnosti) jsou šifrované **envelope schématem** — viz section
+  „Šifrování citlivých údajů" níže. Klíče nikdy neopustí Vault ani
+  prostředí aplikace; v kódu žádný klíč není.
 - **Export bez daňových údajů.** GDPR export záměrně neobsahuje daňový
   profil — ten má jiný právní základ (zákonná povinnost) a jinou
   zadržovací dobu.
@@ -168,6 +169,57 @@ je evidováno.
   `consents` s časovým razítkem — doklad splnění informační povinnosti.
 - **Bez cookies před odsouhlasením.** Banner souhlasu je první věcí, kterou
   stranka načte; bez odpovědi se žádné analytické cookies nenasazují.
+
+### Šifrování citlivých údajů (envelope schéma DEK/KEK)
+
+Citlivé údaje daňového profilu (`seller_tax_profile`) se nešifrují jedním
+globálním klíčem, ale **dvouúrovňovým schématem**:
+
+- **DEK (data encryption key)** — 32b náhodný klíč AES-256-GCM, kterým se
+  přímo šifrují hodnoty ve sloupcích (jméno, datum narození, adresa, DIČ,
+  IČO, IBAN, obsah dokladu). DEK se generuje v aplikaci a **nikdy se
+  neukládá v otevřené podobě** — uložen je jen zabalený (wrapped) verzí
+  master klíče.
+- **KEK (key encryption key)** — master klíč, který žije **výhradně ve
+  Vault Transit** (`transit/keys/seller-profile-kek`, typ `aes256-gcm96`).
+  Aplikace ho nikdy nevidí — smí jen volat `transit/encrypt` a
+  `transit/decrypt`. Vault kryptograficky zaručí, že klíč nejde importovat
+  ani exportovat (`exportable = false`).
+
+**Formát záznamu.** Každé šifrované pole je blob `[key_id 8B][IV 12B][ct+tag]`:
+
+- `key_id` — identifikátor DEK, pod kterým byla data zašifrována. Umožňuje
+  **rotaci klíčů bez přepsání starých dat** — každý sloupec si nese svoji
+  verzi klíče a při čtení se podle `key_id` dohledá správná DEK.
+- `IV` — 12b náhodné initialization vector na každý zápis (GCM vyžaduje
+  unikátní IV pod týmž klíčem).
+- `ct+tag` — šifrový text s autentikačním tagem (16B). Porušení integrity
+  se při dešifraci **hlásí chybou** — žádný tichý fallback.
+
+**Rotace DEK.** `KeyRegistryService` drží aktivní DEK v paměti s TTL keší
+(5 minut). `POST /admin/encryption/rotate-dek` vygeneruje nový DEK, zabali
+ho přes KEK a nová data se šifrují novou DEK; stará data se čtou dál podle
+svého `key_id`. KEK se rotuje nezávisle ve Vaultu (`transit/rotate`),
+approle k tomu nemá oprávnění.
+
+**Migrace legacy dat.** Existující řádky byly šifrovány jedním globálním
+klíčem (`TAX_ENCRYPTION_KEY`). `LegacyMigrationService` je při startu
+(aplikace, proměnná `ENCRYPT_MIGRATE_LEGACY`) nebo ručně
+(`POST /admin/encryption/migrate`) přefázují pod DEK a jsou **idempotentní**
+— druhé spuštění nic nemění. Stav migrace ukazuje
+`GET /admin/encryption/status` (počet zbývajících legacy polí, dostupnost
+legacy klíče, verze DEK). Obsah dokladu totožnosti, který byl v některých
+řádcích uložen **nezašifrován** (chyba v původní verzi), se migrací zašifruje.
+
+**Dostupnost a selhání.** Pokud je Vault nedostupný, aplikace startuje v
+režimu DEGRADED s dočasným lokálním klíčem (`KEK_LOCAL_FILE`, jen pro
+dev/test) a selhání hlásí. Za běhu selhání dešifrace (poškozený blob,
+ztracený klíč) **není hlášeno tichem** — vyvolá výjimku a operace spadne,
+aby se数据 nikdy nepředala v nečitelné podobě.
+
+**Záloha klíčů.** Bez unseal klíče Vaultu (`VAULT_UNSEAL_KEY`, mimo repozitář
+v `.env` a v záloze) se Vault neotevře a zašifrovaná data jsou nevratně
+ztracena. Zálohování je popsáno v `06-nasazeni.md`.
 
 ---
 
