@@ -15,14 +15,23 @@ public class JwtService {
   private final long accessMs;
   private final long refreshMs;
 
+  /** Hodnoty z reposáře / .env.example — s nimi nesmí aplikace nikdy běžet. */
+  private static final java.util.Set<String> KNOWN_DEFAULT_SECRETS = java.util.Set.of(
+      "dev-only-secret-key-min-32-bytes-long-0123456789",
+      "CHANGEME-min-32-bytes-long-random-secret");
+
   public JwtService(@Value("${app.jwt.secret}") String secret,
                     @Value("${app.jwt.access-minutes:15}") long accessMinutes,
                     @Value("${app.jwt.refresh-days:30}") long refreshDays) {
+    if (secret == null || secret.isBlank()) {
+      throw new IllegalStateException("JWT_SECRET není nastaven — aplikace bez něj odmítá startovat.");
+    }
+    if (KNOWN_DEFAULT_SECRETS.contains(secret)) {
+      throw new IllegalStateException("JWT_SECRET má výchozí hodnotu z repozitáře — nastavte vlastní (>= 32 bajtů).");
+    }
     byte[] bytes = secret.getBytes(StandardCharsets.UTF_8);
     if (bytes.length < 32) {
-      byte[] padded = new byte[32];
-      System.arraycopy(bytes, 0, padded, 0, bytes.length);
-      bytes = padded;
+      throw new IllegalStateException("JWT_SECRET musí mít alespoň 32 bajtů (nyní " + bytes.length + ").");
     }
     this.key = Keys.hmacShaKeyFor(bytes);
     this.accessMs = accessMinutes * 60_000L;

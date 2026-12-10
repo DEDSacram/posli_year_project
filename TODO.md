@@ -13,7 +13,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
 
 ## P0 — Critical (security / data loss)
 
-- [ ] **Default secrets are deployed silently.** `application.yml:41` defaults
+- [x] **Default secrets are deployed silently.** `application.yml:41` defaults
   `JWT_SECRET` to a published string (`dev-only-secret-key-…`), DB defaults to
   `bazar/bazar` (`application.yml:7`, `docker-compose.yml:7,67`). Anyone can
   mint admin tokens if env vars are forgotten. → Fail fast on missing/short/

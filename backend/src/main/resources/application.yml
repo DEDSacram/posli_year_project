@@ -4,7 +4,7 @@ spring:
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/bazar}
     username: ${SPRING_DATASOURCE_USERNAME:bazar}
-    password: ${SPRING_DATASOURCE_PASSWORD:bazar}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
     driver-class-name: org.postgresql.Driver
     hikari:
       maximum-pool-size: 10
@@ -38,7 +38,7 @@ management:
       show-details: always
 app:
   jwt:
-    secret: ${JWT_SECRET:dev-only-secret-key-min-32-bytes-long-0123456789}
+    secret: ${JWT_SECRET:}
     access-minutes: 15
     refresh-days: 30
   # Legacy globální klíč — ZACHOVÁVÁ SE DOČASNĚ kvůli přečtení starých dat při
