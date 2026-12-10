@@ -80,6 +80,21 @@ async function refreshTokens(): Promise<Tokens | null> {
   return refreshInFlight;
 }
 
+/** Odhlášení na serveru — zneplatní refresh token. Best-effort, chyby ignoruje. */
+export async function revokeRefreshToken(): Promise<void> {
+  const t = loadTokens();
+  if (!t?.refreshToken) return;
+  try {
+    await fetch(`${API_URL}/auth/logout`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refreshToken: t.refreshToken }),
+    });
+  } catch {
+    /* offline — lokální odhlášení proběhne stejně */
+  }
+}
+
 interface RequestOptions {
   method?: string;
   body?: unknown;
