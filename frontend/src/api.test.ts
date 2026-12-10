@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, downloadFile, saveTokens } from "./api";
+import { api, downloadFile, revokeRefreshToken, saveTokens } from "./api";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -90,5 +90,25 @@ describe("obnova tokenu", () => {
     expect(refreshCalls()).toBe(1);
     expect(downloads).toBe(2);
     expect(createObjectURL).toHaveBeenCalled();
+  });
+
+  it("revokeRefreshToken pošle odhlášení s aktuálním refresh tokenem", async () => {
+    routeFetch(() => new Response(null, { status: 204 }));
+
+    await revokeRefreshToken();
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toContain("/auth/logout");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(String(init.body))).toEqual({ refreshToken: OLD.refreshToken });
+  });
+
+  it("revokeRefreshToken bez tokenu nic neposílá a selhání sítě ignoruje", async () => {
+    routeFetch(() => Promise.reject(new Error("offline")));
+    await revokeRefreshToken();
+    saveTokens(null);
+    await revokeRefreshToken();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

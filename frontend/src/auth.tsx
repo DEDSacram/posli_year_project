@@ -2,7 +2,7 @@ import {
   createContext, useCallback, useContext, useEffect, useState,
   type ReactNode,
 } from "react";
-import { api, saveTokens } from "./api";
+import { api, revokeRefreshToken, saveTokens } from "./api";
 import type { Session } from "./types";
 import { AUTH_EVT } from "./components/favs";
 
@@ -92,6 +92,7 @@ export function AuthProvider({ children }: { children: ReactNode }): React.React
   );
 
   const logout = useCallback(() => {
+    void revokeRefreshToken();
     saveTokens(null);
     setUser(null);
     window.dispatchEvent(new Event(AUTH_EVT));
