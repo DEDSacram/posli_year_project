@@ -39,13 +39,19 @@ public class TransactionService {
     User buyer = current.require();
     rateLimiter.check("tx:" + buyer.getId(), limits.getReservation(),
         "Příliš mnoho rezervací. Zkuste to později.");
-    Listing l = listings.findById(listingId)
+    // Řádkový zámek inzerátu serializuje souběžné rezervace různých kupců.
+    Listing l = listings.findByIdForUpdate(listingId)
         .orElseThrow(() -> ApiException.notFound("LISTING_NOT_FOUND", "Inzerát nenalezen."));
     if (!"active".equals(l.getStatus())) throw ApiException.badRequest("LISTING_NOT_ACTIVE", "Inzerát není aktivní.");
     if (l.getSellerId().equals(buyer.getId())) throw ApiException.badRequest("OWN_LISTING", "Vlastní inzerát nelze rezervovat.");
     // Idempotence: stejný kupec + inzerát → vrátit existující rezervaci místo duplikátu.
     var existing = transactions.findFirstByListingIdAndBuyerIdAndStatusOrderByIdDesc(listingId, buyer.getId(), "reserved");
     if (existing.isPresent()) return existing.get();
+    // Jeden inzerát smí mít nejvýše jednu aktivní rezervaci — jinak by šel
+    // prodat dvakrát (dvě dokončení, dvě DAC7 evidence na jednu věc).
+    if (transactions.existsByListingIdAndStatusAndBuyerIdNot(listingId, "reserved", buyer.getId())) {
+      throw ApiException.conflict("LISTING_RESERVED", "Inzerát má už aktivní rezervaci.");
+    }
     SaleTransaction t = new SaleTransaction();
     t.setListingId(listingId);
     t.setBuyerId(buyer.getId());
@@ -62,14 +68,26 @@ public class TransactionService {
     SaleTransaction t = require(id);
     requireParticipant(t, me);
     if (!"reserved".equals(t.getStatus())) throw ApiException.badRequest("INVALID_STATUS", "Transakce není ve stavu reserved.");
+    // Atomický přechod inzerátu active -> completed pod řádkovým zámkem:
+    // souběžné dokončení druhé transakce téhož inzerátu už nenajde aktivní stav.
+    Listing listing = listings.findByIdForUpdate(t.getListingId())
+            .orElseThrow(() -> ApiException.notFound("LISTING_NOT_FOUND", "Inzerát nenalezen."));
+    if (!"active".equals(listing.getStatus())) {
+      throw ApiException.conflict("LISTING_NOT_ACTIVE", "Inzerát už byl prodán nebo jinak ukončen.");
+    }
     t.setStatus("completed");
     t.setCompletedAt(OffsetDateTime.now()); // completed = znalost provedeni pro DAC7
     SaleTransaction saved = transactions.save(t);
 
-    Listing listing = listings.findById(t.getListingId())
-            .orElseThrow(() -> ApiException.notFound("LISTING_NOT_FOUND", "Inzerát nenalezen."));
     listing.setStatus("completed");
     listings.save(listing);
+    // Případné souběžné rezervace z doby před pravidlem jedné rezervace zrušíme.
+    for (SaleTransaction other : transactions.findByListingIdAndStatus(t.getListingId(), "reserved")) {
+      if (!other.getId().equals(t.getId())) {
+        other.setStatus("cancelled");
+        transactions.save(other);
+      }
+    }
 
     audit.log(me.getId(), "TRANSACTION_COMPLETED", "transaction", id);
     return saved;
@@ -108,13 +126,19 @@ public class TransactionService {
       throw ApiException.badRequest("WITHDRAWAL_EXPIRED",
           "Lhůta 14 dní pro odstoupení už uplynula.");
     t.setStatus("withdrawn");
-    // TODO: withdrawn obchod nenechává inzerát znovu veřejný — zůstává ve stavu
-    // completed a zmizí z vyhledávání, i když k prodeji nakonec nedošlo.
-    // Obnovení inzerátu do stavu active (a zohlednění withdrawn transakcí v
-    // canViewCompleted) je otevřená otázka k řešení.
     t.setWithdrawnAt(OffsetDateTime.now());
     t.setWithdrawalReason(reason);
     SaleTransaction saved = transactions.save(t);
+    // Odstoupení znamená, že k prodeji nedošlo: inzerát se vrátí do nabídky,
+    // pokud kvůli němu neběží jiné dokončené obchody.
+    if (!transactions.existsByListingIdAndStatus(t.getListingId(), "completed")) {
+      listings.findById(t.getListingId()).ifPresent(listing -> {
+        if ("completed".equals(listing.getStatus())) {
+          listing.setStatus("active");
+          listings.save(listing);
+        }
+      });
+    }
     audit.log(me.getId(), "TRANSACTION_WITHDRAWN", "transaction", id);
     return saved;
   }

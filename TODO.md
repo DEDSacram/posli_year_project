@@ -24,7 +24,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
 - [ ] Residual: the *first*-admin registration window itself — whoever registers
   `ADMIN_EMAIL` before the operator does still becomes first admin. → One-time
   bootstrap secret / seeded admin would close it completely.
-- [ ] **Double-sell race.** `TransactionService.java:38-72`: reserving doesn't
+- [x] **Double-sell race.** `TransactionService.java:38-72`: reserving doesn't
   change listing status, `complete()` doesn't check the listing is still
   active, no `@Version`/lock anywhere. Two buyers can both reserve **and**
   complete one item (2× DAC7 sale, 2 reviews). Same-buyer idempotency is also
@@ -128,15 +128,11 @@ Documentation drift that the 2026-12-11 unification already fixed in
   unknown e-mails skip BCrypt — unauthenticated enumeration + timing channel.
   → Generic `INVALID_CREDENTIALS` externally (log real reason), dummy BCrypt
   compare for unknown users.
-- [ ] **Withdrawn sale makes the listing vanish forever.**
-  `TransactionService.java:111-114` (existing TODO): after withdrawal the
-  listing stays `completed` — unsellable and invisible even though the sale
-  never happened. Related: `addImage` doesn't check listing is `active`
-  (`ListingService.java:148`), delete allowed with live reservations (`:108`),
-  chat opens on deleted/removed listings (`ChatService.java:28`), favorites
-  serve full data for `completed` listings that `GET /listings/{id}` hides.
-  → Centralize per-status transition rules; restore listing to `active` on
-  withdrawal when no other completed sale exists.
+- [x] **Withdrawn sale makes the listing vanish forever.** Fixed: withdrawal
+  restores the listing to `active` when no other completed sale exists;
+  `addImage` requires `active`; delete is blocked with a live reservation;
+  new chats require an `active` listing. Residual (accepted, product call):
+  favorites still list completed items so buyers see what sold.
 
 ### Frontend / Android bugs
 

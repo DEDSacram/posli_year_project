@@ -34,6 +34,9 @@ public class ChatService {
       throw ApiException.badRequest("OWN_LISTING", "Vlastní inzerát nepotřebuje konverzaci.");
     var existing = conversations.findByBuyerIdAndSellerIdAndListingId(me.getId(), l.getSellerId(), listingId);
     if (existing.isPresent()) return existing.get();
+    if (!"active".equals(l.getStatus())) {
+      throw ApiException.conflict("LISTING_NOT_ACTIVE", "Konverzaci lze nově založit jen k aktivnímu inzerátu.");
+    }
     Conversation c = new Conversation();
     c.setListingId(listingId);
     c.setBuyerId(me.getId());

@@ -51,4 +51,10 @@ public interface SaleTransactionRepository extends JpaRepository<SaleTransaction
   List<Object[]> countByStatusForBuyer(Long buyerId);
 
   boolean existsByListingIdAndBuyerId(Long listingId, Long buyerId);
+
+  boolean existsByListingIdAndStatus(Long listingId, String status);
+
+  boolean existsByListingIdAndStatusAndBuyerIdNot(Long listingId, String status, Long buyerId);
+
+  List<SaleTransaction> findByListingIdAndStatus(Long listingId, String status);
 }

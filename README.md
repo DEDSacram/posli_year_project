@@ -535,7 +535,12 @@ na `(user_id, listing_id, new_price_czk)` pro nepřečtené záznamy.
 Stavy: `reserved` → `completed` | `cancelled` | `withdrawn`.
 
 Rezervace je **idempotentní** — opakovaný požadavek stejného kupce na stejný
-inzerát vrátí existující rezervaci (na úrovni aplikace i DB indexem).
+inzerát vrátí existující rezervaci. Inzerát smí mít **nejvýše jednu aktivní
+rezervaci**: rezervace jiného kupce vrací `409 LISTING_RESERVED` (souběžné
+požadavky serializuje řádkový zámek inzerátu) a dokončit lze jen transakci
+aktivního inzerátu. Inzerát s aktivní rezervací nelze smazat; fotografie a nové
+konverzace v chatu jdou jen k aktivnímu inzerátu. Po odstoupení od smlouvy se
+inzerát vrací do nabídky (`active`), pokud kvůli němu neběží jiný dokončený obchod.
 
 #### `GET /transactions/overview`
 
