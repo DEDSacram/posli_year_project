@@ -184,7 +184,7 @@ scheduler/   roční výpočet DAC7
 | Přihlášení | JWT access 15 min + refresh 30 dní (`JwtService`) |
 | Citlivé údaje | AES-GCM 256 v `seller_tax_profile` — envelope šifrování: DEK v DB jen zabalený, KEK ve Vault Transit (legacy globální klíč `TAX_ENCRYPTION_KEY` slouží už jen k migraci starých dat) |
 | Role | `ROLE_USER` + `ROLE_ADMIN` (rozhoduje `users.is_admin`; e-mail z `ADMIN_EMAIL` udělí roli jen při registraci úplně prvního administrátora) |
-| Blokace účtu | `users.blocked_at` — odmítnutí i při obnově tokenu |
+| Blokace účtu | `users.blocked_at` — okamžité odmítnutí i s platným access tokenem (oprávnění se při každém požadavku ověřuje proti DB, ne podle claimu v tokenu) |
 | Ochrana API | rate limiting na zápisy, `HttpStatusEntryPoint` (401 bez tokenu) |
 | Hlavičky | CSP, `Referrer-Policy: no-referrer`, `X-Content-Type-Options` |
 | CORS | povolené originy z `CORS_ORIGINS`, bez wildcardu |
