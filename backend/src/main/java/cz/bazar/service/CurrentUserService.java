@@ -18,8 +18,17 @@ public class CurrentUserService {
     if (a == null || a.getName() == null || "anonymousUser".equals(a.getName())) {
       throw ApiException.unauthorized("UNAUTHORIZED", "Nejste přihlášeni.");
     }
-    return users.findByEmailIgnoreCase(a.getName())
+    User u = users.findByEmailIgnoreCase(a.getName())
         .orElseThrow(() -> ApiException.unauthorized("UNAUTHORIZED", "Uživatel neexistuje."));
+    // Pojistka vedle JwtFilter: zablokovaný/smazaný účet nesmí pracovat ani
+    // s tokenem vydaným před blokací.
+    if (u.getDeletedAt() != null) {
+      throw ApiException.unauthorized("ACCOUNT_DELETED", "Účet byl smazán.");
+    }
+    if (u.isBlocked()) {
+      throw ApiException.forbidden("ACCOUNT_BLOCKED", "Účet byl zablokován administrátorem.");
+    }
+    return u;
   }
 
   /** ID přihlášeného uživatele, nebo null pro hosta — bez výjimky (pro veřejné výpisy). */

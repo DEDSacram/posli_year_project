@@ -59,7 +59,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
   has no `backups/`/`*.sql` patterns — one `git add .` publishes credential
   hashes. → Ignore `backups/`, move dumps encrypted off-repo, rotate demo
   account passwords.
-- [ ] **Blocked/deleted users keep full access for ≤15 min.**
+- [x] **Blocked/deleted users keep full access for ≤15 min.**
   `JwtFilter.java:35-43` authenticates from the token alone;
   `CurrentUserService.require()` never checks `blockedAt`/`deletedAt`; demoted
   admins keep the stale `admin` claim. Contradicts docs ("účet je nefunkční").

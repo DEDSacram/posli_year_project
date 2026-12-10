@@ -74,6 +74,11 @@ class AdminGovernanceIT extends AbstractIntegrationTest {
         Map.of("email", "blocked-clovek@t.cz", "password", "heslo12345"), null);
     assertThat(login.getStatusCode().is2xxSuccessful()).isFalse();
 
+    // token vydaný před blokací přestane platit okamžitě (ne až po expiraci)
+    ResponseEntity<String> stillValid = exchange(HttpMethod.GET, "/seller/me/dac7-status", null, victim.token());
+    assertThat(stillValid.getStatusCode().value()).isEqualTo(403);
+    assertThat(stillValid.getBody()).contains("ACCOUNT_BLOCKED");
+
     // po odblokování se přihlásit znovu umí
     post("/admin/users/" + victim.id() + "/unblock", null, admin);
     ResponseEntity<String> retry = exchange(HttpMethod.POST, "/auth/login",
