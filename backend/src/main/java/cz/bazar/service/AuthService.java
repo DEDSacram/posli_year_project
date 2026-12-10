@@ -37,7 +37,10 @@ public class AuthService {
     u.setDisplayName(r.displayName());
     u.setSellerType(r.sellerType());
     u.setCreatedAt(OffsetDateTime.now());
-    if (userDetails.isAdminEmail(r.email())) u.setAdmin(true);
+    // Bootstrap administrátora: e-mail z ADMIN_EMAIL dostane roli jen tehdy,
+    // když v systému ještě žádný administrátor není. Později o právech
+    // rozhoduje výhradně sloupec users.is_admin (odebratelné administrátorem).
+    if (userDetails.isAdminEmail(r.email()) && !users.existsByAdminTrue()) u.setAdmin(true);
     users.save(u);
     boolean admin = u.isAdmin();
     return new AuthResponse(u.getId(), jwt.accessToken(u.getId(), u.getEmail(), admin),
@@ -58,7 +61,7 @@ public class AuthService {
     if (!passwordEncoder.matches(r.password(), u.getPasswordHash())) {
       throw ApiException.unauthorized("INVALID_CREDENTIALS", "Neplatný e-mail nebo heslo.");
     }
-    boolean admin = u.isAdmin() || userDetails.isAdminEmail(u.getEmail());
+    boolean admin = u.isAdmin();
     return new AuthResponse(u.getId(), jwt.accessToken(u.getId(), u.getEmail(), admin),
         jwt.refreshToken(u.getId(), u.getEmail()));
   }
@@ -73,7 +76,7 @@ public class AuthService {
     if (u.getDeletedAt() != null || u.isBlocked()) {
       throw ApiException.forbidden("ACCOUNT_BLOCKED", "Účet byl smazán nebo zablokován.");
     }
-    boolean admin = u.isAdmin() || userDetails.isAdminEmail(u.getEmail());
+    boolean admin = u.isAdmin();
     return new AuthResponse(u.getId(), jwt.accessToken(u.getId(), u.getEmail(), admin),
         jwt.refreshToken(u.getId(), u.getEmail()));
   }
