@@ -5,7 +5,6 @@ import cz.bazar.dto.Dtos.*;
 import cz.bazar.exception.ApiException;
 import cz.bazar.repository.UserRepository;
 import cz.bazar.security.CustomUserDetailsService;
-import cz.bazar.security.JwtService;
 import cz.bazar.security.ApiRateLimiter;
 import cz.bazar.security.LoginRateLimiter;
 import cz.bazar.security.RateLimitProperties;
@@ -20,7 +19,7 @@ import java.time.OffsetDateTime;
 public class AuthService {
   private final UserRepository users;
   private final PasswordEncoder passwordEncoder;
-  private final JwtService jwt;
+  private final RefreshTokenService refreshTokens;
   private final LoginRateLimiter rateLimiter;
   private final ApiRateLimiter apiLimiter;
   private final RateLimitProperties limits;
@@ -42,9 +41,8 @@ public class AuthService {
     // rozhoduje výhradně sloupec users.is_admin (odebratelné administrátorem).
     if (userDetails.isAdminEmail(r.email()) && !users.existsByAdminTrue()) u.setAdmin(true);
     users.save(u);
-    boolean admin = u.isAdmin();
-    return new AuthResponse(u.getId(), jwt.accessToken(u.getId(), u.getEmail(), admin),
-        jwt.refreshToken(u.getId(), u.getEmail()));
+    var issued = refreshTokens.issue(u);
+    return new AuthResponse(u.getId(), issued.accessToken(), issued.refreshToken());
   }
 
   public AuthResponse login(LoginRequest r, String ip) {
@@ -61,23 +59,16 @@ public class AuthService {
     if (!passwordEncoder.matches(r.password(), u.getPasswordHash())) {
       throw ApiException.unauthorized("INVALID_CREDENTIALS", "Neplatný e-mail nebo heslo.");
     }
-    boolean admin = u.isAdmin();
-    return new AuthResponse(u.getId(), jwt.accessToken(u.getId(), u.getEmail(), admin),
-        jwt.refreshToken(u.getId(), u.getEmail()));
+    var issued = refreshTokens.issue(u);
+    return new AuthResponse(u.getId(), issued.accessToken(), issued.refreshToken());
   }
 
   public AuthResponse refresh(String refreshToken) {
-    var claims = jwt.parse(refreshToken);
-    if (!"refresh".equals(claims.get("typ", String.class))) {
-      throw ApiException.unauthorized("INVALID_TOKEN", "Neplatný refresh token.");
-    }
-    Long id = Long.valueOf(claims.getSubject());
-    User u = users.findById(id).orElseThrow(() -> ApiException.unauthorized("INVALID_TOKEN", "Neplatný refresh token."));
-    if (u.getDeletedAt() != null || u.isBlocked()) {
-      throw ApiException.forbidden("ACCOUNT_BLOCKED", "Účet byl smazán nebo zablokován.");
-    }
-    boolean admin = u.isAdmin();
-    return new AuthResponse(u.getId(), jwt.accessToken(u.getId(), u.getEmail(), admin),
-        jwt.refreshToken(u.getId(), u.getEmail()));
+    return refreshTokens.rotate(refreshToken);
+  }
+
+  /** Odhlášení — zneplatní refresh token (a celou jeho rodinu) na serveru. */
+  public void logout(String refreshToken) {
+    refreshTokens.revokeFamilyOf(refreshToken);
   }
 }
