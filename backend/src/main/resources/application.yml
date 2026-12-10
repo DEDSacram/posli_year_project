@@ -53,7 +53,7 @@ app:
     vault-secret-id: ${VAULT_SECRET_ID:}   # jen z prostředí, nikdy v repo!
     vault-key-name: ${VAULT_KEY_NAME:seller-profile-kek}
     # Fallback pro dev/test (pokud je Vault vypnutý): soubor s 32B KEKem.
-    # Ve „produkčním“ běhu se má používat Vault — viz docs/06-nasazeni.md.
+    # Ve „produkčním“ běhu se má používat Vault — viz README.md, kapitola Nasazení.
     kek-local-file: ${KEK_LOCAL_FILE:}
     # Migrace legacy dat (globál → DEK) při startu; idempotentní.
     migrate-legacy: ${ENCRYPT_MIGRATE_LEGACY:true}

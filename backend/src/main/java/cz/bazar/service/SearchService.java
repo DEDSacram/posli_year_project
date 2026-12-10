@@ -30,7 +30,7 @@ public class SearchService {
   private ListingImageRepository images;
 
   /**
-   * Vyhledavani dle design_doc kap. 8: BM25 (pdb.*) + earthdistance.
+   * Vyhledavani dle navrhu (viz README.md, kapitoly Databaze a REST API): BM25 (paradedb.*) + earthdistance.
    * p_queries se vazou jako parametr, nikdy konkatenaci.
    */
   @SuppressWarnings("unchecked")

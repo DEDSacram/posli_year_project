@@ -173,7 +173,7 @@ public class ListingService {
    */
   static byte[] stripMetadata(byte[] bytes, String mime) {
     String format = mime.endsWith("png") ? "png" : mime.endsWith("webp") ? "webp" : "jpeg";
-    // webp nemá v JDK dekodér — ukládá se beze změny (EXIF riziko viz README/admin).
+    // webp nemá v JDK dekodér — ukládá se beze změny, EXIF/GPS metadata se neodstraní (viz TODO.md).
     if ("webp".equals(format)) return bytes;
     try {
       BufferedImage img = ImageIO.read(new ByteArrayInputStream(bytes));

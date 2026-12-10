@@ -23,7 +23,7 @@ import java.util.Set;
 @Service
 @RequiredArgsConstructor
 public class SellerService {
-  /** 2000 EUR ~ 50 000 CZK (orientacni kurz 25 CZK/EUR dle design_doc). */
+  /** 2000 EUR ~ 50 000 CZK (orientacni kurz 25 CZK/EUR dle navrhu projektu, viz README.md). */
   public static final long DAC7_AMOUNT_THRESHOLD_CZK = 50_000L;
   public static final long DAC7_COUNT_THRESHOLD = 30L;
 
@@ -169,7 +169,7 @@ public class SellerService {
     return new Dac7Status(count, total, reportable);
   }
 
-  /** Blokace publikovani dle design_doc: bez DAC7 profilu nelze publikovat. */
+  /** Blokace publikovani dle navrhu (viz README.md): bez DAC7 profilu nelze publikovat. */
   public void requirePublishable(User seller) {
     SellerTaxProfile p = profiles.findById(seller.getId()).orElse(null);
     if (p == null || p.getFullName() == null || p.getIban() == null) {
