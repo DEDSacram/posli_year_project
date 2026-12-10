@@ -1,0 +1,104 @@
+package cz.bazar.service;
+
+import cz.bazar.domain.User;
+import cz.bazar.dto.Dtos.LoginRequest;
+import cz.bazar.dto.Dtos.RegisterRequest;
+import cz.bazar.repository.UserRepository;
+import cz.bazar.security.ApiRateLimiter;
+import cz.bazar.security.CustomUserDetailsService;
+import cz.bazar.security.JwtService;
+import cz.bazar.security.LoginRateLimiter;
+import cz.bazar.security.RateLimitProperties;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.security.crypto.password.PasswordEncoder;
+
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/** Role administrátora se odvozuje z DB příznaku, ne natrvalo z e-mailu. */
+class AuthServiceTest {
+
+  private UserRepository users;
+  private PasswordEncoder encoder;
+  private JwtService jwt;
+  private CustomUserDetailsService userDetails;
+  private AuthService auth;
+
+  @BeforeEach
+  void setUp() {
+    users = mock(UserRepository.class);
+    encoder = mock(PasswordEncoder.class);
+    jwt = mock(JwtService.class);
+    userDetails = mock(CustomUserDetailsService.class);
+    auth = new AuthService(users, encoder, jwt, mock(LoginRateLimiter.class),
+        mock(ApiRateLimiter.class), new RateLimitProperties(), userDetails);
+    when(users.existsByEmailIgnoreCase(any())).thenReturn(false);
+    when(encoder.encode(any())).thenReturn("hash");
+    when(jwt.accessToken(any(), any(), eq(true))).thenReturn("admin-token");
+    when(jwt.accessToken(any(), any(), eq(false))).thenReturn("user-token");
+    when(jwt.refreshToken(any(), any())).thenReturn("refresh-token");
+  }
+
+  private User savedUser() {
+    ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
+    verify(users).save(captor.capture());
+    return captor.getValue();
+  }
+
+  @Test
+  void prvni_registrace_admin_emailu_v_systemu_bez_admina_privilegium_da() {
+    when(userDetails.isAdminEmail("admin@bazar.cz")).thenReturn(true);
+    when(users.existsByAdminTrue()).thenReturn(false);
+    when(users.save(any())).thenAnswer(i -> i.getArgument(0));
+
+    var res = auth.register(new RegisterRequest("admin@bazar.cz", "heslo-1234", "Admin", "private"), "1.2.3.4");
+
+    assertThat(savedUser().isAdmin()).isTrue();
+    assertThat(res.token()).isEqualTo("admin-token");
+  }
+
+  @Test
+  void registrace_admin_emailu_kdyzuz_admin_existuje_privilegium_neda() {
+    when(userDetails.isAdminEmail("admin@bazar.cz")).thenReturn(true);
+    when(users.existsByAdminTrue()).thenReturn(true);
+    when(users.save(any())).thenAnswer(i -> i.getArgument(0));
+
+    var res = auth.register(new RegisterRequest("admin@bazar.cz", "heslo-1234", "Admin", "private"), "1.2.3.4");
+
+    assertThat(savedUser().isAdmin()).isFalse();
+    assertThat(res.token()).isEqualTo("user-token");
+  }
+
+  @Test
+  void bezny_uzivatel_adminem_neni_ani_kdyz_admin_v_systemu_neexistuje() {
+    when(userDetails.isAdminEmail("jan@x.cz")).thenReturn(false);
+    when(users.save(any())).thenAnswer(i -> i.getArgument(0));
+
+    auth.register(new RegisterRequest("jan@x.cz", "heslo-1234", "Jan", "private"), "1.2.3.4");
+
+    assertThat(savedUser().isAdmin()).isFalse();
+  }
+
+  @Test
+  void odebrany_admin_se_pri_prihlaseni_znovu_nepovysuje_pres_email() {
+    User demoted = new User();
+    demoted.setId(9L);
+    demoted.setEmail("admin@bazar.cz");
+    demoted.setAdmin(false);
+    when(users.findByEmailIgnoreCase("admin@bazar.cz")).thenReturn(Optional.of(demoted));
+    when(encoder.matches("heslo-1234", null)).thenReturn(true);
+    when(encoder.matches(any(), any())).thenReturn(true);
+
+    var res = auth.login(new LoginRequest("admin@bazar.cz", "heslo-1234"), "1.2.3.4");
+
+    assertThat(res.token()).isEqualTo("user-token");
+  }
+}

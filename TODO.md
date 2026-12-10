@@ -18,11 +18,12 @@ Documentation drift that the 2026-12-11 unification already fixed in
   `bazar/bazar` (`application.yml:7`, `docker-compose.yml:7,67`). Anyone can
   mint admin tokens if env vars are forgotten. → Fail fast on missing/short/
   known-default secrets; use `${VAR:?…}` in prod.
-- [ ] **Admin by predictable e-mail.** `AuthService.java:40,61,76` +
-  `CustomUserDetailsService.java:32` grant admin to whoever registers
-  `ADMIN_EMAIL` (default `admin@bazar.cz`) — and keep granting it by e-mail
-  match even after the DB flag is revoked. First registrant owns the account
-  forever. → One-time bootstrap secret / seeded admin; never grant by e-mail.
+- [x] **Admin by predictable e-mail.** Fixed: e-mail grants admin only while no
+  admin exists (`existsByAdminTrue` check at registration); login/refresh and
+  `loadUserByUsername` now trust only `users.is_admin`, so demotion sticks.
+- [ ] Residual: the *first*-admin registration window itself — whoever registers
+  `ADMIN_EMAIL` before the operator does still becomes first admin. → One-time
+  bootstrap secret / seeded admin would close it completely.
 - [ ] **Double-sell race.** `TransactionService.java:38-72`: reserving doesn't
   change listing status, `complete()` doesn't check the listing is still
   active, no `@Version`/lock anywhere. Two buyers can both reserve **and**

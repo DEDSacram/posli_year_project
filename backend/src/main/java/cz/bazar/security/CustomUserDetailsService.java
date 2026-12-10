@@ -29,7 +29,7 @@ public class CustomUserDetailsService implements UserDetailsService {
     if (u.isBlocked()) throw new DisabledException("Účet byl zablokován administrátorem.");
     List<SimpleGrantedAuthority> auth = new ArrayList<>();
     auth.add(new SimpleGrantedAuthority("ROLE_USER"));
-    if (u.isAdmin() || u.getEmail().equalsIgnoreCase(adminEmail)) {
+    if (u.isAdmin()) {
       auth.add(new SimpleGrantedAuthority("ROLE_ADMIN"));
     }
     return new org.springframework.security.core.userdetails.User(u.getEmail(), u.getPasswordHash(), auth);

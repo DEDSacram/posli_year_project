@@ -183,7 +183,7 @@ scheduler/   roční výpočet DAC7
 | Hash hesel | bcrypt, 12 kol (`SecurityConfig.passwordEncoder`) |
 | Přihlášení | JWT access 15 min + refresh 30 dní (`JwtService`) |
 | Citlivé údaje | AES-GCM 256 v `seller_tax_profile` — envelope šifrování: DEK v DB jen zabalený, KEK ve Vault Transit (legacy globální klíč `TAX_ENCRYPTION_KEY` slouží už jen k migraci starých dat) |
-| Role | `ROLE_USER` + `ROLE_ADMIN` (`users.is_admin` nebo e-mail z `ADMIN_EMAIL`) |
+| Role | `ROLE_USER` + `ROLE_ADMIN` (rozhoduje `users.is_admin`; e-mail z `ADMIN_EMAIL` udělí roli jen při registraci úplně prvního administrátora) |
 | Blokace účtu | `users.blocked_at` — odmítnutí i při obnově tokenu |
 | Ochrana API | rate limiting na zápisy, `HttpStatusEntryPoint` (401 bez tokenu) |
 | Hlavičky | CSP, `Referrer-Policy: no-referrer`, `X-Content-Type-Options` |
@@ -1665,7 +1665,11 @@ docker compose exec db psql -U bazar -d bazar -c "select id from databasechangel
 
 ### Administrátor
 
-První administrátor vznikne při registraci e-mailu z `ADMIN_EMAIL`:
+První administrátor vznikne při registraci e-mailu z `ADMIN_EMAIL` — ale jen
+když v systému ještě žádný administrátor není. Po vytvoření prvního
+administrátora e-mail sám o sobě žádná práva nedává; o roli rozhoduje výhradně
+`users.is_admin`. **Registraci administrátora proto proveďte dřív, než API
+zpřístupníte ostatním.**
 
 ```bash
 curl -X POST http://localhost:8081/auth/register \
@@ -1675,8 +1679,8 @@ curl -X POST http://localhost:8081/auth/register \
 
 Pak se přihlaste a otevřete `http://localhost:3000/admin`.
 
-Kromě e-mailu z `ADMIN_EMAIL` lze administrátora kdykoli povýšit přímo
-v databázi (užitečné, pokud e-mail už obsadí někdo jiný):
+Administrátora lze kdykoli povýšit (a odebrat mu roli dalším administrátorem)
+přímo v databázi:
 
 ```sql
 UPDATE users SET is_admin = TRUE WHERE email = 'vas@email.cz';
