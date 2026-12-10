@@ -31,13 +31,14 @@ Documentation drift that the 2026-12-11 unification already fixed in
   racy (losers get generic 409 from the V5 index). → Atomic conditional
   transition (`… where status='active'`) or row lock; translate unique-index
   violations in `reserve()` into "return existing reservation".
-- [ ] **Refresh tokens: JS-readable, irrevocable, reusable for 30 days.**
-  Web stores access + refresh JWT in `localStorage` (`api.ts:12,29,35`,
-  `auth.tsx:9,45`); backend tokens are stateless, no `jti`/rotation/revocation/
-  logout (`JwtService.java:19-52`, `AuthService.java:66-78`). Any XSS = full
-  session theft; stolen refresh token can't be killed. → `httpOnly`/`Secure`/
-  `SameSite` refresh cookie + in-memory access token; server-side rotation +
-  reuse detection + logout.
+- [x] **Refresh tokens irrevocable/reusable.** Fixed server-side: hashed
+  server-side records (V12), rotation on every refresh, reuse of a spent token
+  revokes the whole family, `POST /auth/logout` revokes. Residual risk kept:
+  - [ ] **Transport still JS-readable.** Web/Android still store the (now
+    rotating, revocable) refresh token in `localStorage`/`SharedPreferences`
+    — a stolen token works until first legitimate rotation. → `httpOnly`/
+    `Secure`/`SameSite` cookie (web) + Keystore-backed storage (Android,
+    separate item below).
 - [ ] **Android: cleartext HTTP + user-typed server URL.** `AndroidManifest.xml:12`
   `usesCleartextTraffic=true`, default `http://10.0.2.2:8081`
   (`BazarClient.kt:79`), arbitrary URL persisted from UI (`MoreFragment.kt:53`).
@@ -119,7 +120,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
   reservable, nothing is audit-logged. → Complete paginated export; on delete
   anonymize e-mail, deactivate listings/conversations, audit the erasure
   (keep only what a named retention duty requires).
-- [ ] **Expired/malformed refresh token returns HTTP 500.** `AuthService.java:67`
+- [x] **Expired/malformed refresh token returns HTTP 500.** `AuthService.java:67`
   lets JJWT exceptions fall into the generic handler → `500 INTERNAL_ERROR`
   instead of documented `401 INVALID_TOKEN`. → Catch and map to 401.
 - [ ] **Login leaks account state.** `AuthService.java:49-59` returns distinct

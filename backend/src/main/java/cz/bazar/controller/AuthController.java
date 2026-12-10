@@ -29,4 +29,11 @@ public class AuthController {
   public ResponseEntity<AuthResponse> refresh(@Valid @RequestBody RefreshRequest r) {
     return ResponseEntity.ok(auth.refresh(r.refreshToken()));
   }
+
+  /** Odhlášení — zneplatní předložený refresh token na serveru. */
+  @PostMapping("/logout")
+  public ResponseEntity<Void> logout(@Valid @RequestBody RefreshRequest r) {
+    auth.logout(r.refreshToken());
+    return ResponseEntity.noContent().build();
+  }
 }

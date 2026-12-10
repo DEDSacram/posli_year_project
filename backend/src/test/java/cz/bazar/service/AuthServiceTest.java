@@ -6,9 +6,9 @@ import cz.bazar.dto.Dtos.RegisterRequest;
 import cz.bazar.repository.UserRepository;
 import cz.bazar.security.ApiRateLimiter;
 import cz.bazar.security.CustomUserDetailsService;
-import cz.bazar.security.JwtService;
 import cz.bazar.security.LoginRateLimiter;
 import cz.bazar.security.RateLimitProperties;
+import cz.bazar.service.RefreshTokenTxOps.IssuedTokens;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -28,7 +28,7 @@ class AuthServiceTest {
 
   private UserRepository users;
   private PasswordEncoder encoder;
-  private JwtService jwt;
+  private RefreshTokenService refreshTokens;
   private CustomUserDetailsService userDetails;
   private AuthService auth;
 
@@ -36,15 +36,16 @@ class AuthServiceTest {
   void setUp() {
     users = mock(UserRepository.class);
     encoder = mock(PasswordEncoder.class);
-    jwt = mock(JwtService.class);
+    refreshTokens = mock(RefreshTokenService.class);
     userDetails = mock(CustomUserDetailsService.class);
-    auth = new AuthService(users, encoder, jwt, mock(LoginRateLimiter.class),
+    auth = new AuthService(users, encoder, refreshTokens, mock(LoginRateLimiter.class),
         mock(ApiRateLimiter.class), new RateLimitProperties(), userDetails);
     when(users.existsByEmailIgnoreCase(any())).thenReturn(false);
     when(encoder.encode(any())).thenReturn("hash");
-    when(jwt.accessToken(any(), any(), eq(true))).thenReturn("admin-token");
-    when(jwt.accessToken(any(), any(), eq(false))).thenReturn("user-token");
-    when(jwt.refreshToken(any(), any())).thenReturn("refresh-token");
+    when(refreshTokens.issue(any())).thenAnswer(i -> {
+      User u = i.getArgument(0);
+      return new IssuedTokens(u.isAdmin() ? "admin-token" : "user-token", "refresh-token");
+    });
   }
 
   private User savedUser() {

@@ -39,16 +39,22 @@ public class JwtService {
   }
 
   public String accessToken(Long userId, String email, boolean admin) {
-    return build(userId, email, admin, "access", accessMs);
+    return build(userId, email, admin, "access", accessMs, null);
   }
 
   public String refreshToken(Long userId, String email) {
-    return build(userId, email, false, "refresh", refreshMs);
+    return refreshToken(userId, email, java.util.UUID.randomUUID().toString());
   }
 
-  private String build(Long userId, String email, boolean admin, String type, long ttl) {
+  /** Refresh token s konkrétním `jti` — server si podle něj token eviduje. */
+  public String refreshToken(Long userId, String email, String jti) {
+    return build(userId, email, false, "refresh", refreshMs, jti);
+  }
+
+  private String build(Long userId, String email, boolean admin, String type, long ttl, String jti) {
     long now = System.currentTimeMillis();
     return Jwts.builder()
+        .id(jti != null ? jti : java.util.UUID.randomUUID().toString())
         .subject(String.valueOf(userId))
         .claim("email", email)
         .claim("admin", admin)

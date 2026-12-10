@@ -392,9 +392,17 @@ Klienty zobrazují `messageCs` přímo.
 |---|---|---|---|
 | POST | `/auth/register` | `{email, password, displayName, sellerType}` | Vrátí `{id, token, refreshToken}` |
 | POST | `/auth/login` | `{email, password}` | Vrátí `{id, token, refreshToken}` |
-| POST | `/auth/refresh` | `{refreshToken}` | Vymění refresh za novou dvojici |
+| POST | `/auth/refresh` | `{refreshToken}` | Vymění refresh za novou dvojici (rotace — starý token se zneplatní) |
+| POST | `/auth/logout` | `{refreshToken}` | Zneplatní refresh token na serveru (`204`) |
 
 `password` musí mít alespoň 8 znaků, `sellerType` je `private` nebo `trader`.
+
+Refresh tokeny jsou evidované na serveru (jen SHA-256 hash, tabulka
+`refresh_tokens`) a **rotují při každé obnově**: použitý token se zneplatní.
+Opakované použití už zneplatněného tokenu se považuje za krádež a zneplatní
+celou rodinu tokenů (uživatel se musí znovu přihlásit). Neplatný nebo exprirující
+refresh vrací `401 INVALID_TOKEN`. Access token dál platí 15 minut; blokace či
+smazání účtu ho zneplatní okamžitě (viz kapitola Architektura, tabulka Bezpečnost).
 
 ### Uživatel a prodejce
 
