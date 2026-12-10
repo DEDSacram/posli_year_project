@@ -110,6 +110,9 @@ public class ListingService {
     User me = current.require();
     Listing l = listings.findById(id).orElseThrow(() -> ApiException.notFound("LISTING_NOT_FOUND", "Inzerát nenalezen."));
     if (!l.getSellerId().equals(me.getId())) throw ApiException.forbidden("NOT_OWNER", "Nejste vlastníkem inzerátu.");
+    if (transactions.existsByListingIdAndStatus(id, "reserved")) {
+      throw ApiException.conflict("LISTING_RESERVED", "Inzerát s aktivní rezervací nelze smazat — rezervaci nejdřív zrušte.");
+    }
     l.setStatus("deleted"); // soft-delete, transakce zustavaji
     listings.save(l);
   }
@@ -149,6 +152,7 @@ public class ListingService {
     User me = current.require();
     Listing l = listings.findById(listingId).orElseThrow(() -> ApiException.notFound("LISTING_NOT_FOUND", "Inzerát nenalezen."));
     if (!l.getSellerId().equals(me.getId())) throw ApiException.forbidden("NOT_OWNER", "Nejste vlastníkem inzerátu.");
+    if (!"active".equals(l.getStatus())) throw ApiException.conflict("LISTING_NOT_ACTIVE", "Fotografie lze nahrávat jen k aktivnímu inzerátu.");
     if (file == null || file.isEmpty()) throw ApiException.badRequest("EMPTY_FILE", "Soubor je prázdný.");
     if (file.getSize() > 5 * 1024 * 1024) throw ApiException.badRequest("FILE_TOO_LARGE", "Obrázek je větší než 5 MB.");
     String mime = file.getContentType() == null ? "" : file.getContentType().toLowerCase();

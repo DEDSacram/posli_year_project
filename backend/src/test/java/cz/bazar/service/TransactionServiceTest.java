@@ -182,7 +182,7 @@ class TransactionServiceTest {
     Listing l = new Listing();
     l.setId(7L);
     l.setStatus("active");
-    when(listings.findById(7L)).thenReturn(Optional.of(l));
+    when(listings.findByIdForUpdate(7L)).thenReturn(Optional.of(l));
 
     var out = service.toMap(service.complete(50L));
 
@@ -199,7 +199,7 @@ class TransactionServiceTest {
     SaleTransaction t = tx("reserved", "private", null);
     when(transactions.findById(50L)).thenReturn(Optional.of(t));
     when(transactions.save(any())).thenAnswer(inv -> inv.getArgument(0));
-    when(listings.findById(7L)).thenReturn(Optional.empty());
+    when(listings.findByIdForUpdate(7L)).thenReturn(Optional.empty());
 
     assertThatThrownBy(() -> service.complete(50L))
         .isInstanceOf(ApiException.class)
@@ -245,7 +245,7 @@ class TransactionServiceTest {
     l.setPriceCzk(1500);
     l.setStatus("active");
     l.setSellerTypeSnapshot("private");
-    when(listings.findById(7L)).thenReturn(Optional.of(l));
+    when(listings.findByIdForUpdate(7L)).thenReturn(Optional.of(l));
     SaleTransaction existing = tx("reserved", "private", null);
     when(transactions.findFirstByListingIdAndBuyerIdAndStatusOrderByIdDesc(7L, 1L, "reserved"))
         .thenReturn(Optional.of(existing));
@@ -261,7 +261,7 @@ class TransactionServiceTest {
     l.setId(7L);
     l.setSellerId(1L);
     l.setStatus("active");
-    when(listings.findById(7L)).thenReturn(Optional.of(l));
+    when(listings.findByIdForUpdate(7L)).thenReturn(Optional.of(l));
 
     assertThatThrownBy(() -> service.reserve(7L))
         .isInstanceOf(ApiException.class)
@@ -277,7 +277,7 @@ class TransactionServiceTest {
     l.setPriceCzk(4200);
     l.setStatus("active");
     l.setSellerTypeSnapshot("trader");
-    when(listings.findById(7L)).thenReturn(Optional.of(l));
+    when(listings.findByIdForUpdate(7L)).thenReturn(Optional.of(l));
     when(transactions.findFirstByListingIdAndBuyerIdAndStatusOrderByIdDesc(anyLong(), anyLong(), anyString()))
         .thenReturn(Optional.empty());
     when(transactions.save(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -372,6 +372,57 @@ class TransactionServiceTest {
     var m = service.toMap(tx("completed", "private", OffsetDateTime.now()));
 
     assertThat(m).containsEntry("hasReview", true).containsEntry("priceCzk", 1500);
+  }
+
+  // ---------- jedna rezervace / jeden prodej na inzerát ----------
+
+  @Test
+  void secondBuyerCannotReserveListingWithActiveReservation() {
+    when(current.require()).thenReturn(user(1L));
+    Listing l = new Listing();
+    l.setId(7L);
+    l.setSellerId(2L);
+    l.setPriceCzk(1500);
+    l.setStatus("active");
+    when(listings.findByIdForUpdate(7L)).thenReturn(Optional.of(l));
+    when(transactions.findFirstByListingIdAndBuyerIdAndStatusOrderByIdDesc(7L, 1L, "reserved"))
+        .thenReturn(Optional.empty());
+    when(transactions.existsByListingIdAndStatusAndBuyerIdNot(7L, "reserved", 1L)).thenReturn(true);
+
+    assertThatThrownBy(() -> service.reserve(7L))
+        .isInstanceOf(ApiException.class)
+        .satisfies(e -> assertThat(((ApiException) e).getCode()).isEqualTo("LISTING_RESERVED"));
+    verify(transactions, never()).save(any(SaleTransaction.class));
+  }
+
+  @Test
+  void completeIsRejectedWhenListingAlreadySold() {
+    when(current.require()).thenReturn(user(1L));
+    when(transactions.findById(50L)).thenReturn(Optional.of(tx("reserved", "private", null)));
+    Listing l = new Listing();
+    l.setId(7L);
+    l.setStatus("completed");
+    when(listings.findByIdForUpdate(7L)).thenReturn(Optional.of(l));
+
+    assertThatThrownBy(() -> service.complete(50L))
+        .isInstanceOf(ApiException.class)
+        .satisfies(e -> assertThat(((ApiException) e).getCode()).isEqualTo("LISTING_NOT_ACTIVE"));
+  }
+
+  @Test
+  void withdrawRestoresListingToActiveWhenNoOtherCompletedSale() {
+    when(current.require()).thenReturn(user(1L));
+    SaleTransaction t = tx("completed", "trader", OffsetDateTime.now().minusDays(2));
+    when(transactions.findById(50L)).thenReturn(Optional.of(t));
+    Listing l = new Listing();
+    l.setId(7L);
+    l.setStatus("completed");
+    when(listings.findById(7L)).thenReturn(Optional.of(l));
+    when(transactions.existsByListingIdAndStatus(7L, "completed")).thenReturn(false);
+
+    service.withdraw(50L, null);
+
+    assertThat(l.getStatus()).isEqualTo("active");
   }
 
   @Test

@@ -104,10 +104,33 @@ class TransactionLifecycleIT extends AbstractIntegrationTest {
         Map.of("reason", "zboží neodpovídalo popisu"), buyer.token());
     assertThat(out.get("status").asText()).isEqualTo("withdrawn");
 
+    // inzerát se po odstoupení vrací do nabídky (veřejně viditelný a aktivní)
+    JsonNode relisted = get("/listings/" + seller.listingId(), null);
+    assertThat(relisted.get("status").asText()).isEqualTo("active");
+
     // odstoupený obchod už není dokončený pro účely hodnocení
     assertThat(exchange(HttpMethod.POST, "/transactions/" + txId + "/review",
         Map.of("rating", 5, "text", "hodnocení"), buyer.token()).getStatusCode().value())
         .isEqualTo(400);
+  }
+
+  @Test
+  void secondBuyerCannotReserveAlreadyReservedListing() {
+    Party seller = party("second-seller@t.cz", "private");
+    Account buyer1 = registerAccount("second-buyer1@t.cz", "private");
+    Account buyer2 = registerAccount("second-buyer2@t.cz", "private");
+
+    post("/transactions", Map.of("listingId", seller.listingId()), buyer1.token());
+
+    ResponseEntity<String> res = exchange(HttpMethod.POST, "/transactions",
+        Map.of("listingId", seller.listingId()), buyer2.token());
+    assertThat(res.getStatusCode().value()).isEqualTo(409);
+    assertThat(res.getBody()).contains("LISTING_RESERVED");
+
+    // a inzerát s aktivní rezervací nejde smazat
+    ResponseEntity<String> del = exchange(HttpMethod.DELETE, "/listings/" + seller.listingId(),
+        null, seller.account().token());
+    assertThat(del.getStatusCode().value()).isEqualTo(409);
   }
 
   @Test
