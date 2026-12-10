@@ -44,7 +44,7 @@ výkazy DAC7, GDPR).
 ### Rychlé spuštění
 
 ```bash
-cp .env.example .env          # volitelné — výchozí hodnoty stačí pro vývoj
+cp .env.example .env          # povinné — doplňte JWT_SECRET a POSTGRES_PASSWORD (bez nich compose odmítne start)
 docker compose up --build -d
 docker compose ps                  # všechny služby healthy
 curl http://localhost:8081/health  # {"status":"UP","db":"UP"}
