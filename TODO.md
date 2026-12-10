@@ -138,12 +138,12 @@ Documentation drift that the 2026-12-11 unification already fixed in
 
 ### Frontend / Android bugs
 
-- [ ] **Web refresh race + split-brain session.** `api.ts:40-55,84-87,279-282`:
+- [x] **Web refresh race + split-brain session.** `api.ts:40-55,84-87,279-282`:
   no single-flight — parallel 401s (20 s alerts poll, image fetches) race the
   same refresh token; on failure it clears tokens but never clears
   `bazar-user`/auth context, so UI says logged-in while requests go out bare.
   → Single-flight refresh promise; on terminal failure clear session + notify.
-- [ ] **`downloadFile` skips refresh.** `api.ts:107-112`: DAC7 export uses the
+- [x] **`downloadFile` skips refresh.** `api.ts:107-112`: DAC7 export uses the
   raw stored token → fails whenever the 15-min access token expired.
   → Route through the same authorized+refresh path as `request()`.
 - [ ] **Android never refreshes tokens.** `BazarApi.kt:33` defines `refresh()`,

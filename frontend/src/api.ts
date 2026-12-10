@@ -37,21 +37,47 @@ export function saveTokens(t: Tokens | null): void {
   else localStorage.removeItem(TOKENS_KEY);
 }
 
-async function refreshTokens(): Promise<Tokens | null> {
-  const t = loadTokens();
-  if (!t?.refreshToken) return null;
-  const res = await fetch(`${API_URL}/auth/refresh`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ refreshToken: t.refreshToken }),
-  });
-  if (!res.ok) {
-    saveTokens(null);
-    return null;
+/** Jedna obnova tokenu najednou — paralelní 401 nesmí refresh volat vícekrát. */
+let refreshInFlight: Promise<Tokens | null> | null = null;
+
+/** Ukončí relaci i v úložišti uživatele a oznámí to zbytku aplikace. */
+function expireSession(): void {
+  saveTokens(null);
+  try {
+    localStorage.removeItem("bazar-user");
+  } catch {
+    /* úložiště nedostupné — stejně jen tokeny */
   }
-  const data = (await res.json()) as Tokens;
-  saveTokens(data);
-  return data;
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("bazar-auth-changed"));
+  }
+}
+
+async function refreshTokens(): Promise<Tokens | null> {
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = (async (): Promise<Tokens | null> => {
+    try {
+      const t = loadTokens();
+      if (!t?.refreshToken) return null;
+      const res = await fetch(`${API_URL}/auth/refresh`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refreshToken: t.refreshToken }),
+      });
+      if (!res.ok) {
+        expireSession();
+        return null;
+      }
+      const data = (await res.json()) as Tokens;
+      saveTokens(data);
+      return data;
+    } catch {
+      return null;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+  return refreshInFlight;
 }
 
 interface RequestOptions {
@@ -103,11 +129,18 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   return data as T;
 }
 
-/** Stažení souboru z chráněného endpointu (admin exporty) — načte token z úložiště. */
+/** Stažení souboru z chráněného endpointu (admin exporty) — vč. obnovy tokenu při 401. */
 export async function downloadFile(path: string, fallbackName: string): Promise<void> {
-  const t = loadTokens();
-  if (!t?.token) throw new ApiError(401, "Nejste přihlášeni.");
-  const res = await fetch(`${API_URL}${path}`, { headers: { Authorization: `Bearer ${t.token}` } });
+  const doFetch = async (): Promise<Response> => {
+    const t = loadTokens();
+    if (!t?.token) throw new ApiError(401, "Nejste přihlášeni.");
+    return fetch(`${API_URL}${path}`, { headers: { Authorization: `Bearer ${t.token}` } });
+  };
+  let res = await doFetch();
+  if (res.status === 401) {
+    const next = await refreshTokens();
+    if (next?.token) res = await doFetch();
+  }
   if (!res.ok) throw new ApiError(res.status, "Export selhal.");
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);
