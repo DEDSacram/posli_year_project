@@ -58,6 +58,16 @@ export function AuthProvider({ children }: { children: ReactNode }): React.React
     void refreshUser();
   }, [refreshUser]);
 
+  // Když api.ts ukončí relaci (neplatný refresh), synchronizuj i kontext —
+  // jinak by UI dál tvrdilo, že je uživatel přihlášený.
+  useEffect(() => {
+    const onAuthChanged = (): void => {
+      if (!readSession()) setUser(null);
+    };
+    window.addEventListener(AUTH_EVT, onAuthChanged);
+    return () => window.removeEventListener(AUTH_EVT, onAuthChanged);
+  }, []);
+
   /** Uloží tokeny, načte profil a upozorní ostatní hooky (oblíbené, chat). */
   const establishSession = useCallback(async (id: number, token: string, refreshToken: string) => {
     saveTokens({ token, refreshToken });
