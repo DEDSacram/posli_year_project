@@ -1,0 +1,464 @@
+# TODO — PosliToDal
+
+Findings from the audit of HEAD (`c4c2623`, 2026-12-11): backend, frontend,
+Android, Docker/infra and docs-vs-code drift. Line numbers refer to that commit
+and will drift — search for the quoted code if a line moved.
+
+**How to use:** work top-down. P0 = fix before any real deployment,
+P1 = high (correctness/security), P2 = medium, P3 = low / neatpicks.
+Documentation drift that the 2026-12-11 unification already fixed in
+`README.md` is listed at the end so it isn't re-filed.
+
+---
+
+## P0 — Critical (security / data loss)
+
+- [ ] **Default secrets are deployed silently.** `application.yml:41` defaults
+  `JWT_SECRET` to a published string (`dev-only-secret-key-…`), DB defaults to
+  `bazar/bazar` (`application.yml:7`, `docker-compose.yml:7,67`). Anyone can
+  mint admin tokens if env vars are forgotten. → Fail fast on missing/short/
+  known-default secrets; use `${VAR:?…}` in prod.
+- [ ] **Admin by predictable e-mail.** `AuthService.java:40,61,76` +
+  `CustomUserDetailsService.java:32` grant admin to whoever registers
+  `ADMIN_EMAIL` (default `admin@bazar.cz`) — and keep granting it by e-mail
+  match even after the DB flag is revoked. First registrant owns the account
+  forever. → One-time bootstrap secret / seeded admin; never grant by e-mail.
+- [ ] **Double-sell race.** `TransactionService.java:38-72`: reserving doesn't
+  change listing status, `complete()` doesn't check the listing is still
+  active, no `@Version`/lock anywhere. Two buyers can both reserve **and**
+  complete one item (2× DAC7 sale, 2 reviews). Same-buyer idempotency is also
+  racy (losers get generic 409 from the V5 index). → Atomic conditional
+  transition (`… where status='active'`) or row lock; translate unique-index
+  violations in `reserve()` into "return existing reservation".
+- [ ] **Refresh tokens: JS-readable, irrevocable, reusable for 30 days.**
+  Web stores access + refresh JWT in `localStorage` (`api.ts:12,29,35`,
+  `auth.tsx:9,45`); backend tokens are stateless, no `jti`/rotation/revocation/
+  logout (`JwtService.java:19-52`, `AuthService.java:66-78`). Any XSS = full
+  session theft; stolen refresh token can't be killed. → `httpOnly`/`Secure`/
+  `SameSite` refresh cookie + in-memory access token; server-side rotation +
+  reuse detection + logout.
+- [ ] **Android: cleartext HTTP + user-typed server URL.** `AndroidManifest.xml:12`
+  `usesCleartextTraffic=true`, default `http://10.0.2.2:8081`
+  (`BazarClient.kt:79`), arbitrary URL persisted from UI (`MoreFragment.kt:53`).
+  Bearer tokens/passwords can go to an attacker server in plaintext.
+  → HTTPS-only release builds (`networkSecurityConfig` cleartext for
+  debug/emulator only); drop or validate the in-app server override.
+- [ ] **Android: tokens in plaintext `SharedPreferences`.**
+  `BazarClient.kt:19-20,50-55` (access + refresh + userId). → Encrypted
+  storage (Keystore-backed `EncryptedSharedPreferences`). (`allowBackup=false`
+  in manifest is already good.)
+- [ ] **Backend can read the Vault root token and unseal key.**
+  `docker-compose.yml:43,86` mounts the whole `vault-secrets` volume into the
+  backend (which runs as root): it contains `root-token`, `unseal.key`,
+  `init.txt` next to `approle.env`. The least-privilege AppRole boundary is
+  illusory. → Mount only the single `approle.env` file; revoke the root token
+  after bootstrap.
+- [ ] **DB dump with password hashes sitting in the repo, not gitignored.**
+  `backups/bazar-demo-2026-11-26.sql` (+ `.zip`) is untracked but `.gitignore`
+  has no `backups/`/`*.sql` patterns — one `git add .` publishes credential
+  hashes. → Ignore `backups/`, move dumps encrypted off-repo, rotate demo
+  account passwords.
+- [ ] **Blocked/deleted users keep full access for ≤15 min.**
+  `JwtFilter.java:35-43` authenticates from the token alone;
+  `CurrentUserService.require()` never checks `blockedAt`/`deletedAt`; demoted
+  admins keep the stale `admin` claim. Contradicts docs ("účet je nefunkční").
+  → Check blocked/deleted + current admin flag per request, or token-version
+  epoch.
+- [ ] **Hardcoded legacy decryption key in source.** `AesGcmService.java:39-44`
+  `LEGACY_DEV_KEY = "dev-only-32-byte-tax-key-…"` with decrypt fallback —
+  anyone with the repo can decrypt legacy ciphertexts in a leaked DB
+  (contradicts "žádný klíč není v kódu"). Its own comment says delete after
+  migration is verified. → Verify `legacyFieldsRemaining: 0` via
+  `GET /admin/encryption/status`, then delete the constant + fallback +
+  `TAX_ENCRYPTION_KEY` config. Also reject wrong-length keys instead of
+  truncating/padding (`Arrays.copyOf` at `:53`, `JwtService.java:22-25`).
+
+## P1 — High
+
+### Backend correctness & integrity
+
+- [ ] **DAC7 profile bypass via placeholder fields.** `SellerService.java:102-108`
+  fills missing tax-profile fields with encrypted `"—"`; `requirePublishable:175`
+  and `validateForType:80` only test for `null`, so uploading any ID document
+  lets a seller publish with no real name/address/IBAN — and `"—"` lands in the
+  official DAC7 export (`Dac7Service.java:81-84`). `validateForType` never
+  checks DOB/street/city/postal/country despite its error text. → Drop
+  placeholders; validate non-blank decrypted values for all DAC7 fields.
+- [ ] **DAC7 exports are not audit-logged.** `AdminController.java:132-164`
+  writes full IBAN/tax-ID exports with no `audit.log` call (encryption and
+  moderation endpoints do audit). Docs claim "každé stažení exportu je
+  evidováno". → Audit every summary/export (admin, year, format, detail).
+- [ ] **Search pagination broken for every sort except `newest`.**
+  `SearchService.java:53-61,159-165`: orders by price/relevance but the cursor
+  is always `id < :cursor` — page 2 silently skips/duplicates most results.
+  Fallback path applies `LIMIT` before geo-filtering in Java (`:129-156`) →
+  short/empty pages, `nextCursor: null` with more matches existing.
+  → Keyset pagination on the real sort tuple `(sortKey, id)`; push haversine
+  into SQL or scan until the page fills.
+- [ ] **ID-document upload trusts client `Content-Type`; admins decide blind.**
+  `SellerService.java:91-94` accepts anything claiming `image/*`/`application/pdf`
+  (IT suite enshrines a 12-byte fake PNG, `AbstractIntegrationTest.java:203`),
+  and no endpoint ever returns the stored document, so DSA verification
+  (`decideVerification:225-255`) approves based on existence/ICO flags only.
+  → Magic-byte sniffing + decode validation; admin-only, audited, short-lived
+  document retrieval.
+- [ ] **Listing images: WebP skips all validation/EXIF stripping; decode before
+  size checks.** `ListingService.java:154,177-187`: WebP is stored byte-for-byte
+  (no decode, no dimension cap, GPS EXIF retained — comment at `:176` admits
+  it); re-encode failure falls back to original bytes; JPEG/PNG are fully
+  decompressed before the 8000px check (decompression-bomb surface); no
+  per-listing image cap; `sortOrder = existing.size()` races (`:162`).
+  → Validate by magic bytes (drop WebP or add a decoder), reject on re-encode
+  failure, read dimensions from the header first, cap count per listing.
+- [ ] **GDPR export is not "all personal data"; deletion leaves data live.**
+  `GdprService.exportMe:36-51` returns basics + consents + max 100 listings +
+  favorite IDs — no tax profile, transactions, reviews, chat, reports. Docs
+  promise "Export všech osobních údajů". `softDeleteMe:55-61` only renames +
+  drops favorites: e-mail stays unique forever, listings stay `active` and
+  reservable, nothing is audit-logged. → Complete paginated export; on delete
+  anonymize e-mail, deactivate listings/conversations, audit the erasure
+  (keep only what a named retention duty requires).
+- [ ] **Expired/malformed refresh token returns HTTP 500.** `AuthService.java:67`
+  lets JJWT exceptions fall into the generic handler → `500 INTERNAL_ERROR`
+  instead of documented `401 INVALID_TOKEN`. → Catch and map to 401.
+- [ ] **Login leaks account state.** `AuthService.java:49-59` returns distinct
+  `ACCOUNT_DELETED`/`ACCOUNT_BLOCKED` **before** password verification, and
+  unknown e-mails skip BCrypt — unauthenticated enumeration + timing channel.
+  → Generic `INVALID_CREDENTIALS` externally (log real reason), dummy BCrypt
+  compare for unknown users.
+- [ ] **Withdrawn sale makes the listing vanish forever.**
+  `TransactionService.java:111-114` (existing TODO): after withdrawal the
+  listing stays `completed` — unsellable and invisible even though the sale
+  never happened. Related: `addImage` doesn't check listing is `active`
+  (`ListingService.java:148`), delete allowed with live reservations (`:108`),
+  chat opens on deleted/removed listings (`ChatService.java:28`), favorites
+  serve full data for `completed` listings that `GET /listings/{id}` hides.
+  → Centralize per-status transition rules; restore listing to `active` on
+  withdrawal when no other completed sale exists.
+
+### Frontend / Android bugs
+
+- [ ] **Web refresh race + split-brain session.** `api.ts:40-55,84-87,279-282`:
+  no single-flight — parallel 401s (20 s alerts poll, image fetches) race the
+  same refresh token; on failure it clears tokens but never clears
+  `bazar-user`/auth context, so UI says logged-in while requests go out bare.
+  → Single-flight refresh promise; on terminal failure clear session + notify.
+- [ ] **`downloadFile` skips refresh.** `api.ts:107-112`: DAC7 export uses the
+  raw stored token → fails whenever the 15-min access token expired.
+  → Route through the same authorized+refresh path as `request()`.
+- [ ] **Android never refreshes tokens.** `BazarApi.kt:33` defines `refresh()`,
+  nothing calls it; no OkHttp `Authenticator` (`BazarClient.kt:65-75`).
+  After ~15 min every protected call 401s while `isLoggedIn()` stays true.
+  → Authenticator with single-flight refresh + retry once; clear auth on failure.
+- [ ] **Android ID-document upload always rejected.** `AccountActivity.kt:146,156`
+  sends `application/octet-stream` (whole file read into RAM first); backend
+  accepts only `image/*`/`application/pdf`. Trader verification upload from
+  Android can never succeed. → Derive MIME via `contentResolver.getType(uri)`,
+  restrict picker, size-check before reading.
+- [ ] **Cancel on the withdraw prompt still withdraws.** `Deals.tsx:130-131`:
+  `prompt(...) ?? undefined` makes `reason === null` dead — clicking Cancel
+  withdraws the contract anyway. → Check `prompt()` for `null` before coercion.
+- [ ] **nginx serves the SPA with no security headers.** `frontend/nginx.conf:1-15`
+  has no CSP/HSTS/`X-Content-Type-Options`/frame protection (CSP exists only on
+  backend responses), and long-caches unhashed files (`/logo.png`).
+  → CSP allowing Google Fonts + OSM tiles (used in `index.html`, `ListingMap.tsx`),
+  `no-cache` for `index.html`, `immutable` only for hashed `/assets/`,
+  `server_tokens off`.
+- [ ] **Prod bundle bakes `http://localhost:8081`.** `frontend/Dockerfile:6`,
+  `docker-compose.yml:103`, `api.ts:10`: behind the HTTPS Cloudflare tunnel the
+  visitor's browser calls its own localhost (broken/mixed-content). Same cause:
+  fresh-clone `npm run dev` fails — no Vite proxy (`vite.config.ts:7`), backend
+  CORS defaults to `:3000` while Vite dev is `:5173`.
+  → Serve API under a relative `/api` via nginx reverse-proxy to `backend:8080`
+  (kills rebuild-per-env too), or require https `VITE_API_URL` at build.
+
+### Infrastructure
+
+- [ ] **ParadeDB `:latest` silently jumps PostgreSQL majors.**
+  `docker-compose.yml:3` (+ IT image, `AbstractIntegrationTest.java:45`).
+  The currently pulled image is PG 18.6 (docs said 16); a pull can jump a major
+  under the persistent `pgdata` volume and the DB then refuses to boot.
+  → Pin `paradedb/paradedb:<ver>-pg<XX>@sha256:…`; treat major upgrades as
+  dump/restore migrations. Same for the other floating images (below).
+- [ ] **Cloudflared: hardcoded host path, always-on public tunnel.**
+  `docker-compose.yml:121-125` bind-mounts `/home/sacram/.cloudflared/<uuid>.json`
+  and fixes `user: "1000:1000"`; `cloudflared.yml` commits tunnel UUID.
+  Breaks on any other host; exposes frontend+API publicly by default.
+  → Credentials via `${CLOUDFLARED_CRED_FILE:?}`/docker secret, move the service
+  behind a Compose profile, pin the image.
+
+## P2 — Medium
+
+### Backend
+
+- [ ] **Rate limiters: unbounded growth, proxy-IP keying, no tests.**
+  `ApiRateLimiter`/`LoginRateLimiter` keep per-key deques forever; keys come
+  from `req.getRemoteAddr()` with no trusted-proxy handling (behind the
+  frontend proxy everyone shares one bucket); no limits on refresh, uploads,
+  listing create, search, or the public geo proxy (`GeoService` cache unbounded,
+  `:29,74,118` — Nominatim quota abuse). No `429` assertions anywhere in tests.
+  → Bounded TTL cache (Caffeine), trusted-proxy config, limits for refresh/geo/
+  uploads, real limiter tests.
+- [ ] **Actuator details public.** `application.yml:38` `show-details: always`
+  + unauthenticated `/actuator/health|info` (`SecurityConfig.java:51`).
+  → `when-authorized`/`never`, restrict endpoints.
+- [ ] **Error contract leaks/breaks.** `GlobalExceptionHandler.java:41-45`
+  `printStackTrace(System.out)` instead of SLF4J; no handlers for malformed
+  JSON, type mismatch (`/listings/abc`), missing params, oversized multipart
+  (Tomcat's 5 MB limit fires before the service check → 500); auth entry point
+  returns empty 401/403 bodies, breaking the documented `{code, messageCs}`.
+  → Log via SLF4J; map the above to 400 `VALIDATION_ERROR`; JSON error bodies.
+- [ ] **Moderation decisions not state-guarded.** `ModerationService.decide:61-75`
+  never checks the report is still `open` (approve→remove flips silently);
+  `report:30-43` accepts nonexistent target IDs; chat takedown is a no-op that
+  still marks the report `removed`. → Require `open` (conditional update),
+  validate targets, actually hide chat content.
+- [ ] **Check-then-act races are systemic.** Favorites, reviews, disputes,
+  price-drop notifications (`FavoriteService:69`, `ReviewService:33`,
+  `DisputeService:40`, `NotificationService:89`) all check-then-insert against
+  unique indexes — losers get generic 409, and a notification race rolls back
+  the seller's price update. `ChatService:42-48` catches
+  `DataIntegrityViolationException` around `save()`, but JPA surfaces it at
+  flush/commit — after the catch. → Translate conflicts at the transaction
+  boundary per endpoint / upsert.
+- [ ] **Vault/KEK hazards.** Plain-HTTP Vault by default (`application.yml:51`)
+  sends AppRole secret over the docker net; `VaultTransitKekProvider:145-160`
+  hand-parses JSON by concatenation/`indexOf` (no escaping; negative expiry at
+  `:65`); `LocalFileKekProvider:42` "wraps" by returning the plaintext DEK, so
+  DEGRADED mode stores plaintext DEKs in DB; `LegacyMigrationService:121,125`
+  routes binary ID docs through a UTF-8 `String` and treats any decrypt failure
+  as "was plaintext" (corrupt ciphertext would be silently re-encrypted).
+  → Real JSON library, prod profile refuses DEGRADED, fail loudly on
+  undecryptable legacy docs, document HTTPS/private-net exception.
+- [ ] **DAC7 CSV injection + corruption.** `Dac7Service.esc:194-196` replaces
+  `;` (corrupting names) and doesn't neutralize leading `= + - @` (spreadsheet
+  formula injection when an admin opens the export); XML escaper (`:199-202`)
+  doesn't strip invalid XML control chars; exports built as whole strings.
+  → OWASP CSV-injection prefixing, proper quoting, strip XML-invalid chars, stream.
+- [ ] **N+1 queries + unbounded list endpoints.** `ListingService.toMap:298-314`
+  (user+images per listing), `SearchService.imagesFor:208-218`,
+  `TransactionService.mine/toMap:144-177` (all txns × 2 queries, no paging),
+  `/chat/conversations`, `/favorites/mine`, `/admin/verifications`;
+  `LegacyMigrationService.migrateNow:96` loads all profiles incl. ID docs.
+  → Batch-fetch, cursor-paginate, migrate in batches.
+- [ ] **Request DTOs largely unbounded.** `SellerInfoRequest` (`Dtos.java:18-21`)
+  has no `@Size`; `ListingCreate`, `ReviewCreate.text`, `ReportCreate.reason`,
+  `displayName` lack caps that `ListingUpdate` has; `fail-on-unknown-properties:
+  false` (`application.yml:30`) silently hides client typos. → Mirror update
+  constraints onto create DTOs; consider failing on unknown properties.
+- [ ] **Validation/category rules drift across three codebases.** Web caps price
+  at 100M, checks DOB≥15y/person-name charset, any-country IBAN
+  (`validation.ts:32-37,55-65,73-82`); Android `Validate.kt` has none of that
+  and is CZ-IBAN-only, `AccountActivity.kt:116` validates only IBAN; backend
+  `Dtos.java` enforces almost nothing. Categories hand-duplicated
+  (`options.ts:2-12`, `SearchFragment.kt:202-217`, `SellFragment.kt:238`), and
+  backend doesn't validate category/condition against any allowlist at all.
+  → One canonical rule set enforced server-side, mirrored by both clients.
+- [ ] **Type drift vs backend.** `types.ts:273-278` `Consent{id,createdAt}` vs
+  export omitting `id` and POST omitting `createdAt`; `api.ts:142` types ID
+  upload response as `VerificationState` but backend returns `{status:"ok"}`;
+  Android `BazarApi.kt` is all `JsonObject` + manual key strings.
+  → Align DTOs; typed Android models or contract/shape tests.
+
+### Frontend / Android
+
+- [ ] **Partial publish creates orphans + duplicates.**
+  `Sell.tsx:204-208`/`EditListing.tsx:122-125`: listing is created `active`,
+  photos upload sequentially — a mid-loop failure + retry creates a second
+  listing. Draft key isn't per-user and never cleared when emptied
+  (`Sell.tsx:57,132-137`) — drafts leak across accounts on a shared browser.
+  → Upload-first or idempotency key + resume; clear draft on empty; namespace
+  draft per user.
+- [ ] **"My listings" silently capped.** `Account.tsx:99-102` derives them from
+  `feed(50)` filtered by `sellerId` — older/completed listings vanish.
+  → Dedicated paged endpoint (export already returns listings but unused here).
+- [ ] **Search ignores header-query changes while mounted.**
+  `Search.tsx:67-82`: effect syncs only `q/category` state, `run()` fires once
+  on mount; searching from the header while already on `/hledat` updates the
+  input, not the results. → Derive from `useSearchParams`, drop eslint-disables.
+- [ ] **Alerts polling is an N+1 storm.** `alerts.tsx:65-96,111-118`: every 20 s,
+  per conversation sequentially `messages` + `profile` + `listing`, no
+  in-flight guard/abort/backoff. Chat shows only newest ≤20 messages, no
+  load-older (`Chat.tsx:75-94`). → Server-side unread-summary endpoint,
+  batching, overlap guard, cursor paging in UI.
+- [ ] **Permanent module caches go stale / cache failures.**
+  `widgets.tsx:7-32` rating/badge caches never invalidated; `Chat.tsx:10-39`
+  caches fallback `#id` names forever after a transient failure;
+  `interest.tsx:8,41-43` never expires. → TTL + invalidate on mutation; don't
+  cache failures.
+- [ ] **Android Sell spinner stuck + main-thread full-file reads.**
+  `SellFragment.kt:146,154,172,199-218`: progress hidden only on
+  network-failure/success — a 422 toasts but spins forever; photos `readBytes()`
+  on the UI thread before the 5 MB check (same in `AccountActivity.kt:146`).
+  → Hide spinner in `settle()`/both paths, disable button while busy,
+  size-check via cursor, stream off the main thread.
+- [ ] **Android re-creates `BazarClient` per screen** (~19 sites, new
+  OkHttp+Retrofit each; `MoreFragment.kt:55,78` on every save/`onResume`;
+  adapters cache stale `baseUrl()`, `FeedFragment.kt:104`).
+  → Singleton client from `applicationContext`.
+- [ ] **Android images never send `Authorization`.** `ImageLoader.kt:89-120`:
+  bare `HttpURLConnection`, full `readBytes()` before decode/downscale.
+  Completed-listing images 404 for strangers on web too unless fetched with
+  token (`api.ts:265-285`) — Android just shows silent placeholders.
+  → Token supplier (+401 refresh), cap bytes before decode.
+- [ ] **Accessibility gaps.** Dialogs/lightbox without focus trap or
+  focus-return (`QuickView.tsx:23-43`, `ListingDetail.tsx:441-483`); form
+  fields without `id`/`aria-describedby`/`aria-invalid` (`Field.tsx:48-161`);
+  stars are bare text glyphs (`widgets.tsx:52-60`); Android thumbnails/gallery
+  views lack `contentDescription`, inputs are hint-only labels.
+  → Focus management, ARIA wiring, `role="img"` labels, Android descriptions.
+- [ ] **No frontend tests; Android tests bypass the risky parts.**
+  `frontend/package.json` has no test runner at all (refresh race, favs merge,
+  validation untested). `BazarApiTest.kt:30-35` builds Retrofit *without* the
+  auth interceptor; no instrumentation tests despite `testInstrumentationRunner`.
+  → Vitest+Testing Library for api/auth/validation; interceptor/authenticator
+  tests via MockWebServer; a few Espresso smokes.
+
+### Infrastructure
+
+- [ ] **Insecure compose defaults disagree with `.env.example`.**
+  `docker-compose.yml:12,88` defaults to ports `5432`/`8080`, `.env.example`
+  and docs say `5433`/`8081`, frontend build-arg defaults to `localhost:8081`
+  (`:103`) — without `.env` the browser calls 8081 but the backend publishes
+  8080. → Align defaults (or make them required).
+- [ ] **Floating images everywhere, no digests.** `paradedb:latest`,
+  `cloudflare/cloudflared:latest`, `hashicorp/vault:1.18` (patch-floating),
+  `maven:3.9-…`/`eclipse-temurin:17-jre`, `node:20-alpine` (Node 20 EOL
+  2026-04), `nginx:alpine`, unpinned Maven in `mvnw.sh:19`.
+  → Pin minor+digest (Dependabot/Renovate), Node 22 LTS.
+- [ ] **Root containers.** No `USER` in backend/frontend Dockerfiles (nginx
+  master runs as root); Vault entrypoint replaces the upstream
+  privilege-dropping entrypoint and starts `vault server` as root
+  (`vault-config/entrypoint.sh:26`). → Non-root users (`nginx-unprivileged`),
+  drop privileges in the Vault script.
+- [ ] **Vault single-share init + file storage; backup story incomplete.**
+  `-key-shares=1 -key-threshold=1` (`entrypoint.sh:41`), file backend
+  (`vault.hcl:5-6`). Docs back up `pg_dump` + unseal key only — losing the
+  `vault-data` volume loses the KEK even with the unseal key.
+  → Shamir 3-of-5 or auto-unseal; back up `vault-data`+`vault-secrets`
+  (encrypted) together; document a restore drill.
+- [ ] **AppRole secret-id never expires.** `vault-config/entrypoint.sh:139-145`
+  sets token TTLs but no `secret_id_ttl`/CIDR bounds, and generates credentials
+  only if the file is absent — a never-expiring secret in a plaintext volume.
+  → `secret_id_ttl`, rotation, response-wrapping.
+- [ ] **Builds skip tests; brittle jar copy.** `backend/Dockerfile:6`
+  `mvn package -DskipTests`; `:10` `COPY …/target/*.jar` breaks if more than
+  one jar appears. → Run tests in CI before image build; pin the exact jar.
+- [ ] **`backend/mvnw.sh` mounts the Docker socket + host network for every run**
+  (`:11,14`) — root-equivalent even for unit tests; despite the name it is not
+  a Maven wrapper; `DOCKER_API_VERSION=1.44` hard-pinned (`:17`).
+  → Split unit script (no socket/network), or adopt a real wrapper.
+- [ ] **No resource/log limits or hardening.** No `mem_limit`/resources,
+  `logging`, `cap_drop`, `read_only`, `no-new-privileges` in compose (only
+  Vault's `IPC_LOCK`, which is correct). Unbounded JSON logs can fill the disk.
+  → Per-service limits + log rotation; `cap_drop: [ALL]` (Vault keeps `IPC_LOCK`).
+- [ ] **DB/backend ports published on all interfaces.** `docker-compose.yml:12,88`
+  bind `0.0.0.0`. Host needs DB only for dev convenience.
+  → Bind `127.0.0.1:` for db/backend.
+- [ ] **Secrets via compose `environment:`** (`docker-compose.yml:65-83`) are
+  visible in `docker inspect`; Vault itself is HTTP-only (`vault.hcl:9-14`,
+  fine on the internal docker net, must never be exposed).
+  → `_FILE` secrets; TLS/auto-unseal for any non-dev deployment.
+
+## P3 — Low / neatpicks
+
+- [ ] **Marking someone else's notification read returns fake success.** `NotificationService.java:58-63`:
+  marking someone else's notification read returns `{read:true}` (affected-row
+  count ignored). → 0 rows = 404.
+- [ ] **Badge semantics punish the review victim.**
+  `DisputeService.upheldAgainst:117-119` counts disputes *filed by* the seller
+  that were upheld; `UserService.java:68,71` requires 0 for `trustedSeller`/
+  `cleanRecord` — a seller who successfully disputes a bogus review loses both
+  badges (codified in `ReviewDisputeIT.java:150-164`). Decide explicitly and
+  align code/docs/test.
+- [ ] **CORS over-broad for a Bearer API.** `SecurityConfig.java:63-68`
+  `allowCredentials(true)` + `allowedHeaders("*")` (origins are explicit, so
+  not wide-open). → Drop credentials, whitelist `Authorization`/`Content-Type`.
+- [ ] **Dead code.** Empty `if` in `JwtFilter.java:32-34`; never-exercised
+  `AuthenticationManager` bean / `CustomUserDetailsService.loadUserByUsername`;
+  `KekProvider.rewrap` has no production caller — only its test;
+  `SellerService.dac7StatusFor:165` and ~8 unused repository methods
+  (`countByListingId`, `countByStatusAndCategory`, …); `currentUserId`/
+  `optionalId` duplication. Web: unused `SellerBadge`/`vDisplayName`,
+  duplicate `vite.config.js` ≈ `vite.config.ts` (only `.ts` is typechecked),
+  Android `BazarApi.health()` never called, `Logo({compact})` never used,
+  `activity_main.xml` hand-duplicates `upper_nav.xml` instead of `<include>`.
+  → Delete, or wire `rewrap` into a real KEK-rotation admin flow.
+- [ ] **`alert()/confirm()/prompt()` everywhere (31 calls).** Blocking,
+  unstyleable, poor mobile/a11y UX, inconsistent with in-page `ErrorBox`.
+  (`ListingDetail.tsx:136,199,216`, `Home.tsx:48`, `ImagePicker.tsx:50`,
+  `Admin.tsx:339`, …) → Toast/inline errors + modal confirm components.
+- [ ] **Own-profile rating hardcoded to zero.** `Profile.tsx:151` renders
+  `<Stars rating={0}/>` under "Vaše hodnocení:" instead of the fetched rating.
+  Android `DetailActivity.kt:218-224,307-308` fires `loadRating` twice after a
+  reply and appends to seller text, duplicating "★…".
+- [ ] **Misc UX gaps.** Android guest favorites unsupported vs web guest→login
+  merge; Android submit buttons not disabled while busy (double submits,
+  `AuthActivity.kt:61-125`); listing thumbs capped at 4 of up to 10 photos
+  (`ListingDetail.tsx:282`); `ListingImage.tsx:33` swallows load errors;
+  recent-ids never pruned (`recent.ts:14-22`); account export/delete have no
+  error handling (`Account.tsx:172-187`); consent choice by a guest is never
+  synced to the backend after login (`ConsentBanner.tsx:14-23`).
+- [ ] **Brittle healthchecks.** Frontend greps HTML for `poslitodal`
+  (`docker-compose.yml:111`) — breaks if `<title>` changes; backend check relies
+  on `wget` that the Dockerfile never installs (works by luck in the current
+  Temurin base); cloudflared has no healthcheck at all.
+- [ ] **Docker/dev-script practices.** Backend `entrypoint.sh:24` *sources*
+  `/vault/secrets/approle.env` as shell (executes file contents in the
+  entrypoint) and only polls for existence (`:16`). → Parse as `KEY=VALUE`.
+- [ ] **Test quality.** All ITs share one static Testcontainers DB + static admin
+  account (`AbstractIntegrationTest.java:38-46,159-169`); several assertions
+  are presence-only (`has("nextCursor")` true even when null, `CoreApiIT.java:209`)
+  and search tests never follow a cursor — which is how the pagination bug
+  survived. Geo and rate-limiting have no tests. (No fake `assertTrue(true)`
+  found; the ITs are substantially real.) → Pin the ParadeDB test image tag,
+  assert page-2 contents, add geo/rate-limit/refresh-expiry tests.
+- [ ] **Release hygiene.** Android `targetSdk/compileSdk 34`,
+  `isMinifyEnabled=false`, no signing config (`app/build.gradle.kts:13,21`);
+  frontend base image floats Node 20 (EOL). → Bump target SDK, minify+sign via
+  env/CI secrets, pin bases.
+- [ ] **Historical comments in applied migrations** (`V1__init.sql:1` "dle
+  design_doc.pdf kap. 4") now point at a deleted file. **Leave them** — editing
+  an applied migration changes its Liquibase checksum and breaks existing DBs.
+  (Java comments referencing design_doc were updated to point at `README.md`.)
+
+---
+
+## Already fixed by the documentation unification (2026-12-11)
+
+The scattered docs (`README.md` + `docs/01–07` + `frontend/android/README.md`
++ `TODO/*.typ|*.pdf` + `design/design_doc.pdf`) were merged into the single
+`README.md`. Corrections made along the way — do not re-file:
+
+- Endpoint count 68 → **73** handler methods; added the missing
+  `/admin/encryption/*` endpoints to the API reference.
+- Test counts 85 + 61 → **118 unit + 62 IT** (Android 38 was correct);
+  envelope-crypto test classes added to the test chapter; JaCoCo numbers
+  marked as pre-V11 historical (re-measure — see P3 test quality).
+- "PostgreSQL 16" → unpinned ParadeDB, currently PG 18.6 (pinning is P1 above).
+- TailwindCSS 4 → **3** (per `package.json`).
+- Encryption described as single `TAX_ENCRYPTION_KEY` in docs 01–03 → envelope
+  DEK/KEK everywhere; `id_doc_bytea` listed as unencrypted → corrected
+  (encrypted since the V11 migration).
+- Architecture diagram now shows Vault (Transit) and optional cloudflared.
+- Migrations table extended with V11; "next migration" example bumped to V12.
+- False dev-server claims fixed: no Vite proxy exists, root `.env` is not read
+  by Vite dev (API falls back to `http://localhost:8081`).
+- DSA citation 2022/2063 → **2022/2065**; stray CJK characters, "Modrace",
+  "zprády" and manual typos (`systech`, `Ohnotit`, …) fixed; nonsense
+  troubleshooting row dropped.
+- Demo-account passwords previously printed in `TODO/projekt_popis.typ` were
+  **not** carried over into the unified doc (rotation is in P0 above).
+- `application.yml` and Java comments pointing at deleted doc files updated
+  to reference `README.md` sections.
+
+## Verified OK (no action)
+
+- No SQL injection found: search binds parameters, sort column from an
+  allowlist (`SearchService.java:53-58,91-102`).
+- Passwords BCrypt(12) (`SecurityConfig.java:36`); `npm ci` with lockfile.
+- Frontend: no `console.*`, no `any`/`dangerouslySetInnerHTML`.
+- Android: `allowBackup=false`; no `Log.*` calls.
+- Live stack health 2026-12-11: all compose services healthy, Vault
+  unsealed, legacy migration completed (23 fields, 0 failed), public tunnel
+  endpoints return 200.
