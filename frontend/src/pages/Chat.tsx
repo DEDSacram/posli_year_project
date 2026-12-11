@@ -159,7 +159,7 @@ export default function Chat(): ReactElement | null {
   };
 
   return (
-    <div className="container mx-auto px-4 py-8 max-w-5xl grid md:grid-cols-3 gap-6">
+    <div className="container mx-auto px-4 py-8 max-w-5xl grid grid-cols-1 md:grid-cols-3 gap-6">
       <div className="bg-white border border-gray-200 rounded-xl p-3 max-h-80 overflow-y-auto md:max-h-[600px]">
         <h2 className="font-bold text-navydeep px-2 py-1">Konverzace</h2>
         {!convs.length && <p className="text-sm text-gray-500 px-2">Zatím žádné.</p>}
