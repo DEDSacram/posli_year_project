@@ -200,6 +200,8 @@ export const api = {
   // ---------- inzeráty ----------
   feed: (cursor?: number | null, limit = 12) =>
     request<Page<Listing>>(`/listings/feed?limit=${limit}${cursor ? `&cursor=${cursor}` : ""}`),
+  myListings: (cursor?: number | null, limit = 50) =>
+    request<Page<Listing>>(`/listings/mine?limit=${limit}${cursor ? `&cursor=${cursor}` : ""}`, { auth: true }),
   searchListings: (params: URLSearchParams) =>
     request<Page<Listing>>(`/listings/search?${params.toString()}`),
   listing: (id: Id) => request<Listing>(`/listings/${id}`, { auth: true }),
