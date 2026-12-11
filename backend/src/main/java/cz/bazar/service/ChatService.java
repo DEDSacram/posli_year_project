@@ -25,6 +25,7 @@ public class ChatService {
   private final ApiRateLimiter rateLimiter;
   private final RateLimitProperties limits;
   private final IntegrityTxOps txOps;
+  private final UserRepository users;
 
   @Transactional
   public Conversation getOrCreate(Long listingId) {
@@ -122,6 +123,53 @@ public class ChatService {
       x.put("sellerId", c.getSellerId());
       x.put("createdAt", c.getCreatedAt());
       return x;
+    }).toList();
+  }
+
+  /**
+   * Souhrn konverzací pro polling klienta: poslední zpráva + název protistrany
+   * a inzerátu jedním dávkovým dotazem (klient nemusí sahat pro každou konverzaci
+   * zvlášť pro zprávy, profil i inzerát). Skryté konverzace se neuvádějí.
+   */
+  @Transactional(readOnly = true)
+  public List<Map<String, Object>> myConversationSummaries() {
+    User me = current.require();
+    var convs = conversations.findByBuyerIdOrSellerIdOrderByIdDesc(me.getId(), me.getId()).stream()
+        .filter(c -> c.getHiddenAt() == null).toList();
+    if (convs.isEmpty()) return List.of();
+    var latestByConv = new HashMap<Long, ChatMessage>();
+    for (ChatMessage m : messages.findByConversationIdInOrderByConversationIdAscIdDesc(
+        convs.stream().map(Conversation::getId).toList())) {
+      latestByConv.putIfAbsent(m.getConversationId(), m);
+    }
+    var titles = new HashMap<Long, String>();
+    listings.findAllById(convs.stream().map(Conversation::getListingId).distinct().toList())
+        .forEach(l -> titles.put(l.getId(), l.getTitle()));
+    var names = new HashMap<Long, String>();
+    users.findAllById(convs.stream()
+            .map(c -> me.getId().equals(c.getBuyerId()) ? c.getSellerId() : c.getBuyerId())
+            .distinct().toList())
+        .forEach(u -> names.put(u.getId(), u.getDisplayName()));
+    return convs.stream().map(c -> {
+      long otherId = me.getId().equals(c.getBuyerId()) ? c.getSellerId() : c.getBuyerId();
+      Map<String, Object> out = new LinkedHashMap<>();
+      out.put("conversationId", c.getId());
+      out.put("listingId", c.getListingId());
+      out.put("listingTitle", titles.get(c.getListingId()));
+      out.put("otherUserId", otherId);
+      out.put("otherDisplayName", names.get(otherId));
+      ChatMessage last = latestByConv.get(c.getId());
+      if (last == null) {
+        out.put("lastMessage", null);
+      } else {
+        Map<String, Object> lm = new LinkedHashMap<>();
+        lm.put("id", last.getId());
+        lm.put("senderId", last.getSenderId());
+        lm.put("bodyText", last.getBodyText());
+        lm.put("sentAt", last.getSentAt());
+        out.put("lastMessage", lm);
+      }
+      return out;
     }).toList();
   }
 

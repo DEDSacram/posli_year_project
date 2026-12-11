@@ -36,6 +36,14 @@ public class ChatController {
     return out;
   }
 
+  /** Souhrn konverzací vč. poslední zprávy — pro efektivní polling klienta. */
+  @GetMapping("/conversations/summary")
+  public Map<String, Object> summary() {
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("data", chat.myConversationSummaries());
+    return out;
+  }
+
   @PostMapping("/messages")
   public ResponseEntity<Map<String, Object>> send(@Valid @RequestBody MessageCreate r) {
     var m = chat.send(r);

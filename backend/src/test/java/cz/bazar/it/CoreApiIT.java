@@ -359,6 +359,15 @@ class CoreApiIT extends AbstractIntegrationTest {
         .get("id").asLong();
     post("/chat/messages", Map.of("conversationId", convId, "bodyText", "Dobrý den"), buyer.token());
 
+    // souhrn pro polling: poslední zpráva + protistrana + název inzerátu jedním voláním
+    JsonNode summary = get("/chat/conversations/summary", buyer.token());
+    assertThat(summary.get("data")).hasSize(1);
+    JsonNode row = summary.get("data").get(0);
+    assertThat(row.get("listingTitle").asText()).isEqualTo("Chatovací předmět");
+    assertThat(row.get("otherUserId").asLong()).isEqualTo(seller.id());
+    assertThat(row.get("lastMessage").get("bodyText").asText()).isEqualTo("Dobrý den");
+    assertThat(row.get("lastMessage").get("senderId").asLong()).isEqualTo(buyer.id());
+
     assertThat(exchange(HttpMethod.GET, "/chat/conversations/" + convId + "/messages", null,
         stranger.token()).getStatusCode().value()).isEqualTo(403);
     assertThat(get("/chat/conversations/" + convId + "/messages", buyer.token())

@@ -10,4 +10,7 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
   List<ChatMessage> findByConversationIdAndIdLessThanOrderByIdDesc(Long conversationId, Long cursor, Pageable pageable);
 
   List<ChatMessage> findBySenderIdOrderByIdDesc(Long senderId, Pageable pageable);
+
+  /** Všechny zprávy daných konverzací seřazené pro dávkový výběr poslední zprávy. */
+  List<ChatMessage> findByConversationIdInOrderByConversationIdAscIdDesc(java.util.Collection<Long> conversationIds);
 }
