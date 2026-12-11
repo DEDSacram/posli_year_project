@@ -140,12 +140,18 @@ class VaultTransitKekProviderTest {
 
   @Test
   void jsonHelpersParseVaultResponses() {
-    assertThat(VaultTransitKekProvider.extractString(
-        "{\"data\":{\"ciphertext\":\"vault:v1:abc\"}}", "ciphertext"))
-        .isEqualTo("vault:v1:abc");
-    assertThat(VaultTransitKekProvider.extractLong("{\"lease_duration\":3600}", "lease_duration", -1))
+    var root = VaultTransitKekProvider.parse("{\"data\":{\"ciphertext\":\"vault:v1:abc\"}}");
+    assertThat(VaultTransitKekProvider.findText(root, "ciphertext")).isEqualTo("vault:v1:abc");
+    assertThat(VaultTransitKekProvider.findLong(
+        VaultTransitKekProvider.parse("{\"lease_duration\":3600}"), "lease_duration", -1))
         .isEqualTo(3600);
-    assertThat(VaultTransitKekProvider.json("role_id", "r", "secret_id", "s"))
-        .isEqualTo("{\"role_id\":\"r\",\"secret_id\":\"s\"}");
+  }
+
+  @Test
+  void requestBodiesEscapeQuotesAndBackslashes() throws Exception {
+    // secret_id s uvozovkou/zpětným lomítkem nesmí rozbít JSON požadavku
+    var root = VaultTransitKekProvider.parse(
+        VaultTransitKekProvider.toJson(java.util.Map.of("secret_id", "a\"b\\c")));
+    assertThat(root.get("secret_id").asText()).isEqualTo("a\"b\\c");
   }
 }

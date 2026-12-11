@@ -1,5 +1,7 @@
 package cz.bazar.crypto.envelope;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
@@ -10,9 +12,10 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.Map;
 
 /**
- * KEK v HashiCorp Vault Transit engine. Aplikace KNOWS jen AppRole creds
+ * KEK v HashiCorp Vault Transit engine. Aplikace zná jen AppRole creds
  * (role_id/secret_id z prostředí) a smí volat pouze {@code transit/encrypt},
  * {@code transit/decrypt} a {@code transit/rewrap} konkrétního klíče — policy
  * {@code app-transit} jim na nic jiného nedá právo. Plaintext KEK se nikdy
@@ -21,9 +24,15 @@ import java.util.Base64;
  * <p>Wrapped DEK uložený v DB = UTF-8 bajty ciphertextu ({@code vault:v1:<b64>}).
  * Transit přijímá tento řetězec přímo při decrypt/rewrap, takže Base64 gymnastika
  * není nutná — base64 se používá jen pro odeslání plaintextu při wrap.
+ *
+ * <p>Komunikace jde přes HTTP na privátní Docker síti (viz vault.hcl) — Vault
+ * port se nikdy nesmí publikovat mimo síť; pro jiné než lokální nasazení je
+ * vyžadováno HTTPS (adresa se pak zadá jako https://…).
  */
 @Slf4j
 public class VaultTransitKekProvider implements KekProvider {
+  private static final ObjectMapper JSON = new ObjectMapper();
+
   private final String addr;
   private final String keyName;
   private final String roleId;
@@ -45,6 +54,10 @@ public class VaultTransitKekProvider implements KekProvider {
           + "měly být v /vault/secrets/approle.env (generuje je Vault kontejner).");
     }
     this.addr = addr.replaceAll("/+$", "");
+    if (this.addr.startsWith("http://")) {
+      log.warn("Vault používá nešifrované HTTP ({}). Přijatelné jen v privátní síti; "
+          + "Vault port nikdy nepublikujte mimo Docker síť.", this.addr);
+    }
     this.keyName = keyName;
     this.roleId = roleId;
     this.secretId = secretId;
@@ -55,15 +68,23 @@ public class VaultTransitKekProvider implements KekProvider {
   private synchronized void loginIfNeeded() {
     if (token != null && java.time.Instant.now().isBefore(tokenExpiresAt)) return;
     try {
-      String body = json("role_id", roleId, "secret_id", secretId);
-      String resp = post("/v1/auth/approle/login", body);
-      String clientToken = extractString(resp, "client_token");
-      long leaseSeconds = extractLong(resp, "lease_duration", 3600);
-      if (clientToken == null) throw new IllegalStateException("Vault nevrátil client_token.");
+      String body = toJson(Map.of("role_id", roleId, "secret_id", secretId));
+      JsonNode root = parse(post("/v1/auth/approle/login", body));
+      String clientToken = findText(root, "client_token");
+      if (clientToken == null) clientToken = findText(root, "token_id");
+      long leaseSeconds = findLong(root, "lease_duration", 3600);
+      if (clientToken == null || clientToken.isBlank()) {
+        throw new IllegalStateException("Vault nevrátil client_token.");
+      }
       this.token = clientToken;
-      // obnova 5 minut před expirací; re-login při 403 je stejně pokrytý
-      this.tokenExpiresAt = java.time.Instant.now().plusSeconds(Math.min(leaseSeconds, 3600) - 300);
-      log.debug("AppRole login do Vaultu OK (token platný ~{}s).", leaseSeconds);
+      // Obnova s předstihem: u krátkých lease aspoň polovina životnosti (min. 30 s),
+      // nikdy záporná doba (dřív lease<300 znamenal re-login při každém volání).
+      long ttl = leaseSeconds <= 0 ? 3600 : leaseSeconds;
+      long usable = Math.max(30, Math.min(ttl, 3600) - Math.min(300, ttl / 2));
+      this.tokenExpiresAt = java.time.Instant.now().plusSeconds(usable);
+      log.debug("AppRole login do Vaultu OK (token použitelný ~{}s z lease {}s).", usable, ttl);
+    } catch (IllegalStateException e) {
+      throw e;
     } catch (Exception e) {
       throw new IllegalStateException("Přihlášení do Vaultu (AppRole) selhalo: " + e.getMessage(), e);
     }
@@ -74,8 +95,8 @@ public class VaultTransitKekProvider implements KekProvider {
   @Override
   public byte[] wrap(byte[] dek) {
     loginIfNeeded();
-    String body = json("plaintext", Base64.getEncoder().encodeToString(dek));
-    String ct = extractString(postTransit("encrypt", body), "ciphertext");
+    String body = toJson(Map.of("plaintext", Base64.getEncoder().encodeToString(dek)));
+    String ct = findText(parse(postTransit("encrypt", body)), "ciphertext");
     if (ct == null) throw new IllegalStateException("Vault nevrátil ciphertext při wrap.");
     return ct.getBytes(StandardCharsets.UTF_8);
   }
@@ -83,8 +104,8 @@ public class VaultTransitKekProvider implements KekProvider {
   @Override
   public byte[] unwrap(byte[] wrappedDek) {
     loginIfNeeded();
-    String body = json("ciphertext", new String(wrappedDek, StandardCharsets.UTF_8));
-    String plaintextB64 = extractString(postTransit("decrypt", body), "plaintext");
+    String body = toJson(Map.of("ciphertext", new String(wrappedDek, StandardCharsets.UTF_8)));
+    String plaintextB64 = findText(parse(postTransit("decrypt", body)), "plaintext");
     if (plaintextB64 == null) throw new IllegalStateException("Vault nevrátil plaintext při unwrap.");
     return Base64.getDecoder().decode(plaintextB64);
   }
@@ -92,8 +113,8 @@ public class VaultTransitKekProvider implements KekProvider {
   @Override
   public byte[] rewrap(byte[] wrappedDek) {
     loginIfNeeded();
-    String body = json("ciphertext", new String(wrappedDek, StandardCharsets.UTF_8));
-    String ct = extractString(postTransit("rewrap", body), "ciphertext");
+    String body = toJson(Map.of("ciphertext", new String(wrappedDek, StandardCharsets.UTF_8)));
+    String ct = findText(parse(postTransit("rewrap", body)), "ciphertext");
     if (ct == null) throw new IllegalStateException("Vault nevrátil ciphertext při rewrap.");
     return ct.getBytes(StandardCharsets.UTF_8);
   }
@@ -140,34 +161,42 @@ public class VaultTransitKekProvider implements KekProvider {
     }
   }
 
-  // ---------- minimalistické parsování JSON (bez extra dependency) ----------
+  // ---------- JSON přes Jackson (žádné ruční skládání/parsování) ----------
 
-  static String json(String... kvPairs) {
-    StringBuilder sb = new StringBuilder("{");
-    for (int i = 0; i < kvPairs.length; i += 2) {
-      if (i > 0) sb.append(',');
-      sb.append('"').append(kvPairs[i]).append("\":\"").append(kvPairs[i + 1]).append('"');
-    }
-    return sb.append('}').toString();
-  }
-
-  static String extractString(String json, String field) {
-    String marker = "\"" + field + "\":\"";
-    int start = json.indexOf(marker);
-    if (start < 0) return null;
-    int end = json.indexOf('"', start + marker.length());
-    return end < 0 ? null : json.substring(start + marker.length(), end);
-  }
-
-  static long extractLong(String json, String field, long fallback) {
-    String marker = "\"" + field + "\":";
-    int start = json.indexOf(marker);
-    if (start < 0) return fallback;
-    int end = start + marker.length();
-    int numEnd = end;
-    while (numEnd < json.length() && (Character.isDigit(json.charAt(numEnd)) || json.charAt(numEnd) == '-')) numEnd++;
+  static String toJson(Map<String, String> fields) {
     try {
-      return Long.parseLong(json.substring(end, numEnd));
+      return JSON.writeValueAsString(fields);
+    } catch (Exception e) {
+      throw new IllegalStateException("Serializace požadavku do Vaultu selhala.", e);
+    }
+  }
+
+  static JsonNode parse(String json) {
+    try {
+      return JSON.readTree(json);
+    } catch (Exception e) {
+      throw new IllegalStateException("Neplatná odpověď Vaultu.", e);
+    }
+  }
+
+  /** První textová hodnota pole libovolně hluboko (Vault vrací různé tvary obálek). */
+  static String findText(JsonNode node, String field) {
+    if (node == null) return null;
+    if (node.hasNonNull(field) && node.get(field).isValueNode()) {
+      return node.get(field).asText();
+    }
+    for (JsonNode child : node) {
+      String found = findText(child, field);
+      if (found != null) return found;
+    }
+    return null;
+  }
+
+  static long findLong(JsonNode node, String field, long fallback) {
+    String v = findText(node, field);
+    if (v == null) return fallback;
+    try {
+      return Long.parseLong(v.trim());
     } catch (NumberFormatException e) {
       return fallback;
     }

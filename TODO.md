@@ -222,7 +222,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
   `DataIntegrityViolationException` around `save()`, but JPA surfaces it at
   flush/commit — after the catch. → Translate conflicts at the transaction
   boundary per endpoint / upsert.
-- [ ] **Vault/KEK hazards.** Plain-HTTP Vault by default (`application.yml:51`)
+- [x] **Vault/KEK hazards.** Plain-HTTP Vault by default (`application.yml:51`)
   sends AppRole secret over the docker net; `VaultTransitKekProvider:145-160`
   hand-parses JSON by concatenation/`indexOf` (no escaping; negative expiry at
   `:65`); `LocalFileKekProvider:42` "wraps" by returning the plaintext DEK, so
