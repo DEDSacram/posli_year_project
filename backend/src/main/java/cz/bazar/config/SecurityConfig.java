@@ -3,8 +3,10 @@ package cz.bazar.config;
 import cz.bazar.security.CustomUserDetailsService;
 import cz.bazar.security.JwtFilter;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.web.filter.ForwardedHeaderFilter;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -33,6 +35,18 @@ public class SecurityConfig {
 
   @Bean
   public PasswordEncoder passwordEncoder() { return new BCryptPasswordEncoder(12); }
+
+  /**
+   * Za reverzní proxy (nginx/cloudflared) zapněte TRUSTED_PROXY=true — pak se
+   * rate-limity zakládají na X-Forwarded-For místo sdílené IP proxy.
+   * Nikdy nezapínejte, pokud aplikace není skutečně schovaná za důvěryhodnou proxy
+   * (hlavičku by pak šlo podvrhnout).
+   */
+  @Bean
+  @ConditionalOnProperty(prefix = "app", name = "trusted-proxy", havingValue = "true")
+  public ForwardedHeaderFilter forwardedHeaderFilter() {
+    return new ForwardedHeaderFilter();
+  }
 
   static void writeJsonError(jakarta.servlet.http.HttpServletResponse res, HttpStatus status,
                              String code, String messageCs) throws java.io.IOException {

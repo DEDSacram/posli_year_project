@@ -69,7 +69,10 @@ app:
     chat: ${RATE_LIMIT_CHAT:30}
     report: ${RATE_LIMIT_REPORT:10}
     reservation: ${RATE_LIMIT_RESERVATION:20}
+    geo: ${RATE_LIMIT_GEO:60}
     window-ms: ${RATE_LIMIT_WINDOW_MS:60000}
+  # Za důvěryhodnou reverzní proxy zapnuto přepíše remote adresu podle X-Forwarded-For.
+  trusted-proxy: ${TRUSTED_PROXY:false}
 logging:
   level:
     cz.bazar: INFO

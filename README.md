@@ -701,6 +701,11 @@ Klouzavé okno 60 s, hodnoty jdou překonfigurovat přes `app.rate-limit.*`
 | Zprávy v chatu (uživatel) | 30 / min |
 | Hlášení (uživatel) | 10 / min |
 | Rezervace (uživatel) | 20 / min |
+| Geokódování (IP, `/geo/**`) | 60 / min |
+
+Limity drží omezenou paměť (prošlé klíče se zametají). Za reverzní proxy
+nastavte `TRUSTED_PROXY=true`, aby se limity zakládaly na `X-Forwarded-For`
+(platí jen za skutečně důvěryhodnou proxy).
 
 ## 4. Databáze
 
