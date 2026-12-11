@@ -19,6 +19,7 @@ public class Dtos {
 
   public record SellerInfoRequest(
       @Pattern(regexp = "private|trader") String sellerType,
+      // Formát IBAN/DOB ověřuje SellerService (mod-97 / věk), ne jen délku.
       @Size(max = 200) String fullName, @Size(max = 20) String dateOfBirth,
       @Size(max = 200) String street, @Size(max = 120) String city,
       @Size(max = 20) String postalCode, @Size(max = 60) String country,
