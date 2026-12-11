@@ -247,7 +247,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
   `displayName` lack caps that `ListingUpdate` has; `fail-on-unknown-properties:
   false` (`application.yml:30`) silently hides client typos. → Mirror update
   constraints onto create DTOs; consider failing on unknown properties.
-- [ ] **Validation/category rules drift across three codebases.** Web caps price
+- [ ] **Validation/category rules drift across three codebases.** (Server-canonical IBAN mod-97, DOB and DTO bounds done; categories stay a client-curated list by design. Android `Validate.kt` alignment pending in the Android commit.) Web caps price
   at 100M, checks DOB≥15y/person-name charset, any-country IBAN
   (`validation.ts:32-37,55-65,73-82`); Android `Validate.kt` has none of that
   and is CZ-IBAN-only, `AccountActivity.kt:116` validates only IBAN; backend
@@ -255,7 +255,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
   (`options.ts:2-12`, `SearchFragment.kt:202-217`, `SellFragment.kt:238`), and
   backend doesn't validate category/condition against any allowlist at all.
   → One canonical rule set enforced server-side, mirrored by both clients.
-- [ ] **Type drift vs backend.** `types.ts:273-278` `Consent{id,createdAt}` vs
+- [ ] **Type drift vs backend.** (Web types fixed: Consent optionals, upload response. Android still parses raw `JsonObject` — typed models deferred.) `types.ts:273-278` `Consent{id,createdAt}` vs
   export omitting `id` and POST omitting `createdAt`; `api.ts:142` types ID
   upload response as `VerificationState` but backend returns `{status:"ok"}`;
   Android `BazarApi.kt` is all `JsonObject` + manual key strings.
@@ -389,7 +389,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
   unstyleable, poor mobile/a11y UX, inconsistent with in-page `ErrorBox`.
   (`ListingDetail.tsx:136,199,216`, `Home.tsx:48`, `ImagePicker.tsx:50`,
   `Admin.tsx:339`, …) → Toast/inline errors + modal confirm components.
-- [ ] **Own-profile rating hardcoded to zero.** `Profile.tsx:151` renders
+- [x] **Own-profile rating hardcoded to zero.** `Profile.tsx:151` renders
   `<Stars rating={0}/>` under "Vaše hodnocení:" instead of the fetched rating.
   Android `DetailActivity.kt:218-224,307-308` fires `loadRating` twice after a
   reply and appends to seller text, duplicating "★…".

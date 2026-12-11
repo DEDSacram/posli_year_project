@@ -1,5 +1,5 @@
 import type {
-  AdminUser, ApiErrorBody, AuditEntry, AuthResponse, Badges, ChatMessage, Consent, Conversation,
+  AdminUser, ApiErrorBody, AuditEntry, AuthResponse, Badges, ChatMessage, Conversation,
   ConversationSummary,
   Dac7Status, Dac7Summary, DealOverview, Dispute, GeoPlace, Listing, ListingImage, ListingPayload,
   ModerationReport, Notification, Page, PendingVerification, Rating, Report,
@@ -191,8 +191,8 @@ export const api = {
     request<{ status: string }>("/users/me/seller-info", { method: "PATCH", body: payload, auth: true }),
   dac7Status: () => request<Dac7Status>("/seller/me/dac7-status", { auth: true }),
   myVerification: () => request<VerificationState>("/seller/me/verification", { auth: true }),
-  /** Nahrání dokladu totožnosti obchodníka (musí před dokončením profilu). */
-  uploadIdDocument: (file: File) => upload<VerificationState>("/users/me/id-document", file),
+  /** Nahrání dokladu totožnosti obchodníka (musí před dokončením profilu). Backend vrací jen {status:"ok"}. */
+  uploadIdDocument: (file: File) => upload<{ status: string }>("/users/me/id-document", file),
   myLocation: () => request<{ hasProfile: boolean; city: string | null; postalCode: string | null; country: string | null }>(
     "/seller/me/location", { auth: true }),
   saveLocation: (city: string, postalCode: string) =>
@@ -200,7 +200,7 @@ export const api = {
   exportMe: () => request<Record<string, unknown>>("/users/me/export", { auth: true }),
   deleteMe: () => request<{ status: string }>("/users/me", { method: "DELETE", auth: true }),
   consent: (purpose: string, granted: boolean) =>
-    request<Consent>("/consents", { method: "POST", body: { purpose, granted }, auth: true }),
+    request<{ id: number; purpose: string; granted: boolean }>("/consents", { method: "POST", body: { purpose, granted }, auth: true }),
 
   // ---------- inzeráty ----------
   feed: (cursor?: number | null, limit = 12) =>

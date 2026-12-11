@@ -4,7 +4,7 @@ import { api, fmtDate } from "../api";
 import { useAuth } from "../auth";
 import type { Review, UserProfile } from "../types";
 import {
-  SellerBadges, SellerRating, Stars, VerifiedReview,
+  SellerBadges, SellerRating, VerifiedReview,
 } from "../components/widgets";
 
 /** Veřejný profil prodejce: odznaky, hodnocení, recenze a možnost odpovědi či námitky. */
@@ -148,7 +148,7 @@ export default function Profile(): ReactElement {
 
       {user?.id === sellerId && (
         <p className="mt-6 text-sm text-gray-600 flex items-center gap-2">
-          Vaše hodnocení: <Stars rating={0} />
+          Vaše hodnocení: <SellerRating userId={sellerId} showCount />
           <Link to="/obchody" className="text-brand font-semibold hover:underline">
             Přehled obchodů a získané hodnocení →
           </Link>
