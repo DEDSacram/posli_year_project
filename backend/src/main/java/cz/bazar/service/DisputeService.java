@@ -27,6 +27,7 @@ public class DisputeService {
   private final ReviewRepository reviews;
   private final CurrentUserService current;
   private final AuditService audit;
+  private final IntegrityTxOps txOps;
 
   @Transactional
   public ReviewDispute create(Long reviewId, String reason) {
@@ -45,7 +46,12 @@ public class DisputeService {
     d.setReason(reason);
     d.setStatus(ReviewDispute.STATUS_OPEN);
     d.setCreatedAt(OffsetDateTime.now());
-    ReviewDispute saved = disputes.save(d);
+    ReviewDispute saved;
+    try {
+      saved = txOps.insertDispute(d);
+    } catch (org.springframework.dao.DataIntegrityViolationException race) {
+      throw ApiException.conflict("DISPUTE_OPEN", "K této recenzi už existuje otevřená námitka.");
+    }
     audit.log(me.getId(), "REVIEW_DISPUTE_OPEN", "review", reviewId);
     return saved;
   }

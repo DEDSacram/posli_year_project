@@ -24,6 +24,7 @@ public class ChatService {
   private final CurrentUserService current;
   private final ApiRateLimiter rateLimiter;
   private final RateLimitProperties limits;
+  private final IntegrityTxOps txOps;
 
   @Transactional
   public Conversation getOrCreate(Long listingId) {
@@ -48,9 +49,10 @@ public class ChatService {
     c.setSellerId(l.getSellerId());
     c.setCreatedAt(OffsetDateTime.now());
     try {
-      return conversations.save(c);
+      // Vložení ve vlastní transakci — porušení unikátního indexu při flush
+      // se zachytí tady a načteme vítězný řádek ze závodu.
+      return txOps.insertConversation(c);
     } catch (DataIntegrityViolationException e) {
-      // dedup zavod: nacti existujici
       return conversations.findByBuyerIdAndSellerIdAndListingId(me.getId(), l.getSellerId(), listingId)
           .orElseThrow(() -> e);
     }

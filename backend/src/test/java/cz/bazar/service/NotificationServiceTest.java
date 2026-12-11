@@ -24,6 +24,7 @@ class NotificationServiceTest {
   private NotificationRepository notifications;
   private FavoriteRepository favorites;
   private CurrentUserService current;
+  private IntegrityTxOps txOps;
   private NotificationService service;
 
   @BeforeEach
@@ -31,7 +32,9 @@ class NotificationServiceTest {
     notifications = mock(NotificationRepository.class);
     favorites = mock(FavoriteRepository.class);
     current = mock(CurrentUserService.class);
-    service = new NotificationService(notifications, favorites, current);
+    txOps = mock(IntegrityTxOps.class);
+    when(txOps.insertNotification(any())).thenAnswer(inv -> inv.getArgument(0));
+    service = new NotificationService(notifications, favorites, current, txOps);
     when(current.require()).thenReturn(user(1L));
   }
 
@@ -71,7 +74,7 @@ class NotificationServiceTest {
     // 1 a 2 dostanou upozornění, 99 je prodejce
     assertThat(created).isEqualTo(2);
     ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
-    verify(notifications, times(2)).save(captor.capture());
+    verify(txOps, times(2)).insertNotification(captor.capture());
     assertThat(captor.getAllValues()).extracting(Notification::getUserId)
         .containsExactlyInAnyOrder(1L, 2L);
     assertThat(captor.getAllValues()).allSatisfy(n -> {
@@ -91,7 +94,7 @@ class NotificationServiceTest {
     assertThat(service.notifyPriceDrop(listing(10L, 2L, "X"), 3000, 5000)).isZero();
     assertThat(service.notifyPriceDrop(listing(10L, 2L, "X"), 3000, 3000)).isZero();
 
-    verify(notifications, never()).save(any());
+    verify(txOps, never()).insertNotification(any());
   }
 
   @Test
@@ -101,14 +104,14 @@ class NotificationServiceTest {
         .thenReturn(List.of(new Notification())); // už existuje
 
     assertThat(service.notifyPriceDrop(listing(10L, 2L, "X"), 4000, 2000)).isZero();
-    verify(notifications, never()).save(any());
+    verify(txOps, never()).insertNotification(any());
   }
 
   @Test
   void noFavoritesMeansNoNotifications() {
     when(favorites.findByListingId(10L)).thenReturn(List.of());
     assertThat(service.notifyPriceDrop(listing(10L, 2L, "X"), 4000, 2000)).isZero();
-    verify(notifications, never()).save(any());
+    verify(txOps, never()).insertNotification(any());
   }
 
   @Test
@@ -162,6 +165,31 @@ class NotificationServiceTest {
     when(favorites.findByListingId(10L)).thenReturn(Optional.of(fav(1L, 10L)).stream().toList());
     when(notifications.findUnreadByTarget(anyLong(), anyLong(), anyString(), anyInt())).thenReturn(List.of());
     assertThat(service.notifyPriceDrop(listing(10L, 2L, "X"), 4000, 3000)).isEqualTo(1);
-    verify(notifications).save(any(Notification.class));
+    verify(txOps).insertNotification(any(Notification.class));
+  }
+  @Test
+  void concurrentDuplicateNotificationIsSkippedNotRolledBack() {
+    when(favorites.findByListingId(10L)).thenReturn(List.of(fav(1L, 10L), fav(2L, 10L)));
+    when(notifications.findUnreadByTarget(anyLong(), anyLong(), anyString(), anyInt())).thenReturn(List.of());
+    when(txOps.insertNotification(any())).thenAnswer(inv -> {
+      Notification n = inv.getArgument(0);
+      if (n.getUserId().equals(1L)) {
+        throw new org.springframework.dao.DataIntegrityViolationException("dup");
+      }
+      return n;
+    });
+
+    // jeden příjemce prohrál závod — druhý dostane upozornění a cena se nerollbackuje
+    assertThat(service.notifyPriceDrop(listing(10L, 99L, "X"), 4000, 3000)).isEqualTo(1);
+  }
+
+  @Test
+  void markReadOfForeignNotificationIs404() {
+    when(notifications.markRead(eq(77L), eq(1L), any(OffsetDateTime.class))).thenReturn(0);
+    when(notifications.existsByIdAndUserId(77L, 1L)).thenReturn(false);
+
+    assertThatThrownBy(() -> service.markRead(77L))
+        .isInstanceOfSatisfying(ApiException.class,
+            e -> assertThat(e.getCode()).isEqualTo("NOTIFICATION_NOT_FOUND"));
   }
 }
