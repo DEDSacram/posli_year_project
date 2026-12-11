@@ -231,6 +231,32 @@ class CoreApiIT extends AbstractIntegrationTest {
     assertThat(seenIds).hasSize(5);
   }
 
+  @Test
+  void malformedInputsReturnValidationError() {
+    ResponseEntity<String> typeMismatch = exchange(HttpMethod.GET, "/listings/abc", null, null);
+    assertThat(typeMismatch.getStatusCode().value()).isEqualTo(400);
+    assertThat(typeMismatch.getBody()).contains("VALIDATION_ERROR");
+
+    org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders();
+    h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+    ResponseEntity<String> badJson = rest.exchange(url("/auth/login"), HttpMethod.POST,
+        new org.springframework.http.HttpEntity<>("{neni-json", h), String.class);
+    assertThat(badJson.getStatusCode().value()).isEqualTo(400);
+    assertThat(badJson.getBody()).contains("VALIDATION_ERROR");
+  }
+
+  @Test
+  void authFailuresReturnJsonBodies() {
+    ResponseEntity<String> noauth = exchange(HttpMethod.GET, "/notifications", null, null);
+    assertThat(noauth.getStatusCode().value()).isEqualTo(401);
+    assertThat(noauth.getBody()).contains("UNAUTHORIZED").contains("messageCs");
+
+    Account user = registerAccount("json-auth@t.cz", "private");
+    ResponseEntity<String> forbidden = exchange(HttpMethod.GET, "/admin/audit", null, user.token());
+    assertThat(forbidden.getStatusCode().value()).isEqualTo(403);
+    assertThat(forbidden.getBody()).contains("FORBIDDEN").contains("messageCs");
+  }
+
   private static java.util.List<Integer> pricesOf(JsonNode page) {
     java.util.List<Integer> out = new java.util.ArrayList<>();
     for (JsonNode n : page.get("data")) out.add(n.get("priceCzk").asInt());

@@ -1,15 +1,21 @@
 package cz.bazar.exception;
 
 import jakarta.validation.ConstraintViolationException;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import java.util.Map;
 
+@Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
@@ -32,6 +38,30 @@ public class GlobalExceptionHandler {
     return ResponseEntity.badRequest().body(Map.of("code", "VALIDATION_ERROR", "messageCs", "Neplatný vstup."));
   }
 
+  @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+  public ResponseEntity<Map<String, String>> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+    return ResponseEntity.badRequest()
+        .body(Map.of("code", "VALIDATION_ERROR", "messageCs", "Neplatný parametr požadavku."));
+  }
+
+  @ExceptionHandler(MissingServletRequestParameterException.class)
+  public ResponseEntity<Map<String, String>> handleMissingParam(MissingServletRequestParameterException ex) {
+    return ResponseEntity.badRequest()
+        .body(Map.of("code", "VALIDATION_ERROR", "messageCs", "Chybí povinný parametr požadavku."));
+  }
+
+  @ExceptionHandler(HttpMessageNotReadableException.class)
+  public ResponseEntity<Map<String, String>> handleUnreadable(HttpMessageNotReadableException ex) {
+    return ResponseEntity.badRequest()
+        .body(Map.of("code", "VALIDATION_ERROR", "messageCs", "Neplatné tělo požadavku."));
+  }
+
+  @ExceptionHandler(MaxUploadSizeExceededException.class)
+  public ResponseEntity<Map<String, String>> handleUploadTooLarge(MaxUploadSizeExceededException ex) {
+    return ResponseEntity.badRequest()
+        .body(Map.of("code", "FILE_TOO_LARGE", "messageCs", "Soubor je větší než povolený limit (5 MB)."));
+  }
+
   @ExceptionHandler(DataIntegrityViolationException.class)
   public ResponseEntity<Map<String, String>> handleConflict(DataIntegrityViolationException ex) {
     return ResponseEntity.status(HttpStatus.CONFLICT)
@@ -40,7 +70,7 @@ public class GlobalExceptionHandler {
 
   @ExceptionHandler(Exception.class)
   public ResponseEntity<Map<String, String>> handleOther(Exception ex) {
-    ex.printStackTrace(System.out);
+    log.error("Nezpracovaná výjimka", ex);
     return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
         .body(Map.of("code", "INTERNAL_ERROR", "messageCs", "Vnitřní chyba serveru."));
   }
