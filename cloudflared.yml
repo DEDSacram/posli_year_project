@@ -1,5 +1,5 @@
 tunnel: 481d53d0-b476-46f3-8766-958bd883f61a
-credentials-file: /etc/cloudflared/481d53d0-b476-46f3-8766-958bd883f61a.json
+credentials-file: /etc/cloudflared/creds.json
 
 ingress:
   - hostname: poslitodal.ondrej-skutil.eu

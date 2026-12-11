@@ -1533,14 +1533,20 @@ se přidá Cloudflare tunel pro veřejný přístup.
 
 | Služba | Obraz | Port (host) | Health check |
 |---|---|---|---|
-| `db` | `paradedb/paradedb:latest` | 5433 | `pg_isready` |
-| `vault` | `hashicorp/vault:1.18` | — (vnitřní `vault:8200`) | `vault status` neuzamčen |
-| `backend` | build z `backend/` | 8081 | `GET /health` obsahuje `UP` |
+| `db` | `paradedb/paradedb@sha256:…` (připnutý digest) | 5433 (jen loopback) | `pg_isready` |
+| `vault` | `hashicorp/vault:1.18.5@sha256:…` | — (vnitřní `vault:8200`) | `vault status` neuzamčen |
+| `backend` | build z `backend/` | 8081 (jen loopback) | `GET /health` obsahuje `UP` |
 | `frontend` | build z `frontend/` | 3000 | hlavní stránka odpovídá |
-| `cloudflared` | `cloudflare/cloudflared:latest` | — | — |
+| `cloudflared` | `cloudflare/cloudflared:2026.8.2@sha256:…` | — | `cloudflared tunnel ready` (profil `tunnel`) |
 
 Backend startuje až po `db` **i** `vault` (condition: service_healthy), takže
 smí být uvnitř spuštěný i při prvním startu na čistém stroji.
+
+Tvrdnutí kontejnerů: backend/frontend/vault běží bez oprávnění roota,
+s `cap_drop: ALL` (Vault navíc jen SETUID/SETGID pro su-exec), read-only
+souborovým systémem (zapisovatelné jen volumy a tmpfs), limity paměti/CPU
+a rotací logů (`json-file`, 10m × 3). Porty DB a backendu jsou publikované
+jen na `127.0.0.1` — zvenku se k nim dostanete jen tunelem přes frontend.
 
 ### Vault — automatické nastavení při prvním startu
 
@@ -1777,18 +1783,20 @@ emulátoru); na fyzickém telefonu ji přepište v aplikaci.
 ### Cloudflare tunel (volitelné)
 
 Sekce `cloudflared` v `docker-compose.yml` vystavuje web i API přes tunel.
-Potřebuje:
-
-1. přihlášení přes `cloudflared tunnel login`,
-2. vytvoření tunelu a jeho ID,
-3. konfigurace v `cloudflared.yml` (hostname, cesta k JSON credentials).
+Běží jen s compose profilem (výchozí `docker compose up` ji **nestartuje**),
+a cesta k JSON credentials se předává přes `.env`:
 
 ```bash
-docker compose logs cloudflared
+# .env: CLOUDFLARED_CRED_FILE=/cesta/k/<tunnel-id>.json
+docker compose --profile tunnel up -d cloudflared
+docker compose --profile tunnel logs cloudflared
 ```
 
-> Tunel vede veřejný provoz na **http**. Pro produkci ukončete TLS na
-> reverzním proxy před tunelem a nastavte `CORS_ORIGINS` na `https` origin.
+Potřebuje přihlášení (`cloudflared tunnel login`), vytvoření tunelu
+a konfiguraci v `cloudflared.yml` (hostname + tunnel ID). TLS ukončuje
+Cloudflare na hraně; originál tunelu je HTTP uvnitř Docker sítě. Web přes
+`/api` proxy funguje za tunelem bez dalších změn (CORS jen pro přímé
+volání backendu mimo proxy).
 
 ### Zálohy a obnova
 
