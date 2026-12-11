@@ -138,7 +138,8 @@ class SellerServiceTest {
     p.applyVerificationStatus(SellerTaxProfile.STATUS_VERIFIED);
     when(profiles.findById(5L)).thenReturn(Optional.of(p));
 
-    service.uploadIdDocument(new MockMultipartFile("file", "doc.png", "image/png", "x".getBytes()));
+    service.uploadIdDocument(new MockMultipartFile("file", "doc.png", "image/png",
+        new byte[]{(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3}));
 
     assertThat(p.getVerificationStatus()).isEqualTo(SellerTaxProfile.STATUS_PENDING);
     assertThat(p.isVerified()).isFalse();
@@ -154,6 +155,35 @@ class SellerServiceTest {
     assertThatThrownBy(() -> service.uploadIdDocument(f))
         .isInstanceOf(ApiException.class)
         .satisfies(e -> assertThat(((ApiException) e).getCode()).isEqualTo("INVALID_MIME"));
+  }
+
+  @Test
+  void uploadRejectsFakeImageWithDeclaredPngType() {
+    when(current.require()).thenReturn(trader(5L));
+    // deklaruje image/png, ale obsah nemá PNG hlavičku
+    MockMultipartFile f = new MockMultipartFile("file", "fake.png", "image/png",
+        "toto rozhodne neni png".getBytes(StandardCharsets.UTF_8));
+
+    assertThatThrownBy(() -> service.uploadIdDocument(f))
+        .isInstanceOf(ApiException.class)
+        .satisfies(e -> assertThat(((ApiException) e).getCode()).isEqualTo("INVALID_MIME"));
+  }
+
+  @Test
+  void adminCanViewDecryptedDocumentAndItIsAudited() {
+    byte[] png = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3};
+    User admin = new User();
+    admin.setId(1L);
+    when(current.require()).thenReturn(admin);
+    when(users.findById(5L)).thenReturn(Optional.of(trader(5L)));
+    SellerTaxProfile p = pendingProfile(5L);
+    p.setIdDoc(crypto.encryptBytes(png));
+    when(profiles.findById(5L)).thenReturn(Optional.of(p));
+
+    byte[] viewed = service.documentForAdmin(5L);
+
+    assertThat(viewed).isEqualTo(png);
+    verify(audit).log(eq(1L), eq("TRADER_DOCUMENT_VIEWED"), eq("user"), eq(5L));
   }
 
   @Test
@@ -210,7 +240,8 @@ class SellerServiceTest {
     when(current.require()).thenReturn(trader(5L));
     when(profiles.findById(5L)).thenReturn(Optional.empty());
 
-    service.uploadIdDocument(new MockMultipartFile("file", "doc.png", "image/png", "x".getBytes()));
+    service.uploadIdDocument(new MockMultipartFile("file", "doc.png", "image/png",
+        new byte[]{(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3}));
 
     org.mockito.ArgumentCaptor<SellerTaxProfile> captor =
         org.mockito.ArgumentCaptor.forClass(SellerTaxProfile.class);

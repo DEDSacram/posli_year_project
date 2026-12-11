@@ -152,7 +152,7 @@ public class LegacyMigrationService {
   }
 
   /** Je blob rozpoznatelně plaintext doklad (PDF/PNG/JPEG/GIF hlavička)? */
-  static boolean looksPlaintext(byte[] doc) {
+  public static boolean looksPlaintext(byte[] doc) {
     if (doc == null || doc.length < 4) return false;
     if (doc[0] == '%' && doc[1] == 'P' && doc[2] == 'D' && doc[3] == 'F') return true;
     if (doc[0] == (byte) 0x89 && doc[1] == 'P' && doc[2] == 'N' && doc[3] == 'G') return true;

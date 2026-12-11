@@ -100,7 +100,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
   rejects `score()` in CASE/subquery/WHERE shapes) — now uses the supported
   direct-`score()` flat shape, relevance paging filters `(score,id)` in Java
   over ordered chunks, and primary failures log a WARN.
-- [ ] **ID-document upload trusts client `Content-Type`; admins decide blind.**
+- [x] **ID-document upload trusts client `Content-Type`; admins decide blind.**
   `SellerService.java:91-94` accepts anything claiming `image/*`/`application/pdf`
   (IT suite enshrines a 12-byte fake PNG, `AbstractIntegrationTest.java:203`),
   and no endpoint ever returns the stored document, so DSA verification

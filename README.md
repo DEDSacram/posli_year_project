@@ -636,6 +636,7 @@ Celá skupina vyžaduje roli `ADMIN`.
 | GET | `/admin/verifications` | Obchodníci s dokladem čekajícím na posouzení |
 | POST | `/admin/verifications/{userId}/approve` | Potvrdit doklad → odznak „Ověřený obchodník“ |
 | POST | `/admin/verifications/{userId}/reject` | Odmítnout (s poznámkou pro prodejce) |
+| GET | `/admin/verifications/{userId}/document` | Dešifrovaný obsah dokladu pro rozhodnutí (auditováno, `no-store`) |
 
 Rozhodnutí lze vydat jen jednou; po nahrání nového dokladu je nutné nové.
 
