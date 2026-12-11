@@ -375,7 +375,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
 - [x] **CORS over-broad for a Bearer API.** `SecurityConfig.java:63-68`
   `allowCredentials(true)` + `allowedHeaders("*")` (origins are explicit, so
   not wide-open). → Drop credentials, whitelist `Authorization`/`Content-Type`.
-- [ ] **Dead code.** (Backend part done: `rewrap`, `dac7StatusFor`, unused repository methods and the unused `AuthenticationManager` bean removed; frontend/Android remainder below.) Empty `if` in `JwtFilter.java:32-34`; never-exercised
+- [ ] **Dead code.** (Backend + web done: `rewrap`, `dac7StatusFor`, unused repository methods, `AuthenticationManager` bean, duplicate `vite.config.js`, unused `SellerBadge`/`vDisplayName`/`Logo compact` removed. Android remainder: unused `BazarApi.health()`, duplicated `upper_nav` layout.) Empty `if` in `JwtFilter.java:32-34`; never-exercised
   `AuthenticationManager` bean / `CustomUserDetailsService.loadUserByUsername`;
   `KekProvider.rewrap` has no production caller — only its test;
   `SellerService.dac7StatusFor:165` and ~8 unused repository methods
@@ -393,7 +393,8 @@ Documentation drift that the 2026-12-11 unification already fixed in
   `<Stars rating={0}/>` under "Vaše hodnocení:" instead of the fetched rating.
   Android `DetailActivity.kt:218-224,307-308` fires `loadRating` twice after a
   reply and appends to seller text, duplicating "★…".
-- [ ] **Misc UX gaps.** Android guest favorites unsupported vs web guest→login
+- [x] **Misc UX gaps.** (Web done: all listing thumbs, image-error placeholder, recent-list already capped at 8 in code, export/delete error handling, guest consent syncs after login.)
+  - [ ] Android guest favorites parity with web (guest → login merge) — in Android commit. Android guest favorites unsupported vs web guest→login
   merge; Android submit buttons not disabled while busy (double submits,
   `AuthActivity.kt:61-125`); listing thumbs capped at 4 of up to 10 photos
   (`ListingDetail.tsx:282`); `ListingImage.tsx:33` swallows load errors;

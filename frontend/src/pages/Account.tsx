@@ -172,17 +172,28 @@ export default function Account(): ReactElement | null {
   };
 
   const exportMe = async () => {
-    const data = await api.exportMe();
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = "moje-data.json";
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    setErr("");
+    try {
+      const data = await api.exportMe();
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "moje-data.json";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    } catch (e) {
+      setErr((e as Error).message);
+    }
   };
 
   const deleteMe = async () => {
-    await api.deleteMe();
+    setErr("");
+    try {
+      await api.deleteMe();
+    } catch (e) {
+      setErr((e as Error).message);
+      return;
+    }
     logout();
     nav("/");
   };

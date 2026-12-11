@@ -283,8 +283,8 @@ export default function ListingDetail(): ReactElement {
               )}
             </div>
             {!!images.length && (
-              <div className="flex gap-4">
-                {images.slice(0, 4).map((t, i) => (
+              <div className="flex gap-4 flex-wrap">
+                {images.map((t, i) => (
                   <button
                     key={t.id}
                     onClick={() => setActive(i)}

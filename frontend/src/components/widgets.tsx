@@ -143,16 +143,6 @@ export function SellerBadges({
   );
 }
 
-/** Jen typ prodejce — používá se v kompaktních místech (karta inzerátu). */
-export function SellerBadge({ userId }: { userId: number }): ReactElement | null {
-  const badges = useCached(badgeCache, "badges", userId, () => api.badges(userId));
-  if (!badges) return null;
-  return badges.trader ? (
-    <Chip tone="navy">Obchodník</Chip>
-  ) : (
-    <Chip tone="gray">Soukromník</Chip>
-  );
-}
 
 /** Upozornění na právo odstoupení od smlouvy (u obchodníka). */
 export function WithdrawalBanner({ listingId }: { listingId: number }): ReactElement | null {
