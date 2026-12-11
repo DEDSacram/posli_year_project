@@ -589,6 +589,7 @@ recenzi (DB index). U veřejných recenzí se vrací `disputeStatus`
 |---|---|---|
 | POST | `/chat/conversations` | Konverzace k inzerátu (deduplikace) |
 | GET | `/chat/conversations` | Konverzace přihlášeného |
+| GET | `/chat/conversations/summary` | Souhrn konverzací s poslední zprávou, protistranou a názvem inzerátu (pro polling klienta) |
 | POST | `/chat/messages` | `{conversationId, bodyText}` — max 8 KB |
 | GET | `/chat/conversations/{id}/messages` | Zprávy (nejnovější první) |
 | GET | `/chat/interest?listingId=` | Počet zájemců (veřejné) |
