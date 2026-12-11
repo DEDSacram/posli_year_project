@@ -55,7 +55,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
   `init.txt` next to `approle.env`. The least-privilege AppRole boundary is
   illusory. → Mount only the single `approle.env` file; revoke the root token
   after bootstrap.
-- [ ] **DB dump with password hashes sitting in the repo, not gitignored.**
+- [x] **DB dump with password hashes sitting in the repo, not gitignored.**
   `backups/bazar-demo-2026-11-26.sql` (+ `.zip`) is untracked but `.gitignore`
   has no `backups/`/`*.sql` patterns — one `git add .` publishes credential
   hashes. → Ignore `backups/`, move dumps encrypted off-repo, rotate demo
@@ -181,7 +181,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
   under the persistent `pgdata` volume and the DB then refuses to boot.
   → Pin `paradedb/paradedb:<ver>-pg<XX>@sha256:…`; treat major upgrades as
   dump/restore migrations. Same for the other floating images (below).
-- [ ] **Cloudflared: hardcoded host path, always-on public tunnel.**
+- [x] **Cloudflared: hardcoded host path, always-on public tunnel.**
   `docker-compose.yml:121-125` bind-mounts `/home/sacram/.cloudflared/<uuid>.json`
   and fixes `user: "1000:1000"`; `cloudflared.yml` commits tunnel UUID.
   Breaks on any other host; exposes frontend+API publicly by default.
@@ -317,7 +317,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
 
 ### Infrastructure
 
-- [ ] **Insecure compose defaults disagree with `.env.example`.**
+- [x] **Insecure compose defaults disagree with `.env.example`.**
   `docker-compose.yml:12,88` defaults to ports `5432`/`8080`, `.env.example`
   and docs say `5433`/`8081`, frontend build-arg defaults to `localhost:8081`
   (`:103`) — without `.env` the browser calls 8081 but the backend publishes
@@ -332,7 +332,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
   privilege-dropping entrypoint and starts `vault server` as root
   (`vault-config/entrypoint.sh:26`). → Non-root users (`nginx-unprivileged`),
   drop privileges in the Vault script.
-- [ ] **Vault single-share init + file storage; backup story incomplete.**
+- [ ] **Vault single-share init + file storage; backup story incomplete.** (Backup of `vault-data`+`vault-secrets` documented in README; Shamir 3-of-5 / auto-unseal still deferred.)
   `-key-shares=1 -key-threshold=1` (`entrypoint.sh:41`), file backend
   (`vault.hcl:5-6`). Docs back up `pg_dump` + unseal key only — losing the
   `vault-data` volume loses the KEK even with the unseal key.
@@ -342,21 +342,21 @@ Documentation drift that the 2026-12-11 unification already fixed in
   sets token TTLs but no `secret_id_ttl`/CIDR bounds, and generates credentials
   only if the file is absent — a never-expiring secret in a plaintext volume.
   → `secret_id_ttl`, rotation, response-wrapping.
-- [ ] **Builds skip tests; brittle jar copy.** `backend/Dockerfile:6`
+- [x] **Builds skip tests; brittle jar copy.** `backend/Dockerfile:6`
   `mvn package -DskipTests`; `:10` `COPY …/target/*.jar` breaks if more than
   one jar appears. → Run tests in CI before image build; pin the exact jar.
-- [ ] **`backend/mvnw.sh` mounts the Docker socket + host network for every run**
+- [x] **`backend/mvnw.sh` mounts the Docker socket + host network for every run**
   (`:11,14`) — root-equivalent even for unit tests; despite the name it is not
   a Maven wrapper; `DOCKER_API_VERSION=1.44` hard-pinned (`:17`).
   → Split unit script (no socket/network), or adopt a real wrapper.
-- [ ] **No resource/log limits or hardening.** No `mem_limit`/resources,
+- [x] **No resource/log limits or hardening.** No `mem_limit`/resources,
   `logging`, `cap_drop`, `read_only`, `no-new-privileges` in compose (only
   Vault's `IPC_LOCK`, which is correct). Unbounded JSON logs can fill the disk.
   → Per-service limits + log rotation; `cap_drop: [ALL]` (Vault keeps `IPC_LOCK`).
-- [ ] **DB/backend ports published on all interfaces.** `docker-compose.yml:12,88`
+- [x] **DB/backend ports published on all interfaces.** `docker-compose.yml:12,88`
   bind `0.0.0.0`. Host needs DB only for dev convenience.
   → Bind `127.0.0.1:` for db/backend.
-- [ ] **Secrets via compose `environment:`** (`docker-compose.yml:65-83`) are
+- [ ] **Secrets via compose `environment:`** (Deferred: `_FILE` secrets — acceptable on a single-host Docker setup; revisit for multi-host deploys.) (`docker-compose.yml:65-83`) are
   visible in `docker inspect`; Vault itself is HTTP-only (`vault.hcl:9-14`,
   fine on the internal docker net, must never be exposed).
   → `_FILE` secrets; TLS/auto-unseal for any non-dev deployment.
@@ -401,11 +401,11 @@ Documentation drift that the 2026-12-11 unification already fixed in
   recent-ids never pruned (`recent.ts:14-22`); account export/delete have no
   error handling (`Account.tsx:172-187`); consent choice by a guest is never
   synced to the backend after login (`ConsentBanner.tsx:14-23`).
-- [ ] **Brittle healthchecks.** Frontend greps HTML for `poslitodal`
+- [x] **Brittle healthchecks.** Frontend greps HTML for `poslitodal`
   (`docker-compose.yml:111`) — breaks if `<title>` changes; backend check relies
   on `wget` that the Dockerfile never installs (works by luck in the current
   Temurin base); cloudflared has no healthcheck at all.
-- [ ] **Docker/dev-script practices.** Backend `entrypoint.sh:24` *sources*
+- [x] **Docker/dev-script practices.** Backend `entrypoint.sh:24` *sources*
   `/vault/secrets/approle.env` as shell (executes file contents in the
   entrypoint) and only polls for existence (`:16`). → Parse as `KEY=VALUE`.
 - [ ] **Test quality.** All ITs share one static Testcontainers DB + static admin

@@ -3,7 +3,9 @@ WORKDIR /app
 COPY pom.xml .
 RUN mvn -q dependency:go-offline
 COPY src ./src
-RUN mvn -q package -DskipTests
+# Unit testy běží při buildu image (crash odhalí vadný obraz dřív, než se nasadí);
+# integrační *.IT testy (Testcontainers) běží jen přes ./mvnw.sh verify.
+RUN mvn -q package
 
 FROM eclipse-temurin:17-jre@sha256:710c41adfe43db895d5cdc41b78f2b0764223c33c6042a990e4522c317097754
 WORKDIR /app
@@ -11,7 +13,7 @@ RUN groupadd -g 10001 appuser \
     && useradd -g appuser -u 10001 -m appuser \
     && apt-get update && apt-get install -y --no-install-recommends wget \
     && rm -rf /var/lib/apt/lists/*
-COPY --from=build /app/target/*.jar app.jar
+COPY --from=build /app/target/app.jar app.jar
 # Doplní AppRole credentials z volumu vault-approle, pokud nejsou v env — viz entrypoint.sh
 COPY entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh

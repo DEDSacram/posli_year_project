@@ -16,3 +16,6 @@
 /.idea/
 /backend/.idea/
 /android/.kotlin/
+
+# Lokální DB zálohy dumpů — hash hesel nesmí do repo
+/backups/
