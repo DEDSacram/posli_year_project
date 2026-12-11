@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent, type ReactElement } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactElement } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import type { Listing } from "../types";
@@ -38,20 +38,26 @@ export default function Search(): ReactElement {
   const contact = useContact();
   const [setQuick, quickView] = useQuickView(contact);
 
-  const run = useCallback(async () => {
+  // Ostatní filtry žijí jen ve formuláři; běží přes ref, aby efekt na URL
+  // parametry četl aktuální hodnoty bez přebíjení při každé změně filtru.
+  const filtersRef = useRef({ minPrice, maxPrice, sort, geo });
+  filtersRef.current = { minPrice, maxPrice, sort, geo };
+
+  const runWith = async (qv: string, cat: string) => {
+    const f = filtersRef.current;
     setLoading(true);
     setError("");
     try {
       const p = new URLSearchParams();
-      if (q.trim()) p.set("q", q.trim());
-      if (category) p.set("category", category);
-      if (minPrice) p.set("minPrice", minPrice);
-      if (maxPrice) p.set("maxPrice", maxPrice);
-      if (sort) p.set("sort", sort);
-      if (geo.lat && geo.lon && geo.radiusKm) {
-        p.set("lat", geo.lat);
-        p.set("lon", geo.lon);
-        p.set("radiusKm", geo.radiusKm);
+      if (qv.trim()) p.set("q", qv.trim());
+      if (cat) p.set("category", cat);
+      if (f.minPrice) p.set("minPrice", f.minPrice);
+      if (f.maxPrice) p.set("maxPrice", f.maxPrice);
+      if (f.sort) p.set("sort", f.sort);
+      if (f.geo.lat && f.geo.lon && f.geo.radiusKm) {
+        p.set("lat", f.geo.lat);
+        p.set("lon", f.geo.lon);
+        p.set("radiusKm", f.geo.radiusKm);
       }
       p.set("limit", "24");
       const page = await api.searchListings(p);
@@ -61,24 +67,31 @@ export default function Search(): ReactElement {
     } finally {
       setLoading(false);
     }
-  }, [q, category, minPrice, maxPrice, sort, geo]);
+  };
 
-  // Dotaz z adresního řádku (např. z hledacího pole v hlavičce).
+  // URL parametry jsou zdroj pravdy pro dotaz + kategorii: změna z hlavičky
+  // (i když už stránka hledání běží) přenastaví vstupy a spustí nové hledání.
+  const qParam = params.get("q") ?? "";
+  const catParam = params.get("category") ?? "";
   useEffect(() => {
-    setQ(params.get("q") ?? "");
-    setCategory(params.get("category") ?? "");
+    setQ(qParam);
+    setCategory(catParam);
+    void runWith(qParam, catParam);
+    // filters přes ref — záměrně jen url klíče
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [params]);
-
-  useEffect(() => {
-    void run();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [qParam, catParam]);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    setParams(q.trim() ? { q: q.trim() } : {});
-    void run();
+    const next: Record<string, string> = {};
+    if (q.trim()) next.q = q.trim();
+    if (category) next.category = category;
+    // Stejné URL params efekt nespustí — při změně jen ostatních filtrů hledej rovnou.
+    if (next.q === (qParam || undefined) && next.category === (catParam || undefined)) {
+      void runWith(q.trim(), category);
+    } else {
+      setParams(next);
+    }
   };
 
   return (
