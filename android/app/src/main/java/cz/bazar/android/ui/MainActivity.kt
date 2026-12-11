@@ -32,7 +32,7 @@ class MainActivity : AppCompatActivity() {
 
         nav = findViewById(R.id.bottom_nav)
 
-        val client = BazarClient(this)
+        val client = BazarClient.get(this)
 
         findViewById<View>(R.id.brandbar).setOnClickListener {
             nav.selectedItemId = R.id.tab_home

@@ -20,9 +20,9 @@ import cz.bazar.android.api.BazarClient
 import cz.bazar.android.util.J
 import cz.bazar.android.util.Ui
 import cz.bazar.android.util.Validate
-import okhttp3.MediaType
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
-import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
 
 /** Můj účet: DAC7 stav, daňový profil, ověření dokladu, export a smazání účtu. */
 class AccountActivity : AppCompatActivity() {
@@ -35,7 +35,7 @@ class AccountActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_account)
-        client = BazarClient(this)
+        client = BazarClient.get(this)
         findViewById<View>(R.id.btn_back).setOnClickListener {
             finish()
         }
@@ -153,7 +153,7 @@ class AccountActivity : AppCompatActivity() {
             val part = MultipartBody.Part.createFormData(
                 "file",
                 "doklad",
-                RequestBody.create(MediaType.parse("application/octet-stream"), bytes),
+                bytes.toRequestBody("application/octet-stream".toMediaTypeOrNull()),
             )
             client.api().idDocument(part).enqueue(
                 object : Ui<JsonObject>(this, "Nahrání selhalo") {

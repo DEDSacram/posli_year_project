@@ -91,7 +91,7 @@ class FeedFragment : androidx.fragment.app.Fragment() {
     ): View {
         val view = inflater.inflate(R.layout.fragment_list, container, false)
 
-        client = BazarClient(requireContext())
+        client = BazarClient.get(requireContext())
 
         // Počáteční stav načítání
         cursor = null

@@ -34,7 +34,7 @@ class NotificationsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_notifications)
-        client = BazarClient(this)
+        client = BazarClient.get(this)
         findViewById<View>(R.id.btn_back).setOnClickListener {
             finish()
         }

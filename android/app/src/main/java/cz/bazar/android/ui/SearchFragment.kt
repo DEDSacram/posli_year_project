@@ -43,7 +43,7 @@ class SearchFragment : Fragment() {
         savedInstanceState: Bundle?,
     ): View {
         val view = inflater.inflate(R.layout.fragment_search, container, false)
-        client = BazarClient(requireContext())
+        client = BazarClient.get(requireContext())
 
         query = view.findViewById(R.id.q)
         zip = view.findViewById(R.id.zip)

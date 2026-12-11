@@ -32,7 +32,7 @@ class DetailActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_detail)
-        client = BazarClient(this)
+        client = BazarClient.get(this)
         findViewById<View>(R.id.btn_back).setOnClickListener {
             finish()
         }
@@ -42,7 +42,7 @@ class DetailActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        client = BazarClient(this)
+        client = BazarClient.get(this)
     }
 
     private fun load() {

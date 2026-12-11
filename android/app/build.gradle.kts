@@ -44,9 +44,12 @@ android {
 
 dependencies {
     implementation("com.squareup.retrofit2:retrofit:2.11.0")
+    // Explicitní OkHttp 4.x (Retrofit POM by jinak resolved na 3.14.9)
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.squareup.retrofit2:converter-gson:2.11.0")
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("androidx.security:security-crypto:1.1.0-alpha06")
 
     // Testy: JUnit 4 + assertions (běží na JVM, ne potřebují emulátor).
     testImplementation("junit:junit:4.13.2")
