@@ -214,7 +214,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
   `report:30-43` accepts nonexistent target IDs; chat takedown is a no-op that
   still marks the report `removed`. → Require `open` (conditional update),
   validate targets, actually hide chat content.
-- [ ] **Check-then-act races are systemic.** Favorites, reviews, disputes,
+- [x] **Check-then-act races are systemic.** Favorites, reviews, disputes,
   price-drop notifications (`FavoriteService:69`, `ReviewService:33`,
   `DisputeService:40`, `NotificationService:89`) all check-then-insert against
   unique indexes — losers get generic 409, and a notification race rolls back
@@ -363,7 +363,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
 
 ## P3 — Low / neatpicks
 
-- [ ] **Marking someone else's notification read returns fake success.** `NotificationService.java:58-63`:
+- [x] **Marking someone else's notification read returns fake success.** `NotificationService.java:58-63`:
   marking someone else's notification read returns `{read:true}` (affected-row
   count ignored). → 0 rows = 404.
 - [ ] **Badge semantics punish the review victim.**

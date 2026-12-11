@@ -24,6 +24,7 @@ class DisputeServiceTest {
   private ReviewRepository reviews;
   private CurrentUserService current;
   private AuditService audit;
+  private IntegrityTxOps txOps;
   private DisputeService service;
 
   @BeforeEach
@@ -32,7 +33,8 @@ class DisputeServiceTest {
     reviews = mock(ReviewRepository.class);
     current = mock(CurrentUserService.class);
     audit = mock(AuditService.class);
-    service = new DisputeService(disputes, reviews, current, audit);
+    txOps = mock(IntegrityTxOps.class);
+    service = new DisputeService(disputes, reviews, current, audit, txOps);
   }
 
   private static User user(Long id) {
@@ -63,7 +65,7 @@ class DisputeServiceTest {
     when(current.require()).thenReturn(user(7L));
     when(reviews.findById(3L)).thenReturn(java.util.Optional.of(review(3L, 7L, "visible")));
     when(disputes.findByReviewIdAndStatus(3L, ReviewDispute.STATUS_OPEN)).thenReturn(java.util.Optional.empty());
-    when(disputes.save(any())).thenAnswer(inv -> inv.getArgument(0));
+    when(txOps.insertDispute(any())).thenAnswer(inv -> inv.getArgument(0));
 
     var d = service.create(3L, "Reakce neodpovídá realitě.");
 
@@ -205,5 +207,16 @@ class DisputeServiceTest {
     verify(disputes).findByDisputerIdOrderByIdDesc(captor.capture());
     assertThat(captor.getValue()).isEqualTo(7L);
     assertThat(out).hasSize(1);
+  }
+  @Test
+  void concurrentOpenDisputeBecomesDisputeOpenConflict() {
+    when(current.require()).thenReturn(user(7L));
+    when(reviews.findById(3L)).thenReturn(java.util.Optional.of(review(3L, 7L, "visible")));
+    when(disputes.findByReviewIdAndStatus(3L, ReviewDispute.STATUS_OPEN)).thenReturn(java.util.Optional.empty());
+    when(txOps.insertDispute(any())).thenThrow(new org.springframework.dao.DataIntegrityViolationException("dup"));
+
+    assertThatThrownBy(() -> service.create(3L, "závod"))
+        .isInstanceOf(ApiException.class)
+        .satisfies(e -> assertThat(((ApiException) e).getCode()).isEqualTo("DISPUTE_OPEN"));
   }
 }

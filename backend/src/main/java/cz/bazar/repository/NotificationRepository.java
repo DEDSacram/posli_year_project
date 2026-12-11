@@ -36,4 +36,6 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
   @Modifying
   @Query("delete from Notification n where n.userId = :userId")
   void deleteByUserId(@Param("userId") Long userId);
+
+  boolean existsByIdAndUserId(Long id, Long userId);
 }

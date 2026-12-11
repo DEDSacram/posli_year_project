@@ -22,6 +22,7 @@ public class ReviewService {
   private final SaleTransactionRepository transactions;
   private final CurrentUserService current;
   private final DisputeService disputes;
+  private final IntegrityTxOps txOps;
 
   @Transactional
   public Review create(Long transactionId, ReviewCreate r) {
@@ -42,7 +43,11 @@ public class ReviewService {
     rev.setVerifiedPurchase(true); // overeny nakup
     rev.setModerationStatus("visible");
     rev.setCreatedAt(OffsetDateTime.now());
-    return reviews.save(rev);
+    try {
+      return txOps.insertReview(rev);
+    } catch (org.springframework.dao.DataIntegrityViolationException race) {
+      throw ApiException.conflict("REVIEW_EXISTS", "Transakce již byla hodnocena.");
+    }
   }
 
   @Transactional

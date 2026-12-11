@@ -31,6 +31,7 @@ public class NotificationService {
   private final NotificationRepository notifications;
   private final FavoriteRepository favorites;
   private final CurrentUserService current;
+  private final IntegrityTxOps txOps;
 
   @Transactional(readOnly = true)
   public Page<Map<String, Object>> mine(Long cursor, int limit) {
@@ -57,9 +58,12 @@ public class NotificationService {
   @Transactional
   public Map<String, Object> markRead(Long id) {
     User me = current.require();
-    if (!notifications.existsById(id)) throw ApiException.notFound("NOTIFICATION_NOT_FOUND", "Upozornění nenalezeno.");
-    // Klíč v dotazu zajišťuje, že uživatel označí jen vlastní upozornění.
-    notifications.markRead(id, me.getId(), OffsetDateTime.now());
+    // Dotaz je scoped na vlastníka; 0 aktualizovaných řádků = neexistuje nebo cizí
+    // (jednotná 404, aby nešlo sondovat cizí ID).
+    int updated = notifications.markRead(id, me.getId(), OffsetDateTime.now());
+    if (updated == 0 && !notifications.existsByIdAndUserId(id, me.getId())) {
+      throw ApiException.notFound("NOTIFICATION_NOT_FOUND", "Upozornění nenalezeno.");
+    }
     return Map.of("id", id, "read", true);
   }
 
@@ -98,8 +102,12 @@ public class NotificationService {
       n.setOldPriceCzk(oldPrice);
       n.setNewPriceCzk(newPrice);
       n.setCreatedAt(now);
-      notifications.save(n);
-      created++;
+      try {
+        txOps.insertNotification(n);
+        created++;
+      } catch (org.springframework.dao.DataIntegrityViolationException duplicate) {
+        // Souběžné zlevnění už upozornění vytvořilo — přeskočit, cenu nerollbackovat.
+      }
     }
     return created;
   }

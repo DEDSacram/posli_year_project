@@ -24,6 +24,7 @@ public class FavoriteService {
   private final ListingRepository listings;
   private final ListingService listingService;
   private final CurrentUserService current;
+  private final IntegrityTxOps txOps;
 
   @Transactional(readOnly = true)
   public List<Long> ids() {
@@ -72,7 +73,11 @@ public class FavoriteService {
       f.setListingId(listingId);
       f.setCreatedAt(OffsetDateTime.now());
       f.setPriceAtSave(l.getPriceCzk());
-      favorites.save(f);
+      try {
+        txOps.insertFavorite(f);
+      } catch (org.springframework.dao.DataIntegrityViolationException race) {
+        // Souběžné uložení téhož srdíčka vyhrálo závod — výsledek je stejný (idempotentní).
+      }
     } else {
       // Starší srdíčko bez uložené ceny — doplnit pro badge zlevnění.
       favorites.findByUserIdAndListingId(me.getId(), listingId).ifPresent(f -> {
