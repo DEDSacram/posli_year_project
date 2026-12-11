@@ -273,7 +273,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
 - [x] **"My listings" silently capped.** `Account.tsx:99-102` derives them from
   `feed(50)` filtered by `sellerId` — older/completed listings vanish.
   → Dedicated paged endpoint (export already returns listings but unused here).
-- [ ] **Search ignores header-query changes while mounted.**
+- [x] **Search ignores header-query changes while mounted.**
   `Search.tsx:67-82`: effect syncs only `q/category` state, `run()` fires once
   on mount; searching from the header while already on `/hledat` updates the
   input, not the results. → Derive from `useSearchParams`, drop eslint-disables.
