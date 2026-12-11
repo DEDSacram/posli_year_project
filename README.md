@@ -255,13 +255,13 @@ Oprávnění se nekontrolují v klientovi — server každý požadavek ověří
 
 ### Frontend — příkazy a struktura
 
-Běží jako statický build za nginx, REST API volá přes `VITE_API_URL`.
+Běží jako statický build za nginx; API volá relativně přes `/api` (nginx proxy na backend, stejný origin — funguje i za Cloudflare tunelem). Absolutní `VITE_API_URL` přepíše cílovou adresu buildu i dev proxy.
 
 ### Příkazy
 
 ```bash
 npm install        # instalace závislostí
-npm run dev        # vývojový server na :5173 (API z VITE_API_URL, výchozí http://localhost:8081)
+npm run dev        # vývojový server na :5173 (/api proxy na VITE_API_URL, výchozí http://localhost:8081)
 npm run typecheck  # kontrola typů (tsc, bez emitování)
 npm run build      # typecheck + produkční build do dist/
 npm run lint       # oxlint
@@ -1587,7 +1587,7 @@ Všechno se nastavuje přes `.env` (šablona v `.env.example`):
 | `POSTGRES_PORT` | `5433` | Hostitelský port DB |
 | `BACKEND_PORT` | `8081` | Hostitelský port API |
 | `FRONTEND_PORT` | `3000` | Hostitelský port webu |
-| `VITE_API_URL` | `http://localhost:8081` | Adresa API **zkompilovaná do buildu webu** |
+| `VITE_API_URL` | `/api` | Relativní adresa API **zkompilovaná do buildu webu** (nginx proxy na backend); absolutní hodnotu volte jen pro provoz mimo tuto proxy |
 | `JWT_SECRET` | výchozí jen pro vývoj | ≥ 32 bajtů, používá se k podpisu tokenů |
 | `TAX_ENCRYPTION_KEY` | prázdný | base64 32 bajtů — **jen dočasně**, pro přečtení legacy dat při migraci (viz niže) |
 | `ADMIN_EMAIL` | `admin@bazar.cz` | E-mail s rolí administrátora |

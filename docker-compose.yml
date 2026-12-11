@@ -101,7 +101,7 @@ services:
     build:
       context: ./frontend
       args:
-        VITE_API_URL: ${VITE_API_URL:-http://localhost:8081}
+        VITE_API_URL: ${VITE_API_URL:-/api}
     container_name: bazar-frontend
     depends_on:
       backend:

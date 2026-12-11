@@ -159,13 +159,13 @@ Documentation drift that the 2026-12-11 unification already fixed in
 - [x] **Cancel on the withdraw prompt still withdraws.** `Deals.tsx:130-131`:
   `prompt(...) ?? undefined` makes `reason === null` dead — clicking Cancel
   withdraws the contract anyway. → Check `prompt()` for `null` before coercion.
-- [ ] **nginx serves the SPA with no security headers.** `frontend/nginx.conf:1-15`
+- [x] **nginx serves the SPA with no security headers.** `frontend/nginx.conf:1-15`
   has no CSP/HSTS/`X-Content-Type-Options`/frame protection (CSP exists only on
   backend responses), and long-caches unhashed files (`/logo.png`).
   → CSP allowing Google Fonts + OSM tiles (used in `index.html`, `ListingMap.tsx`),
   `no-cache` for `index.html`, `immutable` only for hashed `/assets/`,
   `server_tokens off`.
-- [ ] **Prod bundle bakes `http://localhost:8081`.** `frontend/Dockerfile:6`,
+- [x] **Prod bundle bakes `http://localhost:8081`.** `frontend/Dockerfile:6`,
   `docker-compose.yml:103`, `api.ts:10`: behind the HTTPS Cloudflare tunnel the
   visitor's browser calls its own localhost (broken/mixed-content). Same cause:
   fresh-clone `npm run dev` fails — no Vite proxy (`vite.config.ts:7`), backend

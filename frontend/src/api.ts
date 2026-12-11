@@ -7,8 +7,12 @@ import type {
   WithdrawalRights,
 } from "./types";
 
-/** Adresa REST API (v produkci z VITE_API_URL, v devu z docker-compose). */
-export const API_URL: string = import.meta.env.VITE_API_URL ?? "http://localhost:8081";
+/**
+ * Adresa REST API. Výchozí "/api" = stejný origin (produkční nginx i Vite dev
+ * server proxy na backend) — veřejná nasazení pak nemusí přepisovat build.
+ * Přepis přes VITE_API_URL má smysl jen pro přímé volání backendu mimo proxy.
+ */
+export const API_URL: string = import.meta.env.VITE_API_URL ?? "/api";
 
 const TOKENS_KEY = "bazar-tokens";
 
