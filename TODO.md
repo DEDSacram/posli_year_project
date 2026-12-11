@@ -242,7 +242,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
   `/chat/conversations`, `/favorites/mine`, `/admin/verifications`;
   `LegacyMigrationService.migrateNow:96` loads all profiles incl. ID docs.
   → Batch-fetch, cursor-paginate, migrate in batches.
-- [ ] **Request DTOs largely unbounded.** `SellerInfoRequest` (`Dtos.java:18-21`)
+- [x] **Request DTOs largely unbounded.** (Bounds mirrored on create DTOs; `fail-on-unknown-properties` intentionally stays lenient for client compatibility.) `SellerInfoRequest` (`Dtos.java:18-21`)
   has no `@Size`; `ListingCreate`, `ReviewCreate.text`, `ReportCreate.reason`,
   `displayName` lack caps that `ListingUpdate` has; `fail-on-unknown-properties:
   false` (`application.yml:30`) silently hides client typos. → Mirror update

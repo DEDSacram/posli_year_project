@@ -240,6 +240,32 @@ class CoreApiIT extends AbstractIntegrationTest {
   }
 
   @Test
+  void dtoBoundsAreEnforced() {
+    // příliš dlouhé zobrazované jméno
+    assertThat(exchange(HttpMethod.POST, "/auth/register", Map.of(
+        "email", "longname@t.cz", "password", "heslo12345",
+        "displayName", "x".repeat(101), "sellerType", "private"), null)
+        .getStatusCode().value()).isEqualTo(400);
+
+    Account acc = registerAccount("bounds@t.cz", "private");
+    // příliš dlouhý IBAN v daňovém profilu
+    ResponseEntity<String> res = exchange(HttpMethod.PATCH, "/users/me/seller-info", Map.of(
+        "sellerType", "private", "fullName", "Jan Novák", "dateOfBirth", "1990-05-05",
+        "street", "Dlouhá 12", "city", "Praha", "postalCode", "110 00", "country", "CZ",
+        "iban", "x".repeat(41)), acc.token());
+    assertThat(res.getStatusCode().value()).isEqualTo(400);
+    assertThat(res.getBody()).contains("VALIDATION_ERROR");
+
+    // příliš dlouhý název inzerátu (po vyplnění profilu platnými údaji)
+    fillSellerProfile(acc.token(), "private");
+    ResponseEntity<String> longTitle = exchange(HttpMethod.POST, "/listings", Map.of(
+        "title", "x".repeat(201), "description", "popis", "priceCzk", 100,
+        "category", "ostatni", "condition", "dobrý", "city", "Praha"), acc.token());
+    assertThat(longTitle.getStatusCode().value()).isEqualTo(400);
+    assertThat(longTitle.getBody()).contains("VALIDATION_ERROR");
+  }
+
+  @Test
   void malformedInputsReturnValidationError() {
     ResponseEntity<String> typeMismatch = exchange(HttpMethod.GET, "/listings/abc", null, null);
     assertThat(typeMismatch.getStatusCode().value()).isEqualTo(400);
