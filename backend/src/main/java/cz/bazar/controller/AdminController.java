@@ -13,6 +13,7 @@ import cz.bazar.service.DisputeService;
 import cz.bazar.service.ModerationService;
 import cz.bazar.service.SellerService;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.io.IOException;
@@ -91,6 +92,26 @@ public class AdminController {
   public Map<String, Object> rejectVerification(@PathVariable Long userId,
       @RequestBody(required = false) VerificationDecision r) {
     return sellers.decideVerification(userId, false, r == null ? null : r.note());
+  }
+
+  /** Obsah dokladu obchodníka pro rozhodnutí administrátora (auditováno, no-store). */
+  @GetMapping("/verifications/{userId}/document")
+  public ResponseEntity<byte[]> verificationDocument(@PathVariable Long userId) {
+    byte[] doc = sellers.documentForAdmin(userId);
+    String mime = SellerService.sniffDocumentMime(doc);
+    String contentType = mime == null ? "application/octet-stream" : mime;
+    String ext = switch (contentType) {
+      case "image/png" -> "png";
+      case "image/jpeg" -> "jpg";
+      case "image/gif" -> "gif";
+      case "application/pdf" -> "pdf";
+      default -> "bin";
+    };
+    return ResponseEntity.ok()
+        .contentType(org.springframework.http.MediaType.parseMediaType(contentType))
+        .header("Content-Disposition", "inline; filename=\"doklad." + ext + "\"")
+        .header("Cache-Control", "no-store")
+        .body(doc);
   }
 
   // ---------- dozor: audit a uživatelé ----------

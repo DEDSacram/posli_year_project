@@ -64,6 +64,25 @@ class TraderVerificationIT extends AbstractIntegrationTest {
   }
 
   @Test
+  void adminCanViewUploadedDocumentAndItIsAudited() {
+    Account trader = traderWithDocument("verif-doc-view@t.cz");
+    String admin = adminAccount().token();
+
+    ResponseEntity<String> res = exchange(HttpMethod.GET,
+        "/admin/verifications/" + trader.id() + "/document", null, admin);
+    assertThat(res.getStatusCode().is2xxSuccessful()).isTrue();
+    assertThat(res.getHeaders().getContentType().toString()).contains("image/png");
+    assertThat(res.getHeaders().getFirst("Cache-Control")).contains("no-store");
+
+    // běžný uživatel doklad nesmí stáhnout
+    assertThat(exchange(HttpMethod.GET, "/admin/verifications/" + trader.id() + "/document",
+        null, trader.token()).getStatusCode().value()).isEqualTo(403);
+
+    JsonNode audit = get("/admin/audit?action=TRADER_DOCUMENT_VIEWED&limit=50", admin);
+    assertThat(audit.get("data").size()).isGreaterThan(0);
+  }
+
+  @Test
   void adminRejectionIsExplainedToTrader() {
     Account trader = traderWithDocument("verif-reject@t.cz");
     String admin = adminAccount().token();

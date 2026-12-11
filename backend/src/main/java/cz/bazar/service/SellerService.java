@@ -1,6 +1,7 @@
 package cz.bazar.service;
 
 import cz.bazar.crypto.envelope.EnvelopeCryptoService;
+import cz.bazar.crypto.envelope.LegacyMigrationService;
 import cz.bazar.domain.SellerTaxProfile;
 import cz.bazar.domain.User;
 import cz.bazar.dto.Dtos.*;
@@ -104,6 +105,18 @@ public class SellerService {
     if (!ct.startsWith("image/") && !ct.equals("application/pdf")) {
       throw ApiException.badRequest("INVALID_MIME", "Povolen je pouze obrázek nebo PDF.");
     }
+    byte[] raw;
+    try {
+      raw = file.getBytes();
+    } catch (Exception e) {
+      throw ApiException.badRequest("UPLOAD_FAILED", "Nahrání dokladu selhalo.");
+    }
+    // Obsah ověřujeme podle magických hlaviček, ne podle klientem deklarovaného
+    // Content-Type (ten lze libovolně nastavit).
+    if (sniffDocumentMime(raw) == null) {
+      throw ApiException.badRequest("INVALID_MIME",
+          "Obsah souboru neodpovídá obrázku ani PDF — doklad nebyl nahrán.");
+    }
     try {
       SellerTaxProfile p = profiles.findById(me.getId()).orElseGet(() -> {
         SellerTaxProfile np = new SellerTaxProfile();
@@ -113,7 +126,7 @@ public class SellerService {
       // Profil může vzniknout jen s dokladem (daňové údaje se doplní přes seller-info).
       // Žádné placeholdery: "vyplněné" pole nesmí projít validací ani do DAC7 výkazu.
       // DOKLAD TOTOŽNOSTI SE ULOŽÍ ZŠIFROVANĚ (dřív plaintext — chyba; GDPR/DAC7).
-      p.setIdDoc(crypto.encryptBytes(file.getBytes()));
+      p.setIdDoc(crypto.encryptBytes(raw));
       // Nový doklad vždy znovu putuje k ověření administrátorem (DSA).
       p.applyVerificationStatus(SellerTaxProfile.STATUS_PENDING);
       p.setVerificationNote(null);
@@ -123,6 +136,45 @@ public class SellerService {
       profiles.save(p);
     } catch (ApiException e) { throw e; }
     catch (Exception e) { throw ApiException.badRequest("UPLOAD_FAILED", "Nahrání dokladu selhalo."); }
+  }
+
+  /** MIME dokladu podle magické hlavičky obsahu; null = nerozpoznaný formát. */
+  public static String sniffDocumentMime(byte[] b) {
+    if (b == null || b.length < 4) return null;
+    if (b[0] == (byte) 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G') return "image/png";
+    if (b[0] == (byte) 0xFF && b[1] == (byte) 0xD8 && b[2] == (byte) 0xFF) return "image/jpeg";
+    if (b[0] == 'G' && b[1] == 'I' && b[2] == 'F' && b[3] == '8') return "image/gif";
+    if (b[0] == '%' && b[1] == 'P' && b[2] == 'D' && b[3] == 'F') return "application/pdf";
+    return null;
+  }
+
+  /**
+   * Dešifrovaný doklad pro administrátora, který o ověření rozhoduje.
+   * Každé zobrazení se audit­uje. Selhání dešifrace hlásíme, nikdy nehádáme.
+   */
+  @Transactional
+  public byte[] documentForAdmin(Long userId) {
+    User admin = current.require();
+    User target = users.findById(userId)
+        .orElseThrow(() -> ApiException.notFound("USER_NOT_FOUND", "Uživatel nenalezen."));
+    if (!"trader".equals(target.getSellerType()))
+      throw ApiException.badRequest("NOT_A_TRADER", "Uživatel není obchodník.");
+    SellerTaxProfile p = profiles.findById(userId).orElseThrow(() ->
+        ApiException.unprocessable("NO_DOCUMENT", "Obchodník nemá nahrán žádný doklad."));
+    byte[] doc = p.getIdDoc();
+    if (doc == null || doc.length == 0) {
+      throw ApiException.unprocessable("NO_DOCUMENT", "Obchodník nemá nahrán žádný doklad.");
+    }
+    byte[] plain;
+    if (crypto.isEnvelope(doc)) {
+      plain = crypto.decryptBytes(doc);
+    } else if (LegacyMigrationService.looksPlaintext(doc)) {
+      plain = doc; // dosud nemigrovaný plaintext doklad z předchozí verze
+    } else {
+      throw ApiException.unprocessable("DOCUMENT_UNREADABLE", "Doklad se nepodařilo dešifrovat.");
+    }
+    audit.log(admin.getId(), "TRADER_DOCUMENT_VIEWED", "user", userId);
+    return plain;
   }
 
   public Dac7Status dac7Status() {
