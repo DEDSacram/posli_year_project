@@ -27,7 +27,7 @@ class MoreFragment : Fragment() {
         savedInstanceState: Bundle?,
     ): View {
         val view = inflater.inflate(R.layout.fragment_more, container, false)
-        client = BazarClient(requireContext())
+        client = BazarClient.get(requireContext())
         hello = view.findViewById(R.id.hello)
         authButton = view.findViewById(R.id.btn_auth)
         adminButton = view.findViewById(R.id.btn_admin)
@@ -52,12 +52,21 @@ class MoreFragment : Fragment() {
         }
         view.findViewById<Button>(R.id.btn_save_server).setOnClickListener {
             client.setBaseUrl(serverUrl.text.toString())
-            client = BazarClient(requireContext())
+            client = BazarClient.get(requireContext())
             Toast.makeText(requireContext(), "Uloženo: ${client.baseUrl()}", Toast.LENGTH_SHORT).show()
             refresh()
         }
         authButton.setOnClickListener {
             if (client.isLoggedIn()) {
+                // Nejprve odhlásit na serveru (zneplatní refresh token), pak lokálně vyčistit.
+                client.refreshToken()?.let { rt ->
+                    try {
+                        client.api().logout(mapOf("refreshToken" to rt)).enqueue(object : retrofit2.Callback<com.google.gson.JsonObject> {
+                            override fun onResponse(call: retrofit2.Call<com.google.gson.JsonObject>, response: retrofit2.Response<com.google.gson.JsonObject>) { /* hotovo */ }
+                            override fun onFailure(call: retrofit2.Call<com.google.gson.JsonObject>, t: Throwable) { /* offline — lokální vyčištění níže */ }
+                        })
+                    } catch (e: Exception) { /* best-effort */ }
+                }
                 client.clearAuth()
                 refresh()
             } else {
@@ -75,7 +84,7 @@ class MoreFragment : Fragment() {
     }
 
     private fun refresh() {
-        client = BazarClient(requireContext())
+        client = BazarClient.get(requireContext())
         val loggedIn = client.isLoggedIn()
         hello.text = if (loggedIn) {
             "Přihlášen (${client.userId()})"

@@ -45,7 +45,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
   Bearer tokens/passwords can go to an attacker server in plaintext.
   → HTTPS-only release builds (`networkSecurityConfig` cleartext for
   debug/emulator only); drop or validate the in-app server override.
-- [ ] **Android: tokens in plaintext `SharedPreferences`.**
+- [x] **Android: tokens in plaintext `SharedPreferences`.**
   `BazarClient.kt:19-20,50-55` (access + refresh + userId). → Encrypted
   storage (Keystore-backed `EncryptedSharedPreferences`). (`allowBackup=false`
   in manifest is already good.)
@@ -147,7 +147,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
 - [x] **`downloadFile` skips refresh.** `api.ts:107-112`: DAC7 export uses the
   raw stored token → fails whenever the 15-min access token expired.
   → Route through the same authorized+refresh path as `request()`.
-- [ ] **Android never refreshes tokens.** `BazarApi.kt:33` defines `refresh()`,
+- [x] **Android never refreshes tokens.** `BazarApi.kt:33` defines `refresh()`,
   nothing calls it; no OkHttp `Authenticator` (`BazarClient.kt:65-75`).
   After ~15 min every protected call 401s while `isLoggedIn()` stays true.
   → Authenticator with single-flight refresh + retry once; clear auth on failure.
@@ -293,7 +293,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
   on the UI thread before the 5 MB check (same in `AccountActivity.kt:146`).
   → Hide spinner in `settle()`/both paths, disable button while busy,
   size-check via cursor, stream off the main thread.
-- [ ] **Android re-creates `BazarClient` per screen** (~19 sites, new
+- [x] **Android re-creates `BazarClient` per screen** (~19 sites, new
   OkHttp+Retrofit each; `MoreFragment.kt:55,78` on every save/`onResume`;
   adapters cache stale `baseUrl()`, `FeedFragment.kt:104`).
   → Singleton client from `applicationContext`.

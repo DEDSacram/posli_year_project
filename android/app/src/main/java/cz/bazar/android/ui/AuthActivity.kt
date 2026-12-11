@@ -30,7 +30,7 @@ class AuthActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_auth)
 
-        client = BazarClient(this)
+        client = BazarClient.get(this)
 
         findViewById<View>(R.id.btn_back).setOnClickListener {
             finish()

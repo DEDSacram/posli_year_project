@@ -32,6 +32,10 @@ interface BazarApi {
     @POST("auth/refresh")
     fun refresh(@Body body: Map<String, String>): Call<JsonObject>
 
+    /** Odhlášení — server zneplatní refresh token. */
+    @POST("auth/logout")
+    fun logout(@Body body: Map<String, String>): Call<JsonObject>
+
     // ---------- uživatel ----------
     @GET("users/{id}")
     fun user(@Path("id") id: Long): Call<JsonObject>

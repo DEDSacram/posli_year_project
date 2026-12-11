@@ -39,7 +39,7 @@ class AdminActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_admin)
-        client = BazarClient(this)
+        client = BazarClient.get(this)
         findViewById<View>(R.id.btn_back).setOnClickListener {
             finish()
         }

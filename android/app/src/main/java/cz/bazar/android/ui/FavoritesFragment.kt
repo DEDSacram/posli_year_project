@@ -28,7 +28,7 @@ class FavoritesFragment : Fragment() {
         savedInstanceState: Bundle?,
     ): View {
         val view = inflater.inflate(R.layout.fragment_list, container, false)
-        client = BazarClient(requireContext())
+        client = BazarClient.get(requireContext())
         progress = view.findViewById(R.id.progress)
         empty = view.findViewById(R.id.empty)
         adapter = ListingAdapter(requireContext(), client.baseUrl()) { item ->
@@ -40,7 +40,7 @@ class FavoritesFragment : Fragment() {
 
     override fun onResume() {
         super.onResume()
-        client = BazarClient(requireContext())
+        client = BazarClient.get(requireContext())
         load()
     }
 

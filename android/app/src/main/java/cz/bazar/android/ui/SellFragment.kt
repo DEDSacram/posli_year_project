@@ -23,9 +23,9 @@ import cz.bazar.android.api.BazarClient
 import cz.bazar.android.util.J
 import cz.bazar.android.util.Ui
 import cz.bazar.android.util.Validate
-import okhttp3.MediaType
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
-import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
 
 /** Prodej: formulář, fotky z galerie a publikace (max. 10 fotografií). */
 class SellFragment : Fragment() {
@@ -58,7 +58,7 @@ class SellFragment : Fragment() {
         savedInstanceState: Bundle?,
     ): View {
         val view = inflater.inflate(R.layout.fragment_sell, container, false)
-        client = BazarClient(requireContext())
+        client = BazarClient.get(requireContext())
         title = view.findViewById(R.id.title)
         description = view.findViewById(R.id.desc)
         price = view.findViewById(R.id.price)
@@ -211,7 +211,7 @@ class SellFragment : Fragment() {
             val part = MultipartBody.Part.createFormData(
                 "file",
                 "photo",
-                RequestBody.create(MediaType.parse(mime), bytes),
+                bytes.toRequestBody(mime.toMediaTypeOrNull()),
             )
             client.api().addImage(listingId, part).enqueue(
                 object : Ui<JsonObject>(requireActivity(), "Fotka se nenahrála") {

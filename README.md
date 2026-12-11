@@ -308,7 +308,7 @@ s `sdk.dir`.
 | Cesta | Obsah |
 |---|---|
 | `api/BazarApi.kt` | Retrofit rozhraní 1:1 k REST API |
-| `api/BazarClient.kt` | OkHttp + `Authorization: Bearer …`, tokeny v `SharedPreferences` |
+| `api/BazarClient.kt` | Singleton OkHttp/Retrofit klient, tokeny v šifrovaných `SharedPreferences` (AES256-GCM), automatická obnova access tokenu při 401 (jednou, s rotovaným refresh tokenem) |
 | `util/J.kt` | Bezpečné čtení Gson JSON, české formátování cen |
 | `util/Ui.kt` | Callback vracený na UI vlákno + toast při chybě |
 | `util/Validate.kt` | Kontrola vstupů před odesláním (shodná s webem) |
