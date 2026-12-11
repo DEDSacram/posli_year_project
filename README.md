@@ -1558,6 +1558,12 @@ Služba `vault` se při prvním startu **samo** postará o kompletní instalaci
 Stačí tedy `docker compose up`. Ruční skript se již nepoužívá — klíče
 se nezapisují do `.env`, vše řeší entrypointy kontejnerů.
 
+Komunikace backend↔Vault běží přes HTTP **jen uvnitř privátní Docker sítě**
+(port 8200 se nikdy nepublikuje ven; aplikace při HTTP adrese varuje v logu).
+Pro jiné než lokální nasazení použijte HTTPS adresu Vaultu. Lokální KEK
+soubor (`KEK_LOCAL_FILE`, DEGRADED režim bez šifrování DEK) odmítne aplikace
+v produkčním profilu (`prod`) při startu.
+
 > **Záloha:** unseal klíč uložte mimo repozitář:
 > `docker exec bazar-vault cat /vault/secrets/unseal.key`.
 > Bez něj se Vault neotevře a zašifrovaná data budou nevratně ztracena.

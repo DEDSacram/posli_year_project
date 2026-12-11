@@ -3,6 +3,7 @@ package cz.bazar.crypto.envelope;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 
 /**
  * Výběr poskytovatele KEK.
@@ -18,6 +19,7 @@ public class KekConfig {
 
   @Bean
   public KekProvider kekProvider(
+      Environment env,
       @Value("${app.encryption.vault-enabled:true}") boolean vaultEnabled,
       @Value("${app.encryption.vault-addr:}") String vaultAddr,
       @Value("${app.encryption.vault-key-name:seller-profile-kek}") String keyName,
@@ -26,6 +28,11 @@ public class KekConfig {
       @Value("${app.encryption.kek-local-file:}") String localFile) {
     if (vaultEnabled) {
       return new VaultTransitKekProvider(vaultAddr, keyName, roleId, secretId);
+    }
+    if (env != null && env.matchesProfiles("prod")) {
+      throw new IllegalStateException(
+          "DEGRADED lokální KEK (KEK_LOCAL_FILE) je v produkčním profilu zakázaný — "
+          + "zapněte Vault (VAULT_ENABLED=true).");
     }
     if (localFile == null || localFile.isBlank()) {
       throw new IllegalStateException(
