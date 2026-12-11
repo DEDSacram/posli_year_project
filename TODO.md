@@ -34,11 +34,9 @@ Documentation drift that the 2026-12-11 unification already fixed in
 - [x] **Refresh tokens irrevocable/reusable.** Fixed server-side: hashed
   server-side records (V12), rotation on every refresh, reuse of a spent token
   revokes the whole family, `POST /auth/logout` revokes. Residual risk kept:
-  - [ ] **Transport still JS-readable.** Web/Android still store the (now
-    rotating, revocable) refresh token in `localStorage`/`SharedPreferences`
-    — a stolen token works until first legitimate rotation. → `httpOnly`/
-    `Secure`/`SameSite` cookie (web) + Keystore-backed storage (Android,
-    separate item below).
+  - [x] **Transport still JS-readable.** Web: refresh token now only in an
+    `httpOnly`/`SameSite=Lax` cookie (access token in memory, bootstrap refresh
+    on load); Android: Keystore-backed encrypted storage (separate item below).
 - [x] **Android: cleartext HTTP + user-typed server URL.** `AndroidManifest.xml:12`
   `usesCleartextTraffic=true`, default `http://10.0.2.2:8081`
   (`BazarClient.kt:79`), arbitrary URL persisted from UI (`MoreFragment.kt:53`).

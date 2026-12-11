@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api } from "../api";
+import { api, hasSessionHint } from "../api";
 import { toastError } from "./toast";
 
 /**
@@ -11,12 +11,8 @@ export const FAV_EVT = "bazar-favs-changed";
 export const AUTH_EVT = "bazar-auth-changed";
 
 export function isLoggedIn(): boolean {
-  try {
-    const t: unknown = JSON.parse(localStorage.getItem("bazar-tokens") ?? "null");
-    return !!t && typeof t === "object" && "token" in t;
-  } catch {
-    return false;
-  }
+  // Token je jen v paměti; marker relace přežije reload (přesný stav ověří refresh přes cookie).
+  return hasSessionHint();
 }
 
 function readGuest(): number[] {
