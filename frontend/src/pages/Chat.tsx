@@ -6,9 +6,11 @@ import { api } from "../api";
 import { useAuth } from "../auth";
 import { useAlerts } from "../alerts";
 import type { ChatMessage, Conversation } from "../types";
+import { createTtlCache } from "../cache";
 
-const nameCache = new Map<number, string>();
-const titleCache = new Map<number, string>();
+// TTL cache: úspěšné hodnoty jen 60 s — přejmenování/prodej se projeví bez reloadu.
+const nameCache = createTtlCache<string>(60_000);
+const titleCache = createTtlCache<string>(60_000);
 
 async function resolveName(userId: number): Promise<string> {
   const cached = nameCache.get(userId);

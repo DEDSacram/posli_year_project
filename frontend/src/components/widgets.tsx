@@ -1,13 +1,20 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { api } from "../api";
+import { createTtlCache, type TtlCache } from "../cache";
 import type { Badges, Rating, Review } from "../types";
 import { useProfileLocation } from "./LocationPicker";
 
-/** Odznaky odvozené z historie obchodů a hodnocení; prázdná = ještě nic nevím. */
-const ratingCache = new Map<number, Rating>();
-const badgeCache = new Map<number, Badges>();
+/** Odznaky odvozené z historie obchodů a hodnocení; TTL 60 s — po nové recenzi stačí doběhnout. */
+const ratingCache = createTtlCache<Rating>(60_000);
+const badgeCache = createTtlCache<Badges>(60_000);
 
-function useCached<T>(cache: Map<number, T>, key: string, userId: number, load: () => Promise<T>): T | null {
+/** Zneplatní hodnocení/odznaky uživatele (po odeslání recenze apod.). */
+export function bustUserCaches(userId: number): void {
+  ratingCache.delete(userId);
+  badgeCache.delete(userId);
+}
+
+function useCached<T>(cache: TtlCache<T>, key: string, userId: number, load: () => Promise<T>): T | null {
   const [value, setValue] = useState<T | null>(cache.get(userId) ?? null);
   useEffect(() => {
     const cached = cache.get(userId);
