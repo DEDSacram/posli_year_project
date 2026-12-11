@@ -21,6 +21,8 @@ public class RateLimitProperties {
   private int report = 10;
   /** Rezervace na uživatele. */
   private int reservation = 20;
+  /** Geokódování (veřejné endpointy /geo) na IP. */
+  private int geo = 60;
   /** Okno v milisekundách (klouzavé). */
   private long windowMs = 60_000L;
 
@@ -38,4 +40,6 @@ public class RateLimitProperties {
   public void setReservation(int reservation) { this.reservation = reservation; }
   public long getWindowMs() { return windowMs; }
   public void setWindowMs(long windowMs) { this.windowMs = windowMs; }
+  public int getGeo() { return geo; }
+  public void setGeo(int geo) { this.geo = geo; }
 }

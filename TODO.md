@@ -192,7 +192,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
 
 ### Backend
 
-- [ ] **Rate limiters: unbounded growth, proxy-IP keying, no tests.**
+- [x] **Rate limiters: unbounded growth, proxy-IP keying, no tests.**
   `ApiRateLimiter`/`LoginRateLimiter` keep per-key deques forever; keys come
   from `req.getRemoteAddr()` with no trusted-proxy handling (behind the
   frontend proxy everyone shares one bucket); no limits on refresh, uploads,

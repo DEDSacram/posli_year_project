@@ -14,7 +14,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Prevod PSC na souradnice pro vzdalenostni vyhledavani (nikdo nebude vyplnovat lat/lon rucne).
@@ -26,7 +25,21 @@ public class GeoService {
       .connectTimeout(Duration.ofSeconds(8))
       .build();
   private final ObjectMapper json = new ObjectMapper();
-  private final ConcurrentHashMap<String, Map<String, Object>> cache = new ConcurrentHashMap<>();
+  /** Omezená LRU cache proti neomezenému růstu paměti. */
+  private final Map<String, Map<String, Object>> cache =
+      new LinkedHashMap<>(128, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, Map<String, Object>> eldest) {
+          return size() > 1000;
+        }
+      };
+
+  private Map<String, Object> cacheGet(String key) {
+    synchronized (cache) { return cache.get(key); }
+  }
+
+  private void cachePut(String key, Map<String, Object> value) {
+    synchronized (cache) { cache.put(key, value); }
+  }
 
   public Map<String, Object> zipToCoords(String zip, String countryCode) {
     String clean = zip == null ? "" : zip.replaceAll("\\s", "");
@@ -35,7 +48,7 @@ public class GeoService {
     }
     String cc = (countryCode == null || countryCode.isBlank()) ? "cz" : countryCode.trim().toLowerCase();
     String key = cc + ":" + clean;
-    Map<String, Object> hit = cache.get(key);
+    Map<String, Object> hit = cacheGet(key);
     if (hit != null) return hit;
 
     try {
@@ -71,7 +84,7 @@ public class GeoService {
       out.put("city", city);
       out.put("lat", lat);
       out.put("lon", lon);
-      cache.put(key, out);
+      cachePut(key, out);
       return out;
     } catch (ApiException e) {
       throw e;
@@ -86,7 +99,7 @@ public class GeoService {
       throw ApiException.badRequest("INVALID_GEO", "Neplatné souřadnice.");
     }
     String key = "r:" + Math.round(lat * 1000.0) / 1000.0 + "," + Math.round(lon * 1000.0) / 1000.0;
-    Map<String, Object> hit = cache.get(key);
+    Map<String, Object> hit = cacheGet(key);
     if (hit != null) return hit;
 
     try {
@@ -115,7 +128,7 @@ public class GeoService {
       out.put("zip", zip);
       out.put("lat", lat);
       out.put("lon", lon);
-      cache.put(key, out);
+      cachePut(key, out);
       return out;
     } catch (ApiException e) {
       throw e;
