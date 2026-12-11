@@ -451,10 +451,10 @@ odvozuje z historie obchodů:
 | Odznak | Podmínka |
 |---|---|
 | `verifiedTrader` | Obchodník, jehož doklad potvrdil administrátor |
-| `trustedSeller` | Hodnocení ≥ 4,5 z ≥ 3 hodnocení a žádná potvrzená námitka |
+| `trustedSeller` | Hodnocení ≥ 4,5 z ≥ 3 hodnocení |
 | `highlyRated` | Hodnocení ≥ 4,8 z ≥ 5 hodnocení |
 | `experienced` | 10 a více dokončených prodejů |
-| `cleanRecord` | Žádná potvrzená námitka proti jeho hodnocení |
+| `cleanRecord` | Žádná recenze odstraněná moderací (úspěšná námitka prodejce odznak neubírá — recenze se do hodnocení stejně nepočítá) |
 
 ### Inzeráty — `/listings`
 
@@ -1309,7 +1309,7 @@ reklamou:
 | Důvěryhodný prodejce | hodnocení 4,5+ a žádná potvrzená námitka |
 | Vysoké hodnocení | průměr 4,8+ z 5 a více hodnocení |
 | Zkušený prodejce | 10 a více dokončených prodejů |
-| Bez stížností | žádná potvrzená námitka proti jeho hodnocení |
+| Bez stížností | žádná recenze odstraněná moderací (spor prodejce ji může vrátit) |
 
 Odznaky se objeví až po skutečném výkonu — nový účet žádné nemá.
 

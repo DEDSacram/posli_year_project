@@ -187,12 +187,6 @@ class DisputeServiceTest {
   }
 
   @Test
-  void upheldCountFeedsBadges() {
-    when(disputes.countByDisputerIdAndStatus(7L, ReviewDispute.STATUS_UPHELD)).thenReturn(2L);
-    assertThat(service.upheldAgainst(7L)).isEqualTo(2L);
-  }
-
-  @Test
   void mineReturnsDisputesOfLoggedInSeller() {
     when(current.require()).thenReturn(user(7L));
     ReviewDispute d = new ReviewDispute();

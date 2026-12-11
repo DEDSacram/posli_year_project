@@ -118,13 +118,6 @@ public class DisputeService {
     return saved;
   }
 
-  /** Počet potvrzených námek proti uživateli — vstup pro odznak „bez stížností“. */
-  @Transactional(readOnly = true)
-  public long upheldAgainst(Long userId) {
-    // Námitky vede vždy reviewee, takže stačí počítat podle jeho ID.
-    return disputes.countByDisputerIdAndStatus(userId, ReviewDispute.STATUS_UPHELD);
-  }
-
   public Map<String, Object> toMap(ReviewDispute d) {
     Map<String, Object> m = new LinkedHashMap<>();
     m.put("id", d.getId());

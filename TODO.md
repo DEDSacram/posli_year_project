@@ -366,7 +366,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
 - [x] **Marking someone else's notification read returns fake success.** `NotificationService.java:58-63`:
   marking someone else's notification read returns `{read:true}` (affected-row
   count ignored). → 0 rows = 404.
-- [ ] **Badge semantics punish the review victim.**
+- [x] **Badge semantics punish the review victim.**
   `DisputeService.upheldAgainst:117-119` counts disputes *filed by* the seller
   that were upheld; `UserService.java:68,71` requires 0 for `trustedSeller`/
   `cleanRecord` — a seller who successfully disputes a bogus review loses both

@@ -147,8 +147,8 @@ class ReviewDisputeIT extends AbstractIntegrationTest {
   }
 
   @Test
-  void upheldDisputeRemovesBadgeOfTrust() {
-    // prodejce s výborným hodnocím, ale s potvrzenou námitkou proti němu
+  void wonDisputeKeepsCleanRecord() {
+    // prodejce vyhraje námitku proti nespravedlivé recenzi — odznak mu to nesmí vzít
     Seller seller = sellerWithListing("badge-seller@t.cz", "private");
     long reviewId = completedPurchaseWithReview(seller.token(), seller.listingId(), "badge-buyer@t.cz", 5);
     String admin = adminAccount().token();
@@ -160,7 +160,9 @@ class ReviewDisputeIT extends AbstractIntegrationTest {
         Map.of("decision", "uphold", "note", "potvrzeno"), admin);
 
     JsonNode badges = get("/users/" + seller.id() + "/badges", null);
-    assertThat(badges.get("cleanRecord").asBoolean()).isFalse();
+    assertThat(badges.get("cleanRecord").asBoolean()).isTrue();
+    // jediná recenze byla odstraněna, takže důvěra (min. 3 hodnocení) zatím chybí
     assertThat(badges.get("trustedSeller").asBoolean()).isFalse();
+    assertThat(badges.get("ratingCount").asLong()).isEqualTo(0L);
   }
 }

@@ -33,7 +33,6 @@ public class UserService {
   private final SellerTaxProfileRepository profiles;
   private final ReviewRepository reviewRepo;
   private final SaleTransactionRepository transactions;
-  private final DisputeService disputes;
 
   public Map<String, Object> publicProfile(Long id) {
     User u = users.findById(id).orElseThrow(() -> ApiException.notFound("USER_NOT_FOUND", "Uživatel nenalezen."));
@@ -50,7 +49,7 @@ public class UserService {
   /**
    * Odznaky prodejce. Část je statická (typ prodejce, existence daňového profilu,
    * administrátorem potvrzený doklad), část se odvozuje z reálné historie:
-   * průměrné hodnocení, počet dokončených prodejů a potvrzené námitky.
+   * průměrné hodnocení, počet dokončených prodejů a moderací odstraněné recenze.
    */
   @Transactional(readOnly = true)
   public Map<String, Object> badges(Long id) {
@@ -63,12 +62,14 @@ public class UserService {
     double avg = stats.average;
     long reviewCount = stats.count;
     long completedSales = transactions.countCompletedBySeller(id);
-    long upheld = disputes.upheldAgainst(id);
+    // Úspěšně napadnutá recenze prodejce netrestá (už teď se nepočítá do průměru);
+    // čistý záznam špiní jen odstranění moderací bez potvrzené námitky.
+    long moderationRemoved = reviewRepo.countModerationRemovedWithoutUpheldDispute(id);
 
-    boolean trustedSeller = reviewCount >= TRUSTED_MIN_REVIEWS && avg >= TRUSTED_MIN_AVG && upheld == 0;
+    boolean trustedSeller = reviewCount >= TRUSTED_MIN_REVIEWS && avg >= TRUSTED_MIN_AVG;
     boolean highlyRated = reviewCount >= HIGHLY_RATED_MIN_REVIEWS && avg >= HIGHLY_RATED_MIN_AVG;
     boolean experienced = completedSales >= EXPERIENCED_MIN_SALES;
-    boolean cleanRecord = upheld == 0;
+    boolean cleanRecord = moderationRemoved == 0;
 
     Map<String, Object> m = new LinkedHashMap<>();
     m.put("trader", isTrader);
