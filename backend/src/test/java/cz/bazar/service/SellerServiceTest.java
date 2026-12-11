@@ -308,6 +308,48 @@ class SellerServiceTest {
   }
 
   @Test
+  void saveSellerInfoRejectsInvalidIbanChecksum() {
+    User u = trader(5L);
+    u.setSellerType("private");
+    when(current.require()).thenReturn(u);
+    when(profiles.findById(5L)).thenReturn(Optional.empty());
+    var req = new cz.bazar.dto.Dtos.SellerInfoRequest("private", "Jan Novák", "1990-05-05",
+        "Dlouhá 12", "Praha", "110 00", "CZ", null, null, "CZ6508000000192000145398", null);
+
+    assertThatThrownBy(() -> service.saveSellerInfo(req))
+        .isInstanceOf(ApiException.class)
+        .satisfies(e -> assertThat(((ApiException) e).getCode()).isEqualTo("INVALID_IBAN"));
+  }
+
+  @Test
+  void saveSellerInfoRejectsInvalidDateOfBirth() {
+    User u = trader(5L);
+    u.setSellerType("private");
+    when(current.require()).thenReturn(u);
+    when(profiles.findById(5L)).thenReturn(Optional.empty());
+    var req = new cz.bazar.dto.Dtos.SellerInfoRequest("private", "Jan Novák", "neni-datum",
+        "Dlouhá 12", "Praha", "110 00", "CZ", null, null, "CZ6508000000192000145399", null);
+
+    assertThatThrownBy(() -> service.saveSellerInfo(req))
+        .isInstanceOf(ApiException.class)
+        .satisfies(e -> assertThat(((ApiException) e).getCode()).isEqualTo("INVALID_DATE_OF_BIRTH"));
+  }
+
+  @Test
+  void saveSellerInfoAcceptsCompleteValidProfile() {
+    User u = trader(5L);
+    u.setSellerType("private");
+    when(current.require()).thenReturn(u);
+    when(profiles.findById(5L)).thenReturn(Optional.empty());
+    var req = new cz.bazar.dto.Dtos.SellerInfoRequest("private", "Jan Novák", "1990-05-05",
+        "Dlouhá 12", "Praha", "110 00", "CZ", null, null, "CZ65 0800 0000 1920 0014 5399", null);
+
+    service.saveSellerInfo(req);
+
+    verify(profiles).save(any(SellerTaxProfile.class));
+  }
+
+  @Test
   void verificationStatusWithoutProfileIsPending() {
     when(current.require()).thenReturn(trader(5L));
     when(profiles.findById(5L)).thenReturn(Optional.empty());

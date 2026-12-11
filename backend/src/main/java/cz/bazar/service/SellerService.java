@@ -41,6 +41,12 @@ public class SellerService {
     if (r.sellerType() != null && !Set.of("private", "trader").contains(r.sellerType())) {
       throw ApiException.badRequest("INVALID_SELLER_TYPE", "Neplatný typ prodejce.");
     }
+    if (r.iban() != null && !r.iban().isBlank() && !isValidIban(r.iban())) {
+      throw ApiException.badRequest("INVALID_IBAN", "IBAN není platný (formát nebo kontrolní součet).");
+    }
+    if (r.dateOfBirth() != null && !r.dateOfBirth().isBlank() && !isValidDateOfBirth(r.dateOfBirth())) {
+      throw ApiException.badRequest("INVALID_DATE_OF_BIRTH", "Datum narození není platné.");
+    }
     String newType = r.sellerType() != null ? r.sellerType() : me.getSellerType();
     me.setSellerType(newType);
     users.save(me);
@@ -307,5 +313,31 @@ public class SellerService {
 
   private boolean hasText(byte[] encrypted) {
     return hasRealText(encrypted);
+  }
+
+  /** IBAN: formát + kontrolní součet mod-97 (stejné pravidlo jako web/Android klienti). */
+  static boolean isValidIban(String raw) {
+    String iban = raw.replaceAll("\\s", "").toUpperCase(java.util.Locale.ROOT);
+    if (!iban.matches("[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}")) return false;
+    String rearranged = iban.substring(4) + iban.substring(0, 4);
+    int remainder = 0;
+    for (int i = 0; i < rearranged.length(); i++) {
+      char c = rearranged.charAt(i);
+      String digits = Character.isDigit(c) ? String.valueOf(c) : String.valueOf(c - 'A' + 10);
+      for (int j = 0; j < digits.length(); j++) {
+        remainder = (remainder * 10 + (digits.charAt(j) - '0')) % 97;
+      }
+    }
+    return remainder == 1;
+  }
+
+  /** Datum narození: ISO datum a věk alespoň 15 let (jako webová validace). */
+  static boolean isValidDateOfBirth(String raw) {
+    try {
+      java.time.LocalDate dob = java.time.LocalDate.parse(raw.trim());
+      return !dob.isAfter(java.time.LocalDate.now().minusYears(15));
+    } catch (Exception e) {
+      return false;
+    }
   }
 }
