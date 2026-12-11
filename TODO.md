@@ -90,13 +90,13 @@ Documentation drift that the 2026-12-11 unification already fixed in
   writes full IBAN/tax-ID exports with no `audit.log` call (encryption and
   moderation endpoints do audit). Docs claim "každé stažení exportu je
   evidováno". → Audit every summary/export (admin, year, format, detail).
-- [ ] **Search pagination broken for every sort except `newest`.**
-  `SearchService.java:53-61,159-165`: orders by price/relevance but the cursor
-  is always `id < :cursor` — page 2 silently skips/duplicates most results.
-  Fallback path applies `LIMIT` before geo-filtering in Java (`:129-156`) →
-  short/empty pages, `nextCursor: null` with more matches existing.
-  → Keyset pagination on the real sort tuple `(sortKey, id)`; push haversine
-  into SQL or scan until the page fills.
+- [x] **Search pagination broken for every sort except `newest`.** Fixed:
+  keyset cursors on the real sort tuple (`price:id`, `score:id`, plain `id`);
+  fallback geo-filtering moved into SQL (haversine) before LIMIT. Note: the
+  primary BM25 query had been silently falling back on every call (ParadeDB
+  rejects `score()` in CASE/subquery/WHERE shapes) — now uses the supported
+  direct-`score()` flat shape, relevance paging filters `(score,id)` in Java
+  over ordered chunks, and primary failures log a WARN.
 - [ ] **ID-document upload trusts client `Content-Type`; admins decide blind.**
   `SellerService.java:91-94` accepts anything claiming `image/*`/`application/pdf`
   (IT suite enshrines a 12-byte fake PNG, `AbstractIntegrationTest.java:203`),

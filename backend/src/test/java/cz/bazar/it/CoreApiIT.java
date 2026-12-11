@@ -191,6 +191,53 @@ class CoreApiIT extends AbstractIntegrationTest {
   }
 
   @Test
+  void searchPaginationFollowsSortKey() {
+    Account acc = registerAccount("paging@t.cz", "private");
+    fillSellerProfile(acc.token(), "private");
+    String cat = "Paging test 9912";
+    for (int price : new int[]{300, 100, 500, 200, 400}) {
+      post("/listings", Map.of(
+          "title", "Paging věc " + price, "description", "x", "priceCzk", price,
+          "category", cat, "condition", "dobrý", "city", "Olomouc"), acc.token());
+    }
+    String base = "/listings/search?category=" + urlencode(cat);
+
+    JsonNode p1 = get(base + "&sort=priceAsc&limit=2", null);
+    assertThat(pricesOf(p1)).containsExactly(100, 200);
+    String c1 = p1.get("nextCursor").asText();
+    JsonNode p2 = get(base + "&sort=priceAsc&limit=2&cursor=" + c1, null);
+    assertThat(pricesOf(p2)).containsExactly(300, 400);
+    JsonNode p3 = get(base + "&sort=priceAsc&limit=2&cursor="
+        + p2.get("nextCursor").asText(), null);
+    assertThat(pricesOf(p3)).containsExactly(500);
+    assertThat(p3.get("nextCursor").isNull()).isTrue();
+
+    JsonNode d1 = get(base + "&sort=priceDesc&limit=2", null);
+    assertThat(pricesOf(d1)).containsExactly(500, 400);
+    JsonNode d2 = get(base + "&sort=priceDesc&limit=2&cursor="
+        + d1.get("nextCursor").asText(), null);
+    assertThat(pricesOf(d2)).containsExactly(300, 200);
+
+    // relevance: strany nesmí opakovat položky a dohromady dají všech 5
+    java.util.Set<Long> seenIds = new java.util.HashSet<>();
+    String cursor = null;
+    for (int page = 0; page < 5; page++) {
+      JsonNode pg = get("/listings/search?q=Paging&category=" + urlencode(cat)
+          + "&sort=relevance&limit=2" + (cursor == null ? "" : "&cursor=" + cursor), null);
+      for (long id : idsOf(pg)) assertThat(seenIds.add(id)).as("duplicitní položka napříč stranami").isTrue();
+      cursor = pg.get("nextCursor").isNull() ? null : pg.get("nextCursor").asText();
+      if (cursor == null) break;
+    }
+    assertThat(seenIds).hasSize(5);
+  }
+
+  private static java.util.List<Integer> pricesOf(JsonNode page) {
+    java.util.List<Integer> out = new java.util.ArrayList<>();
+    for (JsonNode n : page.get("data")) out.add(n.get("priceCzk").asInt());
+    return out;
+  }
+
+  @Test
   void searchValidatesInput() {
     assertThat(exchange(HttpMethod.GET, "/listings/search?lat=50&radiusKm=10", null, null)
         .getStatusCode().value()).isEqualTo(400);
@@ -199,6 +246,8 @@ class CoreApiIT extends AbstractIntegrationTest {
     assertThat(exchange(HttpMethod.GET, "/listings/search?sort=evil", null, null)
         .getStatusCode().value()).isEqualTo(400);
     assertThat(exchange(HttpMethod.GET, "/listings/search?q=" + "x".repeat(201), null, null)
+        .getStatusCode().value()).isEqualTo(400);
+    assertThat(exchange(HttpMethod.GET, "/listings/search?sort=priceAsc&cursor=nesmysl", null, null)
         .getStatusCode().value()).isEqualTo(400);
   }
 

@@ -343,13 +343,18 @@ Access token platí 15 minut, refresh token 30 dní. Bez tokenu server vrací
 
 #### Stránkování
 
-Výpisy vrací jednotný tvar a kurzor (poslední viděné `id`):
+Výpisy vrací jednotný tvar a neprůhledný kurzor další strany:
 
 ```json
 { "data": [ ... ], "nextCursor": "42" }
 ```
 
 `nextCursor` je `null` na poslední straně. Limit je 1–50 (výchozí 20).
+Většina výpisů stránkuje podle `id` (kurzor = poslední viděné `id`); hledání
+(`GET /listings/search`) kóduje do kurzoru skutečný klíč řazení poslední
+položky — `newest`: `id`, `priceAsc`/`priceDesc`: `cena:id`,
+`relevance`: `skóre:id` — takže další strana přesně navazuje bez přeskočení
+či opakování položek. Neplatný kurzor vrací `400 INVALID_CURSOR`.
 
 #### Chyby
 
