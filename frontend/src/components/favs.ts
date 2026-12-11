@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
-import type { ApiError } from "../api";
+import { toastError } from "./toast";
 
 /**
  * Oblíbené navázané na uživatelský profil (backend); hosté mají lokální úložiště.
@@ -104,7 +104,7 @@ export function useFavIds(): FavIds {
         else await api.addFavorite(id);
       } catch (e) {
         setIds(has ? [...ids, id] : ids.filter((x) => x !== id)); // rollback
-        alert((e as ApiError).message);
+        toastError(e);
       }
       notify();
     },

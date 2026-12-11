@@ -3,6 +3,7 @@ import {
 } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
+import { ConfirmDialog } from "../components/Dialogs";
 import { useAuth } from "../auth";
 import { useAlerts } from "../alerts";
 import type { ListingImage, ListingPayload } from "../types";
@@ -50,6 +51,7 @@ export default function EditListing(): ReactElement {
   const [form, setForm] = useState<EditForm | null>(null);
   const [images, setImages] = useState<ListingImage[]>([]);
   const [files, setFiles] = useState<PendingImage[]>([]);
+  const [pendingDeleteImage, setPendingDeleteImage] = useState<number | null>(null);
   const [submitError, setSubmitError] = useState("");
   const [busy, setBusy] = useState(false);
   const [pickedPlace, setPickedPlace] = useState<{ city: string; zip: string } | null>(null);
@@ -137,8 +139,11 @@ export default function EditListing(): ReactElement {
     }
   };
 
-  const deleteImage = async (imgId: number) => {
-    if (!confirm("Smazat fotku?")) return;
+  const deleteImage = (imgId: number) => setPendingDeleteImage(imgId);
+  const confirmDeleteImage = async () => {
+    const imgId = pendingDeleteImage;
+    setPendingDeleteImage(null);
+    if (imgId == null) return;
     try {
       await api.deleteListingImage(listingId, imgId);
       setImages(images.filter((i) => i.id !== imgId));
@@ -296,6 +301,15 @@ export default function EditListing(): ReactElement {
           {busy ? "Ukládám…" : "Uložit změny"}
         </button>
       </form>
+
+      <ConfirmDialog
+        open={pendingDeleteImage !== null}
+        title="Smazat fotku?"
+        confirmLabel="Smazat fotku"
+        danger
+        onConfirm={() => void confirmDeleteImage()}
+        onCancel={() => setPendingDeleteImage(null)}
+      />
     </div>
   );
 }

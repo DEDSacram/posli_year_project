@@ -1,4 +1,5 @@
 import { useRef, type DragEvent, type ReactElement } from "react";
+import { toast } from "./toast";
 
 /** Fotka čekající na nahrání — pořadí v poli je pořadí nahrávání na backend. */
 export interface PendingImage {
@@ -47,7 +48,7 @@ export default function ImagePicker({
       }
       next.push({ key: `${Date.now()}-${uid++}`, file: f, url: URL.createObjectURL(f) });
     }
-    if (errors.length) alert(errors.join("\n"));
+    if (errors.length) toast(errors.join("\n"), "error");
     onChange(next);
     if (inputRef.current) inputRef.current.value = "";
   };
