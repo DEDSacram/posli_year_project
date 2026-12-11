@@ -59,9 +59,11 @@ export function SellerRating({
 export function Stars({ rating }: { rating: number | null | undefined }): ReactElement {
   const full = Math.round(rating ?? 0);
   return (
-    <span className="text-green-700 tracking-widest">
-      {"★".repeat(full)}
-      {"☆".repeat(Math.max(0, 5 - full))}
+    <span className="text-green-700 tracking-widest" role="img" aria-label={`Hodnocení ${rating ?? 0} z 5`}>
+      <span aria-hidden="true">
+        {"★".repeat(full)}
+        {"☆".repeat(Math.max(0, 5 - full))}
+      </span>
     </span>
   );
 }

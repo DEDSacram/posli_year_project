@@ -1,6 +1,7 @@
 import {
-  useCallback, useEffect, useState, type ReactElement,
+  useCallback, useEffect, useRef, useState, type ReactElement,
 } from "react";
+import { useFocusTrap } from "../components/useFocusTrap";
 import { Link } from "react-router-dom";
 import { api, fmtDateDay, fmtPrice } from "../api";
 import { useAuth } from "../auth";
@@ -130,6 +131,8 @@ export default function Deals(): ReactElement {
 
   const [withdrawFor, setWithdrawFor] = useState<number | null>(null);
   const [withdrawReason, setWithdrawReason] = useState("");
+  const withdrawDialogRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(withdrawFor !== null, withdrawDialogRef);
 
   const confirmWithdraw = async () => {
     if (withdrawFor === null) return;
@@ -347,6 +350,7 @@ export default function Deals(): ReactElement {
           onClick={() => setWithdrawFor(null)}
         >
           <div
+            ref={withdrawDialogRef}
             role="dialog"
             aria-modal="true"
             aria-label="Odstoupení od smlouvy"
@@ -362,6 +366,7 @@ export default function Deals(): ReactElement {
               Důvod (nepovinné)
             </label>
             <textarea
+              data-autofocus
               id="withdraw-reason"
               value={withdrawReason}
               onChange={(e) => setWithdrawReason(e.target.value)}

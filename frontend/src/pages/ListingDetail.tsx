@@ -1,6 +1,7 @@
 import {
-  useCallback, useEffect, useState, type ReactElement,
+  useCallback, useEffect, useRef, useState, type ReactElement,
 } from "react";
+import { useFocusTrap } from "../components/useFocusTrap";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, fmtPrice, imageUrl } from "../api";
 import { useAuth } from "../auth";
@@ -35,6 +36,8 @@ export default function ListingDetail(): ReactElement {
   const [disputeFor, setDisputeFor] = useState<number | null>(null);
   const [disputeReason, setDisputeReason] = useState("");
   const [lightbox, setLightbox] = useState(false);
+  const lightboxRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(lightbox, lightboxRef);
   const [copied, setCopied] = useState(false);
   const [interestBusy, setInterestBusy] = useState(false);
   const [offerPrice, setOfferPrice] = useState("");
@@ -440,12 +443,14 @@ export default function ListingDetail(): ReactElement {
 
         {lightbox && images.length > 0 && (
           <div
+            ref={lightboxRef}
             className="fixed inset-0 z-[60] flex items-center justify-center bg-black/85 p-4"
             role="dialog"
             aria-modal="true"
             aria-label="Zvětšená fotka"
           >
             <button
+              data-autofocus
               onClick={() => setLightbox(false)}
               aria-label="Zavřít"
               className="absolute top-4 right-4 w-10 h-10 rounded-full bg-white/20 hover:bg-brand text-white text-xl font-bold"

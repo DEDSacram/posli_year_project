@@ -1,4 +1,4 @@
-import { useState, type ReactElement } from "react";
+import { useId, useState, type ReactElement } from "react";
 import type { Validator } from "./validation";
 
 /**
@@ -33,9 +33,13 @@ export default function Field({
   autoComplete, min, maxLength, disabled,
 }: FieldProps): ReactElement {
   const [touched, setTouched] = useState(false);
+  const uid = useId();
+  const errorId = `${uid}-error`;
+  const hintId = `${uid}-hint`;
   const error = validate ? validate(value) : "";
   const showError = touched && error;
   const showOk = touched && !error && String(value ?? "").trim() !== "";
+  const describedBy = showError ? errorId : hint ? hintId : undefined;
 
   const cls = `w-full border rounded px-3 py-2 text-sm focus:outline-none focus:ring-1 ${
     showError
@@ -44,9 +48,16 @@ export default function Field({
         ? "border-green-500 focus:ring-green-500 focus:border-green-500"
         : "border-gray-300 focus:ring-navy focus:border-navy"
   }`;
+  const ariaProps = {
+    id: uid,
+    "aria-invalid": showError ? true : undefined,
+    "aria-describedby": describedBy,
+    required: required || undefined,
+  };
 
   const control = textarea ? (
     <textarea
+      {...ariaProps}
       value={value}
       rows={rows}
       placeholder={placeholder}
@@ -58,6 +69,7 @@ export default function Field({
     />
   ) : (
     <input
+      {...ariaProps}
       type={type}
       value={value}
       placeholder={placeholder}
@@ -72,14 +84,14 @@ export default function Field({
   );
 
   return (
-    <label className="block text-sm">
+    <label className="block text-sm" htmlFor={uid}>
       <span className="font-medium text-gray-700">
-        {label} {required && <span className="text-brand">*</span>}
-        {showOk && <span className="text-green-600 ml-1">✓</span>}
+        {label} {required && <span className="text-brand" aria-hidden="true">*</span>}
+        {showOk && <span className="text-green-600 ml-1" aria-hidden="true">✓</span>}
       </span>
       <span className="block mt-1">{control}</span>
-      {showError && <span className="block text-red-600 text-xs mt-1">{error}</span>}
-      {!showError && hint && <span className="block text-gray-400 text-xs mt-1">{hint}</span>}
+      {showError && <span id={errorId} role="alert" className="block text-red-600 text-xs mt-1">{error}</span>}
+      {!showError && hint && <span id={hintId} className="block text-gray-400 text-xs mt-1">{hint}</span>}
     </label>
   );
 }
@@ -117,9 +129,13 @@ export function SelectField({
   options = [], placeholder = "Vyberte…",
 }: SelectFieldProps): ReactElement {
   const [touched, setTouched] = useState(false);
+  const uid = useId();
+  const errorId = `${uid}-error`;
+  const hintId = `${uid}-hint`;
   const error = validate ? validate(value) : "";
   const showError = touched && error;
   const showOk = touched && !error && String(value ?? "").trim() !== "";
+  const describedBy = showError ? errorId : hint ? hintId : undefined;
 
   const cls = `w-full border rounded px-3 py-2 text-sm bg-white focus:outline-none focus:ring-1 ${
     showError
@@ -130,13 +146,17 @@ export function SelectField({
   }`;
 
   return (
-    <label className="block text-sm">
+    <label className="block text-sm" htmlFor={uid}>
       <span className="font-medium text-gray-700">
-        {label} {required && <span className="text-brand">*</span>}
-        {showOk && <span className="text-green-600 ml-1">✓</span>}
+        {label} {required && <span className="text-brand" aria-hidden="true">*</span>}
+        {showOk && <span className="text-green-600 ml-1" aria-hidden="true">✓</span>}
       </span>
       <span className="block mt-1">
         <select
+          id={uid}
+          aria-invalid={showError ? true : undefined}
+          aria-describedby={describedBy}
+          required={required || undefined}
           value={value ?? ""}
           onChange={(e) => {
             onChange(e.target.value);
@@ -156,8 +176,8 @@ export function SelectField({
           })}
         </select>
       </span>
-      {showError && <span className="block text-red-600 text-xs mt-1">{error}</span>}
-      {!showError && hint && <span className="block text-gray-400 text-xs mt-1">{hint}</span>}
+      {showError && <span id={errorId} role="alert" className="block text-red-600 text-xs mt-1">{error}</span>}
+      {!showError && hint && <span id={hintId} className="block text-gray-400 text-xs mt-1">{hint}</span>}
     </label>
   );
 }
