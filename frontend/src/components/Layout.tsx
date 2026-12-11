@@ -5,12 +5,12 @@ import { useAlerts } from "../alerts";
 import { useFavIds } from "./favs";
 import ConsentBanner from "./ConsentBanner";
 
-export function Logo({ compact = false }: { compact?: boolean }): ReactElement {
+export function Logo(): ReactElement {
   return (
     <Link to="/" className="flex items-center gap-2 shrink-0">
-      <img src="/small_logo.png" alt="poslitodal" className={compact ? "h-6 w-auto" : "h-9 w-auto"} />
+      <img src="/small_logo.png" alt="poslitodal" className="h-9 w-auto" />
       <span className="flex flex-col leading-none">
-        <span className={`font-bold text-navy tracking-tight ${compact ? "text-base" : "text-xl"}`}>
+        <span className="font-bold text-navy tracking-tight text-xl">
           poslitodal
         </span>
         <span className="font-bold text-brand text-xs tracking-wider uppercase">Bazar</span>

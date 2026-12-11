@@ -12,13 +12,6 @@ export const vEmail = (v: unknown): string =>
 export const vPassword = (v: unknown): string =>
   String(v ?? "").length >= 8 ? "" : "Heslo musí mít aspoň 8 znaků.";
 
-export const vDisplayName = (v: unknown): string => {
-  const s = String(v ?? "").trim();
-  if (!s) return "Zobrazované jméno je povinné.";
-  if (s.length < 2) return "Jméno je příliš krátké.";
-  return "";
-};
-
 /** Jméno a příjmení se zadávají zvlášť, proto dvě různé pravidla. */
 export const vPersonName = (label: string) => (v: unknown): string => {
   const s = String(v ?? "").trim();

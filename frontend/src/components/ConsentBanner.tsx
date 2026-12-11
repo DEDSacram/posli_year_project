@@ -11,6 +11,17 @@ export default function ConsentBanner(): ReactElement | null {
     if (!localStorage.getItem("bazar-consent")) setVisible(true);
   }, []);
 
+  // Volba hosta se po přihlášení dosynchronizuje na backend (jednou za relaci).
+  useEffect(() => {
+    if (!user) return;
+    const choice = localStorage.getItem("bazar-consent");
+    if (!choice || sessionStorage.getItem("bazar-consent-synced")) return;
+    sessionStorage.setItem("bazar-consent-synced", "1");
+    void api.consent("cookies", choice === "granted").catch(() => {
+      sessionStorage.removeItem("bazar-consent-synced");
+    });
+  }, [user]);
+
   const answer = async (granted: boolean) => {
     localStorage.setItem("bazar-consent", granted ? "granted" : "denied");
     setVisible(false);
