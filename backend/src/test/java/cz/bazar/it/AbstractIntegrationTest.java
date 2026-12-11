@@ -42,7 +42,9 @@ public abstract class AbstractIntegrationTest {
   static {
     DB = new PostgreSQLContainer<>(
         // ParadeDB je PostgreSQL + extenze pg_search/cube/earthdistance, které produkce používá.
-        DockerImageName.parse("paradedb/paradedb:latest").asCompatibleSubstituteFor("postgres"));
+        // Připnutý digest = stejný build jako produkční compose (pgdata formát).
+        DockerImageName.parse("paradedb/paradedb@sha256:188591a0bc317beb2c6d6d3f9ef0cb3e859d09ecc15a71dda5e9a027876686cf")
+            .asCompatibleSubstituteFor("postgres"));
     DB.start();
     Runtime.getRuntime().addShutdownHook(new Thread(() -> {
       try {

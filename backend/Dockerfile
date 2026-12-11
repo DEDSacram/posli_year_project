@@ -1,15 +1,20 @@
-FROM maven:3.9-eclipse-temurin-17 AS build
+FROM maven:3.9-eclipse-temurin-17@sha256:1a352420f7aba21f5ad08df31bab55f74c013fb491f1ae8ab1dd7ff9ed698584 AS build
 WORKDIR /app
 COPY pom.xml .
 RUN mvn -q dependency:go-offline
 COPY src ./src
 RUN mvn -q package -DskipTests
 
-FROM eclipse-temurin:17-jre
+FROM eclipse-temurin:17-jre@sha256:710c41adfe43db895d5cdc41b78f2b0764223c33c6042a990e4522c317097754
 WORKDIR /app
+RUN groupadd -g 10001 appuser \
+    && useradd -g appuser -u 10001 -m appuser \
+    && apt-get update && apt-get install -y --no-install-recommends wget \
+    && rm -rf /var/lib/apt/lists/*
 COPY --from=build /app/target/*.jar app.jar
-# Doplní AppRole credentials z volumu vault-secrets, pokud nejsou v env — viz entrypoint.sh
+# Doplní AppRole credentials z volumu vault-approle, pokud nejsou v env — viz entrypoint.sh
 COPY entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
+USER appuser
 EXPOSE 8080
 ENTRYPOINT ["/entrypoint.sh"]

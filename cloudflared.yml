@@ -3,7 +3,7 @@ credentials-file: /etc/cloudflared/481d53d0-b476-46f3-8766-958bd883f61a.json
 
 ingress:
   - hostname: poslitodal.ondrej-skutil.eu
-    service: http://frontend:80
+    service: http://frontend:8080
   - hostname: poslitodal-api.ondrej-skutil.eu
     service: http://backend:8080
   - service: http_status:404

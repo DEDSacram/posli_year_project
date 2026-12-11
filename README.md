@@ -1549,14 +1549,22 @@ Služba `vault` se při prvním startu **samo** postará o kompletní instalaci
 (`vault-config/entrypoint.sh`, vše idempotentní):
 
 1. `operator init` (1 unseal klíč),
-2. unseal klíč a root token uloží do named volumu `vault-secrets`
-   (mimo repozitář — chrání je oprávnění Dockeru),
-3. odomkne server,
+2. unseal klíč uloží do named volumu `vault-secrets` (mimo repozitář —
+   chrání je oprávnění Dockeru; volume má jen Vault),
+3. odomkne server (běží jako uživatel `vault`, ne root; `disable_mlock` je
+   nutný pro neběh s právy roota),
 4. zaregistruje transit engine a klíč `seller-profile-kek`, policy `app-transit`
-   (jen `transit/encrypt|decrypt|rewrap`) a AppRole `poslitodal-app`,
-5. zapíše AppRole credentials do `vault-secrets/approle.env` — backend si je
-   načte ze sdíleného volumu (`backend/entrypoint.sh`), takže se nic zapisuje
-   do `.env`.
+   (jen `transit/encrypt|decrypt`) a AppRole `poslitodal-app` s `secret_id_ttl` 1 rok,
+5. zapíše AppRole credentials do **samostatného** volumu `vault-approle`
+   (`/vault/approle/approle.env`) — backend má připojený jen tenhle volume,
+   root token ani unseal klíč nikdy nevidí (`backend/entrypoint.sh`),
+6. dočasný root token z init po dokončení bootstrapu **odvolá** a smaže
+   (nový nouzový lze kdykoli vygenerovat přes `vault operator generate-root`).
+
+Rotace AppRole secretu (cca 1× ročně): smažte `approle.env` ve volumu
+`vault-approle` (přes dočasný kontejner), restartujte Vault (vygeneruje nový)
+a backend. Obrazy jsou připnuté digesty (`paradedb@sha256:…` apod.) —
+změna ParadeDB image vyžaduje ověření pg_dump/restore.
 
 Stačí tedy `docker compose up`. Ruční skript se již nepoužívá — klíče
 se nezapisují do `.env`, vše řeší entrypointy kontejnerů.
@@ -1796,6 +1804,10 @@ Zálohujte **i unseal klíč Vaultu** (`docker exec bazar-vault cat
 /vault/secrets/unseal.key` — uložený v named volumu `vault-secrets`, mimo
 repo; u starších instalací může být i jako `VAULT_UNSEAL_KEY` v `.env`) —
 bez něj se Vault neotevře a zašifrovaná data zůstanou nevratně ztracena.
+Samotný klíč nestačí: zálohujte **spolu s ním i obsah volumů `vault-data`**
+(šifrovaný stav Vaultu vč. transit klíče) a `vault-secrets`, jinak je KEK
+ztracený i s klíčem. Zálohu ukládejte šifrovaně mimo hostitele a obnovu
+občas vyzkoušejte na čistém projektu (`docker compose -p obnova up`).
 `TAX_ENCRYPTION_KEY` zálohujte jen po dobu, po kterou slouží k čtení
 legacy dat při migraci.
 
