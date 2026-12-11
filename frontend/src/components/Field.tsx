@@ -90,8 +90,14 @@ export default function Field({
         {showOk && <span className="text-green-600 ml-1" aria-hidden="true">✓</span>}
       </span>
       <span className="block mt-1">{control}</span>
-      {showError && <span id={errorId} role="alert" className="block text-red-600 text-xs mt-1">{error}</span>}
-      {!showError && hint && <span id={hintId} className="block text-gray-400 text-xs mt-1">{hint}</span>}
+      {/* Rezervované místo pro hlášku — chyba/hint nesmí posouvat okolní pole. */}
+      <span
+        id={showError ? errorId : hint ? hintId : undefined}
+        role={showError ? "alert" : undefined}
+        className={`block text-xs mt-1 min-h-[16px] ${showError ? "text-red-600" : "text-gray-400"}`}
+      >
+        {showError ? error : hint || " "}
+      </span>
     </label>
   );
 }
@@ -176,8 +182,14 @@ export function SelectField({
           })}
         </select>
       </span>
-      {showError && <span id={errorId} role="alert" className="block text-red-600 text-xs mt-1">{error}</span>}
-      {!showError && hint && <span id={hintId} className="block text-gray-400 text-xs mt-1">{hint}</span>}
+      {/* Rezervované místo pro hlášku — chyba/hint nesmí posouvat okolní pole. */}
+      <span
+        id={showError ? errorId : hint ? hintId : undefined}
+        role={showError ? "alert" : undefined}
+        className={`block text-xs mt-1 min-h-[16px] ${showError ? "text-red-600" : "text-gray-400"}`}
+      >
+        {showError ? error : hint || " "}
+      </span>
     </label>
   );
 }

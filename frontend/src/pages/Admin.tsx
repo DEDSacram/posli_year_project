@@ -191,12 +191,12 @@ export default function Admin({ section }: { section?: Section }): ReactElement 
             key={r.id}
             className="flex flex-wrap items-center justify-between gap-2 py-2 border-b border-gray-100 text-sm"
           >
-            <span>
+            <span className="min-w-0 [overflow-wrap:anywhere]">
               #{r.id} · {r.targetType}:{r.targetId} · {ellipsis(r.reason, 70)}{" "}
               {r.trustedFlagger && <strong className="text-brand">(důvěryhodný hlásič)</strong>}
               <span className="text-gray-400"> · {fmtDate(r.createdAt)}</span>
             </span>
-            <span className="flex gap-2 shrink-0">
+            <span className="flex flex-wrap gap-2 shrink-0">
               <button
                 onClick={() => void decide(r.id, "approve")}
                 className="border border-navy text-navy rounded px-3 py-1 text-sm"
@@ -219,11 +219,11 @@ export default function Admin({ section }: { section?: Section }): ReactElement 
         {disputes.map((d) => (
           <div key={d.id} className="py-3 border-b border-gray-100 text-sm flex flex-col gap-2">
             <div className="flex flex-wrap justify-between gap-2">
-              <span>
+              <span className="min-w-0 [overflow-wrap:anywhere]">
                 <strong>#{d.id}</strong> · recenze #{d.reviewId} · prodejce #{d.disputerId} ·{" "}
                 {fmtDate(d.createdAt)}
               </span>
-              <span className="flex gap-2 shrink-0">
+              <span className="flex flex-wrap gap-2 shrink-0">
                 <button
                   onClick={() => void resolveDispute(d.id, "uphold")}
                   className="bg-brand text-white rounded px-3 py-1 text-sm"
@@ -260,13 +260,13 @@ export default function Admin({ section }: { section?: Section }): ReactElement 
         {verifications.map((v) => (
           <div key={v.userId} className="py-3 border-b border-gray-100 text-sm flex flex-col gap-2">
             <div className="flex flex-wrap justify-between gap-2">
-              <span>
+              <span className="min-w-0 [overflow-wrap:anywhere]">
                 <strong>{v.displayName || `#${v.userId}`}</strong> · #{v.userId} ·{" "}
                 {v.hasIco ? "IČo má" : "IČo chybí"} ·{" "}
                 {v.selfCert ? "čestné prohlášení ano" : "čestné prohlášení ne"} ·{" "}
                 {fmtDate(v.submittedAt)}
               </span>
-              <span className="flex gap-2 shrink-0">
+              <span className="flex flex-wrap gap-2 shrink-0">
                 <button
                   onClick={() => void decideVerification(v.userId, true)}
                   className="bg-navy text-white rounded px-3 py-1 text-sm"
@@ -317,7 +317,7 @@ export default function Admin({ section }: { section?: Section }): ReactElement 
             key={u.id}
             className="flex flex-wrap items-center justify-between gap-2 py-2 border-b border-gray-100 text-sm"
           >
-            <span>
+            <span className="min-w-0 [overflow-wrap:anywhere]">
               <strong>{u.displayName}</strong> · {u.email} · {u.sellerType}
               {u.isAdmin && " · admin"}
               {u.deleted && " · smazaný účet"}
@@ -370,7 +370,7 @@ export default function Admin({ section }: { section?: Section }): ReactElement 
             key={a.id}
             className="flex flex-wrap justify-between gap-2 py-1.5 border-b border-gray-50 text-xs font-mono"
           >
-            <span>
+            <span className="min-w-0 [overflow-wrap:anywhere]">
               {fmtDate(a.createdAt)} · {a.action}
               {a.targetType ? ` · ${a.targetType}:${a.targetId ?? ""}` : ""}
             </span>

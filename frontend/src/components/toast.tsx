@@ -44,7 +44,7 @@ export function ToastHost(): ReactElement {
 
   if (!items.length) return <></>;
   return (
-    <div className="fixed bottom-4 right-4 z-[70] flex flex-col gap-2 max-w-sm" aria-live="polite">
+    <div className="fixed bottom-4 left-4 right-4 sm:left-auto z-[70] flex flex-col gap-2 max-w-[calc(100vw-2rem)] sm:max-w-sm" aria-live="polite">
       {items.map((t) => (
         <div
           key={t.id}

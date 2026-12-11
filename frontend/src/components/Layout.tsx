@@ -95,7 +95,7 @@ function ProfileMenu(): ReactElement {
       </button>
 
       {open && (
-        <div className="absolute right-0 mt-2 w-80 bg-white border border-gray-200 rounded-lg shadow-lg overflow-hidden z-50">
+        <div className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] bg-white border border-gray-200 rounded-lg shadow-lg overflow-hidden z-50">
           <div className="px-4 py-2 border-b border-gray-100 font-semibold text-sm flex items-center justify-between">
             <span>{user?.displayName || "Můj účet"}</span>
             {unread > 0 && (
@@ -199,39 +199,41 @@ export default function Layout({ children }: { children: ReactNode }): ReactElem
   return (
     <div className="min-h-screen flex flex-col text-gray-800">
       <header className="bg-white border-b border-gray-200 sticky top-0 z-50">
-        <div className="container mx-auto px-4 lg:px-8 py-3 flex items-center justify-between gap-3">
+        <div className="container mx-auto px-4 lg:px-8 py-3 flex items-center gap-3">
           <Logo />
 
-          <nav className="hidden md:flex items-center space-x-6 text-sm font-medium text-gray-700">
-            <Link to="/hledat" className="flex items-center gap-1 hover:text-navy">
+          {/* Plná navigace až od lg: při md (768–1023) se s vyhledáváním a odkazy
+              nevešla na řádek a přetékala z stránky. Pod lg ji nese hamburger menu. */}
+          <nav className="hidden lg:flex items-center gap-4 xl:gap-6 text-sm font-medium text-gray-700 whitespace-nowrap">
+            <Link to="/hledat" className="flex items-center gap-1 shrink-0 hover:text-navy">
               Kategorie
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <polyline points="6 9 12 15 18 9" />
               </svg>
             </Link>
-            <Link to="/prodat" className="hover:text-navy">
+            <Link to="/prodat" className="shrink-0 hover:text-navy">
               Prodat
             </Link>
-            <Link to="/obchody" className="hover:text-navy">
+            <Link to="/obchody" className="shrink-0 hover:text-navy">
               Moje obchody
             </Link>
-            <FavLink className="hover:text-navy" />
-            <Link to={user ? "/ucet" : "/prihlaseni"} className="hover:text-navy">
+            <FavLink className="shrink-0 hover:text-navy" />
+            <Link to={user ? "/ucet" : "/prihlaseni"} className="shrink-0 hover:text-navy">
               Můj účet
             </Link>
             {user && (
-              <Link to="/chat" className="hover:text-navy">
+              <Link to="/chat" className="shrink-0 hover:text-navy">
                 Zprávy
               </Link>
             )}
           </nav>
 
-          <div className="flex items-center gap-2">
-            <SearchBox className="hidden md:block md:min-w-[250px]" />
+          <div className="flex flex-1 items-center justify-end gap-2 sm:gap-3 min-w-0">
+            <SearchBox className="hidden lg:block flex-1 min-w-[120px] max-w-[260px]" />
             {user ? (
               <ProfileMenu />
             ) : (
-              <div className="hidden md:flex items-center gap-3 text-sm font-medium">
+              <div className="hidden lg:flex items-center gap-3 text-sm font-medium whitespace-nowrap shrink-0">
                 <Link to="/prihlaseni" className="hover:text-navy">
                   Přihlásit
                 </Link>
@@ -244,7 +246,7 @@ export default function Layout({ children }: { children: ReactNode }): ReactElem
               onClick={() => setMobileOpen((o) => !o)}
               aria-label="Menu"
               aria-expanded={mobileOpen}
-              className="md:hidden w-9 h-9 flex flex-col items-center justify-center gap-1.5 border border-gray-300 rounded-md"
+              className="lg:hidden shrink-0 w-9 h-9 flex flex-col items-center justify-center gap-1.5 border border-gray-300 rounded-md"
             >
               <span className={`block w-5 h-0.5 bg-navydeep transition-transform ${mobileOpen ? "translate-y-[7px] rotate-45" : ""}`} />
               <span className={`block w-5 h-0.5 bg-navydeep ${mobileOpen ? "opacity-0" : ""}`} />
@@ -254,7 +256,7 @@ export default function Layout({ children }: { children: ReactNode }): ReactElem
         </div>
 
         {mobileOpen && (
-          <div className="md:hidden border-t border-gray-200 bg-white px-4 py-3 flex flex-col gap-1 text-[15px] font-medium">
+          <div className="lg:hidden border-t border-gray-200 bg-white px-4 py-3 flex flex-col gap-1 text-[15px] font-medium">
             <SearchBox className="mb-2" onDone={() => setMobileOpen(false)} />
             {NAV_LINKS.map(([to, label]) => (
               <Link
@@ -300,7 +302,7 @@ export default function Layout({ children }: { children: ReactNode }): ReactElem
       <main className="flex-grow">{children}</main>
 
       <footer className="bg-footgray py-6 mt-8">
-        <div className="container mx-auto px-4 lg:px-8 flex flex-col md:flex-row justify-between items-center gap-4">
+        <div className="container mx-auto px-4 lg:px-8 flex flex-col lg:flex-row justify-between items-center gap-4">
           <img src="/small_logo.png" alt="poslitodal" className="h-7 w-auto" />
           <div className="flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm text-gray-600 font-medium">
             <Link to="/hledat" className="hover:text-gray-900">Kategorie</Link>
@@ -310,7 +312,7 @@ export default function Layout({ children }: { children: ReactNode }): ReactElem
             <Link to={user ? "/ucet" : "/prihlaseni"} className="hover:text-gray-900">Můj účet</Link>
             <Link to="/hledat" className="hover:text-gray-900">Lokality</Link>
           </div>
-          <p className="text-xs text-gray-500 max-w-sm text-center md:text-right">
+          <p className="text-xs text-gray-500 max-w-sm text-center lg:text-right">
             C2C bazar použitého zboží. Obchodujte férově — respektujte právo spotřebitele na odstoupení
             od smlouvy a zákon o ochraně osobních údajů.
           </p>

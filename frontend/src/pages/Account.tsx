@@ -395,7 +395,7 @@ export default function Account(): ReactElement | null {
             key={l.id}
             className="flex justify-between items-center gap-2 py-2 border-b border-gray-100 text-sm"
           >
-            <Link to={`/inzerat/${l.id}`} className="font-medium hover:text-navy truncate">
+            <Link to={`/inzerat/${l.id}`} className="font-medium hover:text-navy truncate min-w-0">
               {l.title} · {fmtPrice(l.priceCzk)}
             </Link>
             <span className="flex gap-3 shrink-0">
@@ -445,7 +445,7 @@ export default function Account(): ReactElement | null {
                 key={i}
                 className="flex items-center justify-between gap-2 border border-gray-100 rounded px-3 py-2 text-sm"
               >
-                <span>
+                <span className="min-w-0">
                   <strong>{purposeLabel(g.purpose)}</strong>
                   <span className="block text-xs text-gray-500">
                     {purposeDesc(g.purpose)}
@@ -453,11 +453,11 @@ export default function Account(): ReactElement | null {
                   </span>
                 </span>
                 {g.granted ? (
-                  <span className="text-xs font-semibold text-green-700 bg-green-50 border border-green-200 rounded px-2 py-0.5">
+                  <span className="shrink-0 whitespace-nowrap text-xs font-semibold text-green-700 bg-green-50 border border-green-200 rounded px-2 py-0.5">
                     Povoleno
                   </span>
                 ) : (
-                  <span className="text-xs font-semibold text-gray-500 bg-gray-100 border border-gray-200 rounded px-2 py-0.5">
+                  <span className="shrink-0 whitespace-nowrap text-xs font-semibold text-gray-500 bg-gray-100 border border-gray-200 rounded px-2 py-0.5">
                     Odmítnuto
                   </span>
                 )}

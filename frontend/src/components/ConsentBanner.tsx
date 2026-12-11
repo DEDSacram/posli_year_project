@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactElement } from "react";
+import { useEffect, useRef, useState, type ReactElement } from "react";
 import { api } from "../api";
 import { useAuth } from "../auth";
 
@@ -6,10 +6,25 @@ import { useAuth } from "../auth";
 export default function ConsentBanner(): ReactElement | null {
   const { user } = useAuth();
   const [visible, setVisible] = useState(false);
+  const barRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!localStorage.getItem("bazar-consent")) setVisible(true);
   }, []);
+
+  // Banner je fixní — rezervujeme pod ním místo, aby nezakrýval patičku ani obsah na konci stránky.
+  useEffect(() => {
+    if (!visible) return;
+    const apply = () => {
+      document.body.style.paddingBottom = `${(barRef.current?.offsetHeight ?? 0) + 16}px`;
+    };
+    apply();
+    window.addEventListener("resize", apply);
+    return () => {
+      window.removeEventListener("resize", apply);
+      document.body.style.paddingBottom = "";
+    };
+  }, [visible]);
 
   // Volba hosta se po přihlášení dosynchronizuje na backend (jednou za relaci).
   useEffect(() => {
@@ -36,7 +51,7 @@ export default function ConsentBanner(): ReactElement | null {
 
   if (!visible) return null;
   return (
-    <div className="fixed bottom-0 inset-x-0 z-50 bg-navydeep text-white px-4 py-3">
+    <div ref={barRef} className="fixed bottom-0 inset-x-0 z-50 bg-navydeep text-white px-4 py-3">
       <div className="container mx-auto flex flex-col md:flex-row items-center justify-between gap-3 text-sm">
         <p>
           Používáme soubory cookies pro základní funkčnost bazaru. Podrobnosti v podmínkách.

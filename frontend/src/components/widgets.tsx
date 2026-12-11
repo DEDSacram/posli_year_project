@@ -270,7 +270,7 @@ export function DistanceFilter({
   return (
     <div className="flex flex-col gap-1">
       <div className="flex flex-wrap gap-2 items-end min-h-[34px]">
-        <label className="text-sm">
+        <label className="text-sm flex flex-col gap-1">
           PSČ
           <input
             value={zip}
@@ -279,12 +279,12 @@ export function DistanceFilter({
               setFromProfile(false);
             }}
             onKeyDown={(e) => e.key === "Enter" && void apply()}
-            className="ml-1 w-24 border border-gray-300 rounded px-2 py-1 text-sm"
+            className="w-24 border border-gray-300 rounded px-2 py-1 text-sm"
             placeholder="110 00"
             inputMode="numeric"
           />
         </label>
-        <label className="text-sm">
+        <label className="text-sm flex flex-col gap-1">
           Okruh (km)
           <input
             type="number"
@@ -292,7 +292,7 @@ export function DistanceFilter({
             min={1}
             value={value.radiusKm || ""}
             onChange={(e) => onChange({ ...value, radiusKm: e.target.value })}
-            className="ml-1 w-20 border border-gray-300 rounded px-2 py-1 text-sm"
+            className="w-20 border border-gray-300 rounded px-2 py-1 text-sm"
             placeholder="25"
           />
         </label>

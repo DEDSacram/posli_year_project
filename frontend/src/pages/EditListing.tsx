@@ -157,7 +157,7 @@ export default function EditListing(): ReactElement {
       <h1 className="text-3xl font-bold text-navydeep mb-6">Upravit inzerát</h1>
       <form
         onSubmit={submit}
-        className="bg-white border border-gray-200 rounded-xl p-6 flex flex-col gap-4"
+        className="bg-white border border-gray-200 rounded-xl p-4 sm:p-6 flex flex-col gap-4"
         noValidate
       >
         <ErrorBox message={submitError} />
@@ -178,7 +178,7 @@ export default function EditListing(): ReactElement {
           validate={rules.description}
           placeholder="Popište stav, vady, příslušenství…"
         />
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <Field
             label="Cena (Kč)"
             required

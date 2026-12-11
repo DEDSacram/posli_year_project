@@ -326,7 +326,7 @@ export default function Sell(): ReactElement {
   return (
     <div className="container mx-auto px-4 py-10 max-w-2xl">
       <h1 className="text-3xl font-bold text-navydeep mb-6">Prodat</h1>
-      <form onSubmit={submit} className="bg-white border border-gray-200 rounded-xl p-6 flex flex-col gap-4" noValidate>
+      <form onSubmit={submit} className="bg-white border border-gray-200 rounded-xl p-4 sm:p-6 flex flex-col gap-4" noValidate>
         <ErrorBox message={error} />
         {error.includes("Daňový profil") && (
           <Link to="/ucet" className="text-brand font-semibold text-sm">

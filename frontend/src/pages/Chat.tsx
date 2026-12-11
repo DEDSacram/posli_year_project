@@ -160,7 +160,7 @@ export default function Chat(): ReactElement | null {
 
   return (
     <div className="container mx-auto px-4 py-8 max-w-5xl grid md:grid-cols-3 gap-6">
-      <div className="bg-white border border-gray-200 rounded-xl p-3">
+      <div className="bg-white border border-gray-200 rounded-xl p-3 max-h-80 overflow-y-auto md:max-h-[600px]">
         <h2 className="font-bold text-navydeep px-2 py-1">Konverzace</h2>
         {!convs.length && <p className="text-sm text-gray-500 px-2">Zatím žádné.</p>}
         {convs.map((c) => (
@@ -177,7 +177,7 @@ export default function Chat(): ReactElement | null {
         ))}
       </div>
 
-      <div className="md:col-span-2 bg-white border border-gray-200 rounded-xl p-4 flex flex-col min-h-[400px]">
+      <div className="md:col-span-2 bg-white border border-gray-200 rounded-xl p-4 flex flex-col h-[520px] md:h-[600px]">
         {!id && <p className="text-sm text-gray-500">Vyberte konverzaci.</p>}
         {id && (
           <>
@@ -197,7 +197,7 @@ export default function Chat(): ReactElement | null {
               </div>
             )}
 
-            <div className="flex-1 flex flex-col gap-2 overflow-y-auto mb-3">
+            <div className="flex-1 min-h-0 flex flex-col gap-2 overflow-y-auto mb-3">
               {hasOlder && (
                 <button
                   type="button"
@@ -241,9 +241,9 @@ export default function Chat(): ReactElement | null {
                 onChange={(e) => setDraft(e.target.value)}
                 placeholder="Napsat zprávu…"
                 maxLength={8192}
-                className="flex-1 border border-gray-300 rounded px-3 py-2 text-sm"
+                className="flex-1 min-w-0 border border-gray-300 rounded px-3 py-2 text-sm"
               />
-              <button className="bg-brand hover:bg-branddark text-white rounded px-4 py-2 text-sm font-semibold">
+              <button className="shrink-0 bg-brand hover:bg-branddark text-white rounded px-4 py-2 text-sm font-semibold">
                 Odeslat
               </button>
             </form>
