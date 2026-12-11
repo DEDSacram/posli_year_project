@@ -105,10 +105,10 @@ obchodníků, audit log, daňové výkazy DAC7 (CSV/XML), export a smazání dat
 ### Testy — stručně
 
 ```bash
-./backend/mvnw.sh test     # 118 unit testů (JUnit 5 + Mockito)
-./backend/mvnw.sh verify   # + 62 integračních testů (Testcontainers/PostgreSQL)
-cd frontend && npm run build   # kontrola typů + produkční build
-cd android && ./gradlew :app:testDebugUnitTest   # 38 unit testů
+./backend/mvnw.sh test     # 188 unit testů (JUnit 5 + Mockito)
+./backend/mvnw.sh verify   # + 77 integračních testů (Testcontainers/PostgreSQL)
+cd frontend && npm test && npm run build   # Vitest jednotkové testy + kontrola typů + produkční build
+cd android && ./gradlew :app:testDebugUnitTest   # 48 unit testů
 ```
 
 Podrobnosti viz kapitola [Testování](#5-testování).
@@ -921,8 +921,8 @@ odvozené z obchodního pravidla, ne ze struktur kódu.
 ### Backend
 
 ```bash
-./backend/mvnw.sh test      # 118 unit testů (rychlé, bez kontejnerů)
-./backend/mvnw.sh verify    #  + 62 integračních testů (Testcontainers)
+./backend/mvnw.sh test      # 188 unit testů (rychlé, bez kontejnerů)
+./backend/mvnw.sh verify    #  + 77 integračních testů (Testcontainers)
 ```
 
 Skript `backend/mvnw.sh` spouští Maven v kontejneru (lokálně nemusí být
@@ -934,7 +934,7 @@ zvedne PostgreSQL.
 | `test` | `**/*Test.java` — unit testy (JUnit 5, Mockito, AssertJ) |
 | `verify` | navíc `**/*IT.java` — integrační testy přes HTTP |
 
-#### Unit testy (118)
+#### Unit testy (188)
 
 | Třída | Co ověřuje |
 |---|---|
@@ -944,14 +944,25 @@ zvedne PostgreSQL.
 | `LegacyMigrationServiceTest` | Migrace legacy polí na DEK, zašifrování plaintext dokladu, idempotence, chybějící legacy klíč |
 | `LocalFileKekProviderTest` | Lokální KEK ze souboru (dev/test fallback) |
 | `VaultTransitKekProviderTest` | Wrap/unwrap DEK přes Vault Transit, DEGRADED režim při nedostupnosti Vaultu |
-| `NotificationServiceTest` | Upozornění vzniká jen při poklesu, ne pro prodejce, duplikáty se přeskakují, stránkování |
-| `DisputeServiceTest` | Námitku podá jen hodnocený, jedna otevřená, `uphold` odstraní recenzi, `reject` ji nechá |
-| `TransactionServiceTest` | Odstoupení: jen kupující, jen obchodník, do 14 dnů; stavy `reserved→completed/cancelled`; idempotence rezervace; přehled obchodů; filtrování podle role |
-| `UserServiceTest` | Prahové podmínky odznaků (3 a 5 hodnocení, 10 prodejů), potvrzená námitka zruší důvěryhodnost |
-| `Dac7ServiceTest` | Práh reportovatelnosti (30 prodejů / 50 000 Kč), agregace, oddělení CSV a XML, escapování, nezalomený výkaz při nečitelném profilu |
-| `SellerServiceTest` | Ověření dokladu: schválení, zamítnutí, podmínky (neobchodník, bez dokladu, druhé rozhodnutí), nahrání dokladu vrátí stav „čeká“ |
+| `NotificationServiceTest` | Upozornění vzniká jen při poklesu, ne pro prodejce, duplikáty se přeskakují (i při závodu), stránkování, cizí upozornění 404 |
+| `DisputeServiceTest` | Námitku podá jen hodnocený, jedna otevřená (i při závodu), `uphold` odstraní recenzi, `reject` ji nechá |
+| `TransactionServiceTest` | Odstoupení: jen kupující, jen obchodník, do 14 dnů; stavy `reserved→completed/cancelled`; idempotence rezervace; jedna rezervace na inzerát; přehled obchodů; filtrování podle role |
+| `UserServiceTest` | Prahové podmínky odznaků (3 a 5 hodnocení, 10 prodejů); moderací odstraněná recenze stojí čistý záznam, vyhraný spor ne |
+| `Dac7ServiceTest` | Práh reportovatelnosti (30 prodejů / 50 000 Kč), agregace, oddělení CSV a XML, citování/formula-injection, kontrolní znaky XML, nezalomený výkaz při nečitelném profilu |
+| `SellerServiceTest` | Ověření dokladu: schválení, zamítnutí, podmínky (neobchodník, bez dokladu, druhé rozhodnutí), nahrání vrátí „čeká“, magická hlavička dokladu, placeholder profil nepublikatelný, IBAN/DOB validace |
+| `AuthServiceTest` | Role administrátora jen z DB flagu (bootstrap + volitelný sekret), login bez enumerace účtů |
+| `RefreshTokenServiceTest` | Rotace refresh tokenu, reuse zabije rodinu, odpadkový/access token 401 |
+| `JwtServiceTest` | Slabý a výchozí JWT sekret odmítnut při startu |
+| `JwtFilterTest` + `CurrentUserServiceTest` | Blokovaný/smazaný účet a odebraný admin neprojdou s platným tokenem |
+| `SecurityConfigTest` | CORS: explicitní originy, credentials jen pro refresh cookie |
+| `KekConfigTest` | DEGRADED lokální KEK zakázaný v produkčním profilu |
+| `GeoServiceTest` | Parsování a cache geokódování proti mock Nominatim, chyby 4xx/5xx |
+| `GlobalExceptionHandlerTest` | Klientské chyby jako 400 VALIDATION_ERROR / FILE_TOO_LARGE |
+| `ApiRateLimiterTest` + `LoginRateLimiterTest` | Limity, expirace okna, zametání klíčů proti růstu paměti |
+| `ListingServiceTest` | Fotky: magické hlavičky, limit 10, rozměry z hlavičky, WebP→PNG strip |
+| `IntegrityRaceTest` | Závody unikátních indexů: favorita/recenze/konverzace bez generických 409 |
 
-#### Integrační testy (62)
+#### Integrační testy (77)
 
 Všechny běží proti skutečnému PostgreSQL v kontejneru (obraz ParadeDB, aby
 byly dostupné i `pg_search` a `earthdistance`) a celou aplikaci přes HTTP —
@@ -959,40 +970,38 @@ tedy se projeví i chyby v serializaci, validaci a filtraci přístupu.
 
 | Třída | Pokryté scénáře |
 |---|---|
-| `CoreApiIT` | Registrace (hash hesla, konflikt e-mailu), přihlášení, obnova tokenu, vlastnictví inzerátu, geo validace, fulltextové hledání, filtrování, chat, moderace, GDPR export a soft-delete |
+| `CoreApiIT` | Registrace (hash hesla, konflikt e-mailu), přihlášení, obnova tokenu, vlastnictví inzerátu, geo validace, fulltextové hledání vč. stránkování podle klíče řazení, filtrování, chat + souhrn, moderace vč. chat takedownu, GDPR export a anonymizační smazání, DTO meze, JSON chybové odpovědi |
+| `AuthTokenIT` | Rotace refresh tokenu přes HTTP, reuse zabije rodinu, logout odvolá, httpOnly cookie (nastavení, refresh jen přes cookie, logout maže) |
 | `PriceDropNotificationIT` | Snížení ceny vyvolá upozornění, ne pro prodejce, deduplikace, označení jako přečtené, izolace cizích upozornění, badge zlevnění |
 | `ReviewDisputeIT` | Námitka → fronta → rozhodnutí, skrytí recenze, zákaz druhé námitky, oprávnění, dopad na odznaky |
 | `TraderVerificationIT` | Fronta dokladů, schválení a zamítnutí s poznámen, nemožnost rozhodnout dvakrát, nahrání dokladu vrátí „čeká“, zákaz ověřit neobchodníka, zákaz pro běžného uživatele |
 | `TransactionLifecycleIT` | Rezervace → dokončení → hodnocení, idempotence, jen kupující hodnotí, odstoupení práv a lhůt, přehled obchodů, filtrování rolí, spotřebitelská práva u inzerátu |
 | `AdminGovernanceIT` | Audit log (včetně záznamu o vlastním čtení), filtrování podle akce, výpis uživatelů, blokace znemožní přihlášení, ochrana administrátora a sebe sama, souhrn a export DAC7 |
 
-Každý IT běží v izolované PostgreSQL a stavy se mezi testy **neprodlužují**
-(kontejner se zvedá jednou pro celý JVM). Testy, které potřebují vlastní
-výsledky, používají unikátní názvy a filtry (`?category=Geo test 9911`),
+Všechny IT třídy sdílejí jednu PostgreSQL pro celý JVM (kontejner se zvedá
+jednou, Spring kontext se cachuje). Testy, které potřebují vlastní výsledky,
+proto používají unikátní e-maily, názvy a filtry (`?category=Geo test 9911`),
 aby výsledky nezkalila data sousedních tříd.
 
 #### Pokrytí kódu
 
-> Čísla níže pocházejí z měření **před** zavedením envelope šifrování (V11)
-> a je nutné je znovu změřit — viz [TODO.md](TODO.md).
-
-JaCoCo (report v `backend/target/site/jacoco/index.html` po `verify`):
+JaCoCo (report v `backend/target/site/jacoco/index.html` po `verify`, stav k 2026-12-11):
 
 ```
-Řádky: 1531 / 2047 = 74,8 %
+Řádky: 1204 / 1713 = 70,3 %  (instrukce: 80 %)
 ```
 
-| Package | Pokrytí |
+| Package | Pokrytí instrukcí |
 |---|---|
-| `config` (bezpečnost, CORS) | 100 % |
-| `domain` (entity, accessory) | 90 % |
-| `crypto` (AES-GCM; před V11) | 87 % |
-| `exception` | 89 % |
-| `controller` | 80 % |
-| `dto` | 83 % |
-| `service` (obchodní logika) | 71 % |
-| `security` (JWT, rate limit) | 69 % |
-| `scheduler` (roční cron) | 29 % |
+| `config` (bezpečnost, CORS) | 98 % |
+| `domain` (entity, accessory) | 100 % |
+| `crypto` + `crypto.envelope` (AES-GCM, DEK/KEK) | 81 % / 82 % |
+| `exception` | 82 % |
+| `controller` | 77 % |
+| `dto` | 88 % |
+| `service` (obchodní logika) | 80 % |
+| `security` (JWT, rate limit) | 89 % |
+| `scheduler` (roční cron) | 5 % |
 
 Nepokryté jsou hlavně triviální accessory, cron a odvozené převody
 entit — testy cíleně na pravidla, ne na každý setter.
@@ -1003,6 +1012,7 @@ Kontrola typů je součástí buildu, takže chyba v kontraktu s API build zasta
 
 ```bash
 cd frontend
+npm test            # Vitest (unit + komponentové testy přes jsdom)
 npm run typecheck   # tsc, bez emitování
 npm run build       # typecheck + produkční build
 npm run lint        # oxlint
@@ -1016,17 +1026,19 @@ serveru, takže změna kontraktu na backendu se projeví chybou překladu.
 
 ```bash
 cd android
-./gradlew :app:testDebugUnitTest   # 38 testů
-./gradlew :app:assembleDebug
+./gradlew :app:testDebugUnitTest   # 48 testů
+./gradlew :app:assembleDebug       # release: ./gradlew :app:assembleRelease (minifikace; podpis přes KEYSTORE_* env)
 ```
 
-Vyžaduje JDK 17 (Gradle 8.10 nepodporuje JDK 21+).
+Vyžaduje JDK 17 a Android SDK 35.
 
 | Třída | Co ověřuje |
 |---|---|
 | `JTest` | Odolné čtení JSON: chybějící klíč, `null`, nestavový objekt → nikdy výjimka; české formátování ceny |
-| `ValidateTest` | Stejná pravidla jako backend: e-mail, heslo, délky názvu a popisu, celočíselná kladná cena, PSČ, IBAN včetně kontrolního součtu mod-97 |
+| `ValidateTest` | Stejná pravidla jako backend: e-mail, heslo, délky názvu a popisu, celočíselná kladná cena, PSČ, datum narození, IBAN včetně kontrolního součtu mod-97 |
 | `BazarApiTest` | Kontrakt s API přes MockWebServer: cesty, metody, parsování odpovědí, předání parametrů hledání, chybové stavy 422 a 403 |
+| `BazarClientTest` | Obnova access tokenu při 401 (single-flight, rotace, čištění relace při zamítnutí) |
+| `ServerUrlTest` | Validace adresy serveru (HTTPS v release, HTTP jen debug/loopback) |
 
 Běží na JVM — nepotřebují emulátor.
 
