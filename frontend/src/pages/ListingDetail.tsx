@@ -489,7 +489,7 @@ export default function ListingDetail(): ReactElement {
           </div>
         )}
 
-        <div className="mt-10 grid md:grid-cols-2 gap-8">
+        <div className="mt-10 grid grid-cols-1 md:grid-cols-2 gap-8">
           <div>
             <h2 className="text-xl font-bold text-navydeep mb-3">Recenze prodejce</h2>
             <div className="flex flex-col gap-3">
