@@ -14,7 +14,7 @@ import cz.bazar.android.api.BazarClient
 import cz.bazar.android.util.J
 import cz.bazar.android.util.Ui
 
-/** Oblíbené: přihlášený má v profilu (backend), host vidí jen hlášku. */
+/** Oblíbené: přihlášený má v profilu (backend), host lokálně (po přihlášení se sloučí). */
 class FavoritesFragment : Fragment() {
 
     private lateinit var client: BazarClient
@@ -46,12 +46,37 @@ class FavoritesFragment : Fragment() {
 
     private fun load() {
         if (!client.isLoggedIn()) {
-            adapter.set(null)
-            empty.setText(R.string.login_required)
-            empty.visibility = View.VISIBLE
+            loadGuestListings()
             return
         }
         empty.setText(R.string.no_results)
+        // Hostova lokální srdíčka sloučit do profilu (jednou), pak načíst ze serveru.
+        val guestIds = cz.bazar.android.util.GuestFavorites.ids(requireContext())
+        if (guestIds.isEmpty()) {
+            loadServerFavorites()
+            return
+        }
+        progress.visibility = View.VISIBLE
+        var remaining = guestIds.size
+        for (id in guestIds) {
+            client.api().addFavorite(id).enqueue(
+                object : Ui<JsonObject>(requireActivity(), "") {
+                    override fun settle() {
+                        remaining--
+                        if (remaining == 0 && isAdded) {
+                            cz.bazar.android.util.GuestFavorites.clear(requireContext())
+                            loadServerFavorites()
+                        }
+                    }
+
+                    override fun ok(body: JsonObject) = Unit
+                    override fun onFailure(call: retrofit2.Call<JsonObject>, t: Throwable) = Unit
+                },
+            )
+        }
+    }
+
+    private fun loadServerFavorites() {
         progress.visibility = View.VISIBLE
         client.api().favorites().enqueue(
             object : Ui<JsonObject>(requireActivity(), "Načtení selhalo") {
@@ -66,5 +91,43 @@ class FavoritesFragment : Fragment() {
                 }
             },
         )
+    }
+
+    /** Host nemá profil — inzeráty našich lokálních srdíček načteme veřejným API. */
+    private fun loadGuestListings() {
+        val ids = cz.bazar.android.util.GuestFavorites.ids(requireContext())
+        if (ids.isEmpty()) {
+            adapter.set(null)
+            empty.setText(R.string.no_results)
+            empty.visibility = View.VISIBLE
+            return
+        }
+        empty.setText(R.string.no_results)
+        progress.visibility = View.VISIBLE
+        val collected = mutableListOf<JsonObject>()
+        var remaining = ids.size
+        for (id in ids) {
+            client.api().listing(id).enqueue(
+                object : Ui<JsonObject>(requireActivity(), "") {
+                    override fun settle() {
+                        remaining--
+                        if (remaining == 0 && isAdded) {
+                            progress.visibility = View.GONE
+                            val ordered = ids.mapNotNull { wanted ->
+                                collected.firstOrNull { J.lng(it, "id") == wanted }
+                            }
+                            adapter.set(ordered)
+                            empty.visibility = if (adapter.count == 0) View.VISIBLE else View.GONE
+                        }
+                    }
+
+                    override fun ok(body: JsonObject) {
+                        collected.add(body)
+                    }
+
+                    override fun onFailure(call: retrofit2.Call<JsonObject>, t: Throwable) = Unit
+                },
+            )
+        }
     }
 }

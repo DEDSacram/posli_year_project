@@ -302,7 +302,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
   Completed-listing images 404 for strangers on web too unless fetched with
   token (`api.ts:265-285`) — Android just shows silent placeholders.
   → Token supplier (+401 refresh), cap bytes before decode.
-- [ ] **Accessibility gaps.** (Web done: field ARIA wiring, star semantics, focus-trapped dialogs with focus restore. Android labels pending in the Android commit.) Dialogs/lightbox without focus trap or
+- [ ] **Accessibility gaps.** (Web done: field ARIA wiring, star semantics, focus-trapped dialogs. Android: image content descriptions done; EditText hint-only labels remain.) Dialogs/lightbox without focus trap or
   focus-return (`QuickView.tsx:23-43`, `ListingDetail.tsx:441-483`); form
   fields without `id`/`aria-describedby`/`aria-invalid` (`Field.tsx:48-161`);
   stars are bare text glyphs (`widgets.tsx:52-60`); Android thumbnails/gallery
@@ -375,7 +375,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
 - [x] **CORS over-broad for a Bearer API.** `SecurityConfig.java:63-68`
   `allowCredentials(true)` + `allowedHeaders("*")` (origins are explicit, so
   not wide-open). → Drop credentials, whitelist `Authorization`/`Content-Type`.
-- [ ] **Dead code.** (Backend + web done: `rewrap`, `dac7StatusFor`, unused repository methods, `AuthenticationManager` bean, duplicate `vite.config.js`, unused `SellerBadge`/`vDisplayName`/`Logo compact` removed. Android remainder: unused `BazarApi.health()`, duplicated `upper_nav` layout.) Empty `if` in `JwtFilter.java:32-34`; never-exercised
+- [x] **Dead code.** (Backend + web + Android done: `rewrap`, `dac7StatusFor`, unused repository methods, `AuthenticationManager` bean, duplicate `vite.config.js`, unused `SellerBadge`/`vDisplayName`/`Logo compact`, Android `health()` removed, brand bar extracted to `brand_bar.xml`.) Empty `if` in `JwtFilter.java:32-34`; never-exercised
   `AuthenticationManager` bean / `CustomUserDetailsService.loadUserByUsername`;
   `KekProvider.rewrap` has no production caller — only its test;
   `SellerService.dac7StatusFor:165` and ~8 unused repository methods
@@ -394,7 +394,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
   Android `DetailActivity.kt:218-224,307-308` fires `loadRating` twice after a
   reply and appends to seller text, duplicating "★…".
 - [x] **Misc UX gaps.** (Web done: all listing thumbs, image-error placeholder, recent-list already capped at 8 in code, export/delete error handling, guest consent syncs after login.)
-  - [ ] Android guest favorites parity with web (guest → login merge) — in Android commit. Android guest favorites unsupported vs web guest→login
+  - [x] Android guest favorites parity with web (guest → login merge) — in Android commit. Android guest favorites unsupported vs web guest→login
   merge; Android submit buttons not disabled while busy (double submits,
   `AuthActivity.kt:61-125`); listing thumbs capped at 4 of up to 10 photos
   (`ListingDetail.tsx:282`); `ListingImage.tsx:33` swallows load errors;
