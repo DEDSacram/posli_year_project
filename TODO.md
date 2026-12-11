@@ -197,7 +197,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
   `:29,74,118` — Nominatim quota abuse). No `429` assertions anywhere in tests.
   → Bounded TTL cache (Caffeine), trusted-proxy config, limits for refresh/geo/
   uploads, real limiter tests.
-- [ ] **Actuator details public.** `application.yml:38` `show-details: always`
+- [x] **Actuator details public.** `application.yml:38` `show-details: always`
   + unauthenticated `/actuator/health|info` (`SecurityConfig.java:51`).
   → `when-authorized`/`never`, restrict endpoints.
 - [x] **Error contract leaks/breaks.** `GlobalExceptionHandler.java:41-45`
@@ -369,7 +369,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
   `cleanRecord` — a seller who successfully disputes a bogus review loses both
   badges (codified in `ReviewDisputeIT.java:150-164`). Decide explicitly and
   align code/docs/test.
-- [ ] **CORS over-broad for a Bearer API.** `SecurityConfig.java:63-68`
+- [x] **CORS over-broad for a Bearer API.** `SecurityConfig.java:63-68`
   `allowCredentials(true)` + `allowedHeaders("*")` (origins are explicit, so
   not wide-open). → Drop credentials, whitelist `Authorization`/`Content-Type`.
 - [ ] **Dead code.** Empty `if` in `JwtFilter.java:32-34`; never-exercised
