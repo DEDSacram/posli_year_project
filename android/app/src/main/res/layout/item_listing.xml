@@ -12,6 +12,7 @@
         android:layout_width="96dp"
         android:layout_height="96dp"
         android:scaleType="centerCrop"
+        android:contentDescription="@string/photo_description"
         android:background="@android:color/darker_gray" />
 
     <LinearLayout
