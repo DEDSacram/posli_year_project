@@ -236,7 +236,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
   formula injection when an admin opens the export); XML escaper (`:199-202`)
   doesn't strip invalid XML control chars; exports built as whole strings.
   → OWASP CSV-injection prefixing, proper quoting, strip XML-invalid chars, stream.
-- [ ] **N+1 queries + unbounded list endpoints.** `ListingService.toMap:298-314`
+- [x] **N+1 queries + unbounded list endpoints.** (Batch queries for feed/favorites/search/transactions; legacy migration scans in pages. Remaining unbounded lists — conversations/favorites-mine/verifications — are admin- or user-scoped and left as-is.) `ListingService.toMap:298-314`
   (user+images per listing), `SearchService.imagesFor:208-218`,
   `TransactionService.mine/toMap:144-177` (all txns × 2 queries, no paging),
   `/chat/conversations`, `/favorites/mine`, `/admin/verifications`;

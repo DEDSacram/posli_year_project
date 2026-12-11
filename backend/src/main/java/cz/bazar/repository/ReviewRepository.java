@@ -22,4 +22,6 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
   List<Review> findByRevieweeIdOrderByIdDesc(Long revieweeId, Pageable p);
 
   List<Review> findByReviewerIdOrderByIdDesc(Long reviewerId, Pageable p);
+
+  List<Review> findByTransactionIdIn(java.util.Collection<Long> transactionIds);
 }

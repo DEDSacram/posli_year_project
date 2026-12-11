@@ -58,7 +58,7 @@ class LegacyMigrationServiceTest {
   @Test
   void migratesLegacyFieldsAndPlaintextDocument() {
     SellerTaxProfile p = legacyProfile();
-    when(profiles.findAll()).thenReturn(List.of(p));
+    when(profiles.findAll(any(org.springframework.data.domain.Pageable.class))).thenAnswer(inv -> new org.springframework.data.domain.PageImpl<>(List.of(p)));
 
     Map<String, Object> res = service.migrateNow();
 
@@ -74,7 +74,7 @@ class LegacyMigrationServiceTest {
   @Test
   void isIdempotentSecondRunChangesNothing() {
     SellerTaxProfile p = legacyProfile();
-    when(profiles.findAll()).thenReturn(List.of(p));
+    when(profiles.findAll(any(org.springframework.data.domain.Pageable.class))).thenAnswer(inv -> new org.springframework.data.domain.PageImpl<>(List.of(p)));
 
     service.migrateNow();
     String firstName = new String(p.getFullName());
@@ -97,7 +97,7 @@ class LegacyMigrationServiceTest {
     p.setFullName(envelope.encrypt("Jméno"));
     p.setCity(envelope.encrypt("Brno"));
     p.setIdDoc(envelope.encryptBytes(new byte[]{1, 2, 3}));
-    when(profiles.findAll()).thenReturn(List.of(p));
+    when(profiles.findAll(any(org.springframework.data.domain.Pageable.class))).thenAnswer(inv -> new org.springframework.data.domain.PageImpl<>(List.of(p)));
 
     Map<String, Object> res = service.migrateNow();
 
@@ -111,7 +111,7 @@ class LegacyMigrationServiceTest {
     LegacyMigrationService noKey = new LegacyMigrationService(profiles,
         new EnvelopeCryptoService(registry, new AesGcmService("")), registry, new AesGcmService(""));
     SellerTaxProfile p = legacyProfile();
-    when(profiles.findAll()).thenReturn(List.of(p));
+    when(profiles.findAll(any(org.springframework.data.domain.Pageable.class))).thenAnswer(inv -> new org.springframework.data.domain.PageImpl<>(List.of(p)));
 
     Map<String, Object> res = noKey.migrateNow();
 
@@ -129,7 +129,7 @@ class LegacyMigrationServiceTest {
     SellerTaxProfile migratedRow = new SellerTaxProfile();
     migratedRow.setUserId(8L);
     migratedRow.setFullName(envelope.encrypt("Klid"));
-    when(profiles.findAll()).thenReturn(List.of(legacyRow, migratedRow));
+    when(profiles.findAll(any(org.springframework.data.domain.Pageable.class))).thenAnswer(inv -> new org.springframework.data.domain.PageImpl<>(List.of(legacyRow, migratedRow)));
 
     Map<String, Object> before = service.status();
     assertThat(before).containsEntry("legacyFieldsRemaining", 8L); // 7 polí + idDoc
@@ -157,7 +157,7 @@ class LegacyMigrationServiceTest {
     byte[] corrupt = new byte[40];
     java.util.Arrays.fill(corrupt, (byte) 7); // žádná magická hlavička, žádná platná legacy šifra
     p.setIdDoc(corrupt.clone());
-    when(profiles.findAll()).thenReturn(List.of(p));
+    when(profiles.findAll(any(org.springframework.data.domain.Pageable.class))).thenAnswer(inv -> new org.springframework.data.domain.PageImpl<>(List.of(p)));
 
     Map<String, Object> res = service.migrateNow();
 

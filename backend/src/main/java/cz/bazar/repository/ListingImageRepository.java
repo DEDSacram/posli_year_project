@@ -6,4 +6,7 @@ import java.util.List;
 
 public interface ListingImageRepository extends JpaRepository<ListingImage, Long> {
   List<ListingImage> findByListingIdOrderBySortOrderAscIdAsc(Long listingId);
+
+  /** Dávkové načtení obrázků pro více inzerátů najednou (proti N+1 v seznamech). */
+  List<ListingImage> findByListingIdInOrderByListingIdAscSortOrderAscIdAsc(java.util.Collection<Long> listingIds);
 }

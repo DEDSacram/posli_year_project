@@ -295,16 +295,13 @@ public class SearchService {
     for (Object[] r : rows) ids.add(((Number) r[0]).longValue());
     Map<Long, List<Map<String, Object>>> out = new HashMap<>();
     if (ids.isEmpty()) return out;
-    for (Long lid : ids) {
-      List<Map<String, Object>> list = new ArrayList<>();
-      for (ListingImage img : images.findByListingIdOrderBySortOrderAscIdAsc(lid)) {
-        Map<String, Object> m = new LinkedHashMap<>();
-        m.put("id", img.getId());
-        m.put("mime", img.getMime());
-        m.put("sortOrder", img.getSortOrder());
-        list.add(m);
-      }
-      out.put(lid, list);
+    // Jeden dávkový dotaz místo N+1 podle inzerátů stránky.
+    for (ListingImage img : images.findByListingIdInOrderByListingIdAscSortOrderAscIdAsc(ids)) {
+      Map<String, Object> m = new LinkedHashMap<>();
+      m.put("id", img.getId());
+      m.put("mime", img.getMime());
+      m.put("sortOrder", img.getSortOrder());
+      out.computeIfAbsent(img.getListingId(), k -> new ArrayList<>()).add(m);
     }
     return out;
   }
