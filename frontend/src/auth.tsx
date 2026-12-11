@@ -2,7 +2,7 @@ import {
   createContext, useCallback, useContext, useEffect, useState,
   type ReactNode,
 } from "react";
-import { api, revokeRefreshToken, saveTokens } from "./api";
+import { api, hasAccessToken, refreshSession, revokeRefreshToken, saveTokens } from "./api";
 import type { Session } from "./types";
 import { AUTH_EVT } from "./components/favs";
 
@@ -57,6 +57,18 @@ export function AuthProvider({ children }: { children: ReactNode }): React.React
   useEffect(() => {
     void refreshUser();
   }, [refreshUser]);
+
+  // Po reloadu stránky je access token jen v paměti — obnovíme ho přes httpOnly cookie.
+  useEffect(() => {
+    if (!user || hasAccessToken()) return;
+    let live = true;
+    void refreshSession().then(async (t) => {
+      if (live && t) setUser({ id: t.id, displayName: await loadDisplayName(t.id) });
+    });
+    return () => {
+      live = false;
+    };
+  }, [user]);
 
   // Když api.ts ukončí relaci (neplatný refresh), synchronizuj i kontext —
   // jinak by UI dál tvrdilo, že je uživatel přihlášený.

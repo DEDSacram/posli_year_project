@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, downloadFile, revokeRefreshToken, saveTokens } from "./api";
+import { api, downloadFile, hasAccessToken, revokeRefreshToken, saveTokens } from "./api";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -52,7 +52,10 @@ describe("obnova tokenu", () => {
     expect(a.data).toEqual([]);
     expect(b.data).toEqual([]);
     expect(refreshCalls()).toBe(1);
-    expect(JSON.parse(localStorage.getItem("bazar-tokens") ?? "null")).toEqual(NEW);
+    // refresh token se nikdy neukládá do úložiště — jen access token v paměti + marker relace
+    expect(localStorage.getItem("bazar-tokens")).toBeNull();
+    expect(localStorage.getItem("bazar-session")).toBe("1");
+    expect(hasAccessToken()).toBe(true);
   });
 
   it("selhaná obnova vymaže tokeny i relaci a oznámí změnu", async () => {
@@ -92,7 +95,7 @@ describe("obnova tokenu", () => {
     expect(createObjectURL).toHaveBeenCalled();
   });
 
-  it("revokeRefreshToken pošle odhlášení s aktuálním refresh tokenem", async () => {
+  it("revokeRefreshToken odhlašuje přes cookie (prázdné tělo, credentials include)", async () => {
     routeFetch(() => new Response(null, { status: 204 }));
 
     await revokeRefreshToken();
@@ -101,14 +104,14 @@ describe("obnova tokenu", () => {
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toContain("/auth/logout");
     expect(init.method).toBe("POST");
-    expect(JSON.parse(String(init.body))).toEqual({ refreshToken: OLD.refreshToken });
+    expect(init.credentials).toBe("include");
+    expect(JSON.parse(String(init.body))).toEqual({});
   });
 
-  it("revokeRefreshToken bez tokenu nic neposílá a selhání sítě ignoruje", async () => {
+  it("revokeRefreshToken selhání sítě ignoruje", async () => {
     routeFetch(() => Promise.reject(new Error("offline")));
     await revokeRefreshToken();
-    saveTokens(null);
     await revokeRefreshToken();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

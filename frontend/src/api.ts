@@ -14,8 +14,6 @@ import type {
  */
 export const API_URL: string = import.meta.env.VITE_API_URL ?? "/api";
 
-const TOKENS_KEY = "bazar-tokens";
-
 /** Chyba volání API — nese HTTP stav, kód a českou hlášku. */
 export class ApiError extends Error {
   readonly status: number;
@@ -29,21 +27,45 @@ export class ApiError extends Error {
   }
 }
 
-function loadTokens(): Tokens | null {
+const SESSION_MARKER_KEY = "bazar-session";
+
+/**
+ * Přístupový token žije jen v paměti JS — refresh token má httpOnly cookie
+ * a do úložiště se nikdy nedostane. Marker v localStorage je jen necitlivý
+ * příznak „relace existuje" (pro rozlišení host/přihlášený před bootstrap refreshem).
+ */
+let memoryAccessToken: string | null = null;
+
+export function hasAccessToken(): boolean {
+  return memoryAccessToken !== null;
+}
+
+export function hasSessionHint(): boolean {
+  if (memoryAccessToken !== null) return true;
   try {
-    return JSON.parse(localStorage.getItem(TOKENS_KEY) ?? "null") as Tokens | null;
+    return localStorage.getItem(SESSION_MARKER_KEY) === "1";
   } catch {
-    return null;
+    return false;
   }
 }
 
+function loadTokens(): Tokens | null {
+  return memoryAccessToken ? { token: memoryAccessToken, refreshToken: "" } : null;
+}
+
 export function saveTokens(t: Tokens | null): void {
-  if (t) localStorage.setItem(TOKENS_KEY, JSON.stringify(t));
-  else localStorage.removeItem(TOKENS_KEY);
+  memoryAccessToken = t?.token ?? null;
+  try {
+    if (t) localStorage.setItem(SESSION_MARKER_KEY, "1");
+    else localStorage.removeItem(SESSION_MARKER_KEY);
+    localStorage.removeItem("bazar-tokens"); // starší úložiště s refresh tokenem — nikdy už se nepoužívá
+  } catch {
+    /* úložiště nedostupné — token zůstává jen v paměti */
+  }
 }
 
 /** Jedna obnova tokenu najednou — paralelní 401 nesmí refresh volat vícekrát. */
-let refreshInFlight: Promise<Tokens | null> | null = null;
+let refreshInFlight: Promise<AuthResponse | null> | null = null;
 
 /** Ukončí relaci i v úložišti uživatele a oznámí to zbytku aplikace. */
 function expireSession(): void {
@@ -58,22 +80,29 @@ function expireSession(): void {
   }
 }
 
-async function refreshTokens(): Promise<Tokens | null> {
+async function refreshTokens(): Promise<AuthResponse | null> {
   if (refreshInFlight) return refreshInFlight;
-  refreshInFlight = (async (): Promise<Tokens | null> => {
+  refreshInFlight = (async (): Promise<AuthResponse | null> => {
     try {
-      const t = loadTokens();
-      if (!t?.refreshToken) return null;
+      // Jednorázová migrace: starší buildy měly refresh token v localStorage.
+      let legacyRefresh: string | undefined;
+      try {
+        const legacy: unknown = JSON.parse(localStorage.getItem("bazar-tokens") ?? "null");
+        legacyRefresh = (legacy as { refreshToken?: string } | null)?.refreshToken;
+      } catch {
+        /* žádný starý token */
+      }
       const res = await fetch(`${API_URL}/auth/refresh`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ refreshToken: t.refreshToken }),
+        body: JSON.stringify(legacyRefresh ? { refreshToken: legacyRefresh } : {}),
       });
       if (!res.ok) {
         expireSession();
         return null;
       }
-      const data = (await res.json()) as Tokens;
+      const data = (await res.json()) as AuthResponse;
       saveTokens(data);
       return data;
     } catch {
@@ -85,15 +114,19 @@ async function refreshTokens(): Promise<Tokens | null> {
   return refreshInFlight;
 }
 
-/** Odhlášení na serveru — zneplatní refresh token. Best-effort, chyby ignoruje. */
+/** Bootstrap relace po reloadu stránky (access token je jen v paměti, refresh drží cookie). */
+export async function refreshSession(): Promise<AuthResponse | null> {
+  return refreshTokens();
+}
+
+/** Odhlášení na serveru — zneplatní refresh token (cookie). Best-effort, chyby ignoruje. */
 export async function revokeRefreshToken(): Promise<void> {
-  const t = loadTokens();
-  if (!t?.refreshToken) return;
   try {
     await fetch(`${API_URL}/auth/logout`, {
       method: "POST",
+      credentials: "include",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ refreshToken: t.refreshToken }),
+      body: JSON.stringify({}),
     });
   } catch {
     /* offline — lokální odhlášení proběhne stejně */
@@ -124,7 +157,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     if (t?.token) headers.Authorization = `Bearer ${t.token}`;
   }
 
-  const res = await fetch(`${API_URL}${path}`, { method, headers, body: payload });
+  const res = await fetch(`${API_URL}${path}`, { method, headers, body: payload, credentials: "include" });
 
   // Vypršel přístupový token — zkusíme ho jednou vyměnit a požadavek zopakovat.
   if (res.status === 401 && auth && !retried) {
@@ -154,7 +187,7 @@ export async function downloadFile(path: string, fallbackName: string): Promise<
   const doFetch = async (): Promise<Response> => {
     const t = loadTokens();
     if (!t?.token) throw new ApiError(401, "Nejste přihlášeni.");
-    return fetch(`${API_URL}${path}`, { headers: { Authorization: `Bearer ${t.token}` } });
+    return fetch(`${API_URL}${path}`, { headers: { Authorization: `Bearer ${t.token}` }, credentials: "include" });
   };
   let res = await doFetch();
   if (res.status === 401) {
@@ -331,7 +364,7 @@ export async function fetchListingImageUrl(
   const t = loadTokens();
   const headers: Record<string, string> = {};
   if (t?.token) headers.Authorization = `Bearer ${t.token}`;
-  const res = await fetch(`${API_URL}/listings/${listingId}/images/${img.id}`, { headers });
+  const res = await fetch(`${API_URL}/listings/${listingId}/images/${img.id}`, { headers, credentials: "include" });
 
   // Stejně jako u ostatních volání: jednou zkusíme obnovit vypršelý token.
   if (res.status === 401 && !retried) {
