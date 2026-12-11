@@ -1,12 +1,13 @@
 #!/bin/sh
 # Spustí Vault server a při prvním startu samo provede kompletní bootstrap:
 #   1) počká na API a pokud není inicializovaný → operator init (1 unseal klíč),
-#   2) uloží unseal klíč a root token do /vault/secrets (named volume, přežije restart),
+#   2) uloží unseal klíč do /vault/secrets (named volume, přežije restart),
 #   3) odomkne server,
 #   4) idempotentně nastaví transit engine + KEK "seller-profile-kek",
 #      policy "app-transit" a AppRole "poslitodal-app",
-#   5) zapíše AppRole přihlašovací údaje do /vault/secrets/approle.env
-#      (backend si je načte z téhož svazku — viz backend/entrypoint.sh).
+#   5) zapíše AppRole přihlašovací údaje do /vault/approle/approle.env
+#      (samostatný volume sdílený jen s backendem — viz backend/entrypoint.sh).
+#      Dočasný root token z init po dokončení bootstrapu odvolá.
 #
 # Díky tomu stačí `docker compose up` i na čistém stroji — žádný ruční
 # skript není potřeba, klíče se nezapisují do .env.
@@ -23,7 +24,15 @@ log() {
   echo "[vault-entrypoint] $*"
 }
 
-vault server -config=/vault/config/vault.hcl &
+# Datový adresář patří uživateli vault (server běží bez oprávnění roota);
+# chown je idempotentní a migruje i objemy z dřívějších běhů pod rootem.
+mkdir -p /vault/data /vault/secrets /vault/approle
+if [ "$(id -u)" = "0" ] && command -v su-exec >/dev/null 2>&1; then
+  chown -R vault:vault /vault/data 2>/dev/null || true
+  su-exec vault vault server -config=/vault/config/vault.hcl &
+else
+  vault server -config=/vault/config/vault.hcl &
+fi
 SERVER_PID=$!
 
 is_sealed() {
@@ -36,6 +45,7 @@ is_sealed() {
 # není inicializovaný. Pokud už je inicializovaný, hláškou "already initialized"
 # z loopu vyjdeme.
 INITIALIZED=false
+ROOT_FROM_INIT=false
 i=0
 while [ "$i" -lt 90 ]; do
   if vault operator init -key-shares=1 -key-threshold=1 >"$INIT_FILE" 2>&1; then
@@ -60,6 +70,7 @@ while [ "$j" -lt 30 ] && ! vault status -format=json 2>/dev/null | grep -q '"sea
 done
 
 if [ "$INITIALIZED" = true ]; then
+  ROOT_FROM_INIT=true
   UNSEAL=$(grep 'Unseal Key 1' "$INIT_FILE" | awk '{print $NF}')
   ROOT=$(grep 'Root Token' "$INIT_FILE" | awk '{print $NF}')
   # init.txt pro kontrolu/zálohu; kořeny klíčů do samostatných souborů
@@ -132,28 +143,42 @@ if ! is_sealed && [ -n "$ROOT" ]; then
   vault policy write app-transit - <<'POLICY' >/dev/null 2>&1 || true
 path "transit/encrypt/seller-profile-kek" { capabilities = ["update"] }
 path "transit/decrypt/seller-profile-kek" { capabilities = ["update"] }
-path "transit/rewrap/seller-profile-kek" { capabilities = ["update"] }
 POLICY
 
   vault auth enable approle >/dev/null 2>&1 || true
+  # secret_id_ttl 8760 h (1 rok): dlouhá životnost, ale ne nekonečná — rotace viz README.
   vault write auth/approle/role/poslitodal-app \
-    token_policies=app-transit token_ttl=1h token_max_ttl=4h >/dev/null 2>&1 || true
+    token_policies=app-transit token_ttl=1h token_max_ttl=4h secret_id_ttl=8760h >/dev/null 2>&1 || true
 
   # Přihlašovací údaje backendu — generují se jen poprvé (dále se nepřepisují,
   # aby staré secret-id z .env platila dál). Pozor: CLI -format=json tiskne
   # JSON s mezerami, takže pattern musí být od mezer tolerantní.
-  if [ ! -f "$SECRETS_DIR/approle.env" ]; then
+  # Migrace ze starého umístění (vault-secrets) do samostatného volume pro backend.
+  if [ ! -f "/vault/approle/approle.env" ] && [ -f "$SECRETS_DIR/approle.env" ]; then
+    cp "$SECRETS_DIR/approle.env" "/vault/approle/approle.env" && chmod 644 "/vault/approle/approle.env" \
+      && log "AppRole credentials zkopírovány do /vault/approle (samostatný volume)."
+  fi
+  if [ ! -f "/vault/approle/approle.env" ]; then
     ROLE_ID=$(vault read -format=json auth/approle/role/poslitodal-app/role-id 2>/dev/null \
       | sed -n 's/.*"role_id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
     SECRET_ID=$(vault write -f -format=json auth/approle/role/poslitodal-app/secret-id 2>/dev/null \
       | sed -n 's/.*"secret_id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
     if [ -n "$ROLE_ID" ] && [ -n "$SECRET_ID" ]; then
       printf 'VAULT_ROLE_ID=%s\nVAULT_SECRET_ID=%s\n' "$ROLE_ID" "$SECRET_ID" \
-        >"$SECRETS_DIR/approle.env"
-      chmod 600 "$SECRETS_DIR/approle.env"
-      log "AppRole 'poslitodal-app' nastavena; credentials: $SECRETS_DIR/approle.env"
+        >"/vault/approle/approle.env"
+      chmod 644 "/vault/approle/approle.env"
+      log "AppRole 'poslitodal-app' nastavena; credentials: /vault/approle/approle.env"
     else
       log "CHYBA: AppRole credentials se nepodařilo vygenerovat."
+    fi
+  fi
+
+  # Dočasný root token z prvotního init už po bootstrapu není potřeba — odvolat ho.
+  # Nouzový nový root token lze kdykoli vygenerovat přes `vault operator generate-root`.
+  if [ "$ROOT_FROM_INIT" = "true" ]; then
+    if vault token revoke "$ROOT" >/dev/null 2>&1; then
+      rm -f "$SECRETS_DIR/root-token"
+      log "Dočasný root token po bootstrapu odvolán."
     fi
   fi
 elif ! is_sealed; then

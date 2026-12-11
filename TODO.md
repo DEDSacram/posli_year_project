@@ -49,7 +49,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
   `BazarClient.kt:19-20,50-55` (access + refresh + userId). → Encrypted
   storage (Keystore-backed `EncryptedSharedPreferences`). (`allowBackup=false`
   in manifest is already good.)
-- [ ] **Backend can read the Vault root token and unseal key.**
+- [x] **Backend can read the Vault root token and unseal key.**
   `docker-compose.yml:43,86` mounts the whole `vault-secrets` volume into the
   backend (which runs as root): it contains `root-token`, `unseal.key`,
   `init.txt` next to `approle.env`. The least-privilege AppRole boundary is
@@ -322,12 +322,12 @@ Documentation drift that the 2026-12-11 unification already fixed in
   and docs say `5433`/`8081`, frontend build-arg defaults to `localhost:8081`
   (`:103`) — without `.env` the browser calls 8081 but the backend publishes
   8080. → Align defaults (or make them required).
-- [ ] **Floating images everywhere, no digests.** `paradedb:latest`,
+- [x] **Floating images everywhere, no digests.** (Compose + Dockerfiles + Testcontainers pinned by digest; `mvnw.sh` Maven image pinned in the mvnw commit below.) `paradedb:latest`,
   `cloudflare/cloudflared:latest`, `hashicorp/vault:1.18` (patch-floating),
   `maven:3.9-…`/`eclipse-temurin:17-jre`, `node:20-alpine` (Node 20 EOL
   2026-04), `nginx:alpine`, unpinned Maven in `mvnw.sh:19`.
   → Pin minor+digest (Dependabot/Renovate), Node 22 LTS.
-- [ ] **Root containers.** No `USER` in backend/frontend Dockerfiles (nginx
+- [x] **Root containers.** (Backend appuser, frontend nginx-unprivileged, Vault server drops to `vault` user via su-exec; DB entrypoint still starts as root by design and drops itself.) No `USER` in backend/frontend Dockerfiles (nginx
   master runs as root); Vault entrypoint replaces the upstream
   privilege-dropping entrypoint and starts `vault server` as root
   (`vault-config/entrypoint.sh:26`). → Non-root users (`nginx-unprivileged`),
@@ -338,7 +338,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
   `vault-data` volume loses the KEK even with the unseal key.
   → Shamir 3-of-5 or auto-unseal; back up `vault-data`+`vault-secrets`
   (encrypted) together; document a restore drill.
-- [ ] **AppRole secret-id never expires.** `vault-config/entrypoint.sh:139-145`
+- [x] **AppRole secret-id never expires.** (Now `secret_id_ttl=8760h` + documented yearly rotation; existing secret IDs keep their old TTL until rotated.) `vault-config/entrypoint.sh:139-145`
   sets token TTLs but no `secret_id_ttl`/CIDR bounds, and generates credentials
   only if the file is absent — a never-expiring secret in a plaintext volume.
   → `secret_id_ttl`, rotation, response-wrapping.
