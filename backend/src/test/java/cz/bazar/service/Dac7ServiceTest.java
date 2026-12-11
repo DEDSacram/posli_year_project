@@ -143,8 +143,8 @@ class Dac7ServiceTest {
     String csv = service.exportCsv(2025);
 
     assertThat(csv).startsWith("user_id;email;full_name;tax_id;ico;iban;sales_count");
-    // středník v jméně se nahradí čárkou, aby se ne rozbil sloupec
-    assertThat(csv).contains("Jan, Novák").contains("CZ123").contains("12345678");
+    // hodnota se středníkem se řádně zacituje (RFC 4180), data se nemění
+    assertThat(csv).contains("\"Jan; Novák\"").contains("CZ123").contains("12345678");
     assertThat(csv).contains("CZ6508000000192000145399");
   }
 
@@ -162,6 +162,32 @@ class Dac7ServiceTest {
     assertThat(xml).contains("Jan &lt;Novák&gt;");
     // surové '<' nesmí prosáknout do výstupu
     assertThat(xml).doesNotContain("a<b>");
+  }
+
+  @Test
+  void csvNeutralizesSpreadsheetFormulas() {
+    when(transactions.aggregateBySellerAndYear(anyInt()))
+        .thenReturn(agg(1L, 30L, 1000L));
+    seller(1L, "=HYPERLINK(\"evil\").test.cz");
+    taxProfile(1L, "Jan Novák", "CZ123", "12345678");
+
+    String csv = service.exportCsv(2025);
+
+    assertThat(csv).contains("'=HYPERLINK");
+    assertThat(csv).doesNotContain("\n1;=HYPERLINK");
+  }
+
+  @Test
+  void xmlStripsInvalidControlCharacters() {
+    when(transactions.aggregateBySellerAndYear(anyInt()))
+        .thenReturn(agg(1L, 30L, 1000L));
+    seller(1L, "a@test.cz");
+    taxProfile(1L, "Jan Novák", "CZ1", "1");
+
+    String xml = service.exportXml(2025);
+
+    assertThat(xml).doesNotContain("");
+    assertThat(xml).contains("Jan Novák");
   }
 
   @Test

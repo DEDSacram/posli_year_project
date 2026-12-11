@@ -136,6 +136,14 @@ class AdminGovernanceIT extends AbstractIntegrationTest {
     ResponseEntity<String> xml = exchange(HttpMethod.GET, "/admin/dac7/export?year=2025&format=xml",
         null, admin);
     assertThat(xml.getBody()).contains("<dac7 year=\"2025\">");
+
+    // každé stažení výkazu končí v audit logu (výkaz obsahuje DIČ/IČO/IBAN)
+    JsonNode audit = get("/admin/audit?action=DAC7_EXPORT_DOWNLOAD&limit=50", admin);
+    boolean sawExport = false;
+    for (JsonNode row : audit.get("data")) {
+      if ("DAC7_EXPORT_DOWNLOAD".equals(row.get("action").asText())) sawExport = true;
+    }
+    assertThat(sawExport).isTrue();
   }
 
   @Test

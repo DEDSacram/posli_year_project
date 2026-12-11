@@ -39,4 +39,7 @@
   <changeSet id="V12__refresh_tokens" author="bazar">
     <sqlFile path="db/changelog/V12__refresh_tokens.sql" relativeToChangelogFile="false" splitStatements="true" stripComments="true"/>
   </changeSet>
+  <changeSet id="V13__nullable_tax_profile" author="bazar">
+    <sqlFile path="db/changelog/V13__nullable_tax_profile.sql" relativeToChangelogFile="false" splitStatements="true" stripComments="true"/>
+  </changeSet>
 </databaseChangeLog>

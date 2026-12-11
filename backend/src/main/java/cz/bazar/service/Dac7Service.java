@@ -121,63 +121,80 @@ public class Dac7Service {
   }
 
   public String exportCsv(int year) {
-    StringBuilder sb = new StringBuilder(
-        "user_id;email;full_name;tax_id;ico;iban;sales_count;total_amount_czk;reportable\n");
+    java.io.StringWriter w = new java.io.StringWriter();
+    try { writeCsv(year, w); } catch (java.io.IOException e) { throw new IllegalStateException(e); }
+    return w.toString();
+  }
+
+  /** Streamující zápis CSV — výkaz se neskládá celý v paměti. */
+  public void writeCsv(int year, Appendable out) throws java.io.IOException {
+    out.append("user_id;email;full_name;tax_id;ico;iban;sales_count;total_amount_czk;reportable\n");
     for (Row r : collect(year)) {
-      sb.append(r.userId()).append(';').append(esc(r.email())).append(';')
+      out.append(String.valueOf(r.userId())).append(';').append(esc(r.email())).append(';')
         .append(esc(r.fullName())).append(';').append(esc(r.taxId())).append(';')
         .append(esc(r.ico())).append(';').append(esc(r.iban())).append(';')
-        .append(r.salesCount()).append(';').append(r.totalAmountCzk()).append(';')
-        .append(r.reportable()).append('\n');
+        .append(String.valueOf(r.salesCount())).append(';').append(String.valueOf(r.totalAmountCzk())).append(';')
+        .append(String.valueOf(r.reportable())).append('\n');
     }
-    return sb.toString();
   }
 
   public String exportSalesCsv(int year) {
-    StringBuilder sb = new StringBuilder(
-        "transaction_id;seller_id;seller_email;listing_id;price_czk;completed_at;seller_type\n");
+    java.io.StringWriter w = new java.io.StringWriter();
+    try { writeSalesCsv(year, w); } catch (java.io.IOException e) { throw new IllegalStateException(e); }
+    return w.toString();
+  }
+
+  public void writeSalesCsv(int year, Appendable out) throws java.io.IOException {
+    out.append("transaction_id;seller_id;seller_email;listing_id;price_czk;completed_at;seller_type\n");
     for (SaleLine s : saleLines(year)) {
-      sb.append(s.transactionId()).append(';').append(s.sellerId()).append(';')
-        .append(esc(s.sellerEmail())).append(';').append(s.listingId()).append(';')
-        .append(s.priceCzk()).append(';').append(esc(s.completedAt())).append(';')
+      out.append(String.valueOf(s.transactionId())).append(';').append(String.valueOf(s.sellerId())).append(';')
+        .append(esc(s.sellerEmail())).append(';').append(String.valueOf(s.listingId())).append(';')
+        .append(String.valueOf(s.priceCzk())).append(';').append(esc(s.completedAt())).append(';')
         .append(esc(s.sellerType())).append('\n');
     }
-    return sb.toString();
   }
 
   public String exportXml(int year) {
-    StringBuilder sb = new StringBuilder(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<dac7 year=\"" + year + "\">\n");
+    java.io.StringWriter w = new java.io.StringWriter();
+    try { writeXml(year, w); } catch (java.io.IOException e) { throw new IllegalStateException(e); }
+    return w.toString();
+  }
+
+  public void writeXml(int year, Appendable out) throws java.io.IOException {
+    out.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<dac7 year=\"").append(String.valueOf(year)).append("\">\n");
     for (Row r : collect(year)) {
-      sb.append("  <seller id=\"").append(r.userId()).append("\">\n")
+      out.append("  <seller id=\"").append(String.valueOf(r.userId())).append("\">\n")
         .append("    <email>").append(xml(r.email())).append("</email>\n")
         .append("    <fullName>").append(xml(r.fullName())).append("</fullName>\n")
         .append("    <taxId>").append(xml(r.taxId())).append("</taxId>\n")
         .append("    <ico>").append(xml(r.ico())).append("</ico>\n")
-        .append("    <salesCount>").append(r.salesCount()).append("</salesCount>\n")
-        .append("    <totalAmountCzk>").append(r.totalAmountCzk()).append("</totalAmountCzk>\n")
-        .append("    <reportable>").append(r.reportable()).append("</reportable>\n")
+        .append("    <salesCount>").append(String.valueOf(r.salesCount())).append("</salesCount>\n")
+        .append("    <totalAmountCzk>").append(String.valueOf(r.totalAmountCzk())).append("</totalAmountCzk>\n")
+        .append("    <reportable>").append(String.valueOf(r.reportable())).append("</reportable>\n")
         .append("  </seller>\n");
     }
-    sb.append("</dac7>\n");
-    return sb.toString();
+    out.append("</dac7>\n");
   }
 
   public String exportSalesXml(int year) {
-    StringBuilder sb = new StringBuilder(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<dac7-sales year=\"" + year + "\">\n");
+    java.io.StringWriter w = new java.io.StringWriter();
+    try { writeSalesXml(year, w); } catch (java.io.IOException e) { throw new IllegalStateException(e); }
+    return w.toString();
+  }
+
+  public void writeSalesXml(int year, Appendable out) throws java.io.IOException {
+    out.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<dac7-sales year=\"").append(String.valueOf(year)).append("\">\n");
     for (SaleLine s : saleLines(year)) {
-      sb.append("  <sale id=\"").append(s.transactionId()).append("\">\n")
-        .append("    <sellerId>").append(s.sellerId()).append("</sellerId>\n")
+      out.append("  <sale id=\"").append(String.valueOf(s.transactionId())).append("\">\n")
+        .append("    <sellerId>").append(String.valueOf(s.sellerId())).append("</sellerId>\n")
         .append("    <sellerEmail>").append(xml(s.sellerEmail())).append("</sellerEmail>\n")
-        .append("    <listingId>").append(s.listingId()).append("</listingId>\n")
-        .append("    <priceCzk>").append(s.priceCzk()).append("</priceCzk>\n")
+        .append("    <listingId>").append(String.valueOf(s.listingId())).append("</listingId>\n")
+        .append("    <priceCzk>").append(String.valueOf(s.priceCzk())).append("</priceCzk>\n")
         .append("    <completedAt>").append(xml(s.completedAt())).append("</completedAt>\n")
         .append("    <sellerType>").append(xml(s.sellerType())).append("</sellerType>\n")
         .append("  </sale>\n");
     }
-    sb.append("</dac7-sales>\n");
-    return sb.toString();
+    out.append("</dac7-sales>\n");
   }
 
   /**
@@ -191,13 +208,34 @@ public class Dac7Service {
     return s == null ? "" : s;
   }
 
+  /**
+   * CSV buňka: řádky se sploští, hodnota začínající `= + - @` se neutralizuje
+   * apostrofem (proti formula injection v tabulkovém procesoru) a hodnoty
+   * obsahující oddělovač/uvozovky se citují dle RFC 4180 (zdvojení uvozovek).
+   */
   private String esc(String s) {
     if (s == null) return "";
-    return s.replace(";", ",").replace("\r", " ").replace("\n", " ");
+    String v = s.replace("\r", " ").replace("\n", " ");
+    String lead = v.stripLeading();
+    if (!lead.isEmpty() && "=+-@".indexOf(lead.charAt(0)) >= 0) {
+      v = "'" + v;
+    }
+    if (v.contains(";") || v.contains("\"")) {
+      v = "\"" + v.replace("\"", "\"\"") + "\"";
+    }
+    return v;
   }
 
   private String xml(String s) {
     if (s == null) return "";
-    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
+    StringBuilder clean = new StringBuilder(s.length());
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      boolean valid = (c == '\t' || c == '\n' || c == '\r' || c >= 0x20)
+          && c != 0xFFFE && c != 0xFFFF;
+      if (valid) clean.append(c);
+    }
+    return clean.toString()
+        .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
   }
 }

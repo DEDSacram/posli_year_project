@@ -26,6 +26,7 @@ class SellerServiceTest {
   private CurrentUserService current;
   private AuditService audit;
   private SellerService service;
+  private cz.bazar.crypto.envelope.EnvelopeCryptoService crypto;
 
   @BeforeEach
   void setUp() {
@@ -33,8 +34,9 @@ class SellerServiceTest {
     users = mock(UserRepository.class);
     current = mock(CurrentUserService.class);
     audit = mock(AuditService.class);
+    crypto = TestSupport.newEnvelopeCrypto();
     service = new SellerService(profiles, users, mock(SaleTransactionRepository.class),
-        TestSupport.newEnvelopeCrypto(), current, audit);
+        crypto, current, audit);
   }
 
   private User trader(Long id) {
@@ -199,6 +201,79 @@ class SellerServiceTest {
 
     assertThat(m).containsEntry("status", SellerTaxProfile.STATUS_PENDING)
         .containsEntry("hasDocument", true);
+  }
+
+  // ---------- úplnost daňového profilu (DAC7) ----------
+
+  @Test
+  void uploadDoesNotCreatePlaceholderProfile() {
+    when(current.require()).thenReturn(trader(5L));
+    when(profiles.findById(5L)).thenReturn(Optional.empty());
+
+    service.uploadIdDocument(new MockMultipartFile("file", "doc.png", "image/png", "x".getBytes()));
+
+    org.mockito.ArgumentCaptor<SellerTaxProfile> captor =
+        org.mockito.ArgumentCaptor.forClass(SellerTaxProfile.class);
+    verify(profiles).save(captor.capture());
+    SellerTaxProfile saved = captor.getValue();
+    assertThat(saved.getIdDoc()).isNotNull();
+    assertThat(saved.getFullName()).isNull();
+    assertThat(saved.getDateOfBirth()).isNull();
+    assertThat(saved.getStreet()).isNull();
+    assertThat(saved.getCity()).isNull();
+    assertThat(saved.getPostalCode()).isNull();
+    assertThat(saved.getCountry()).isNull();
+    assertThat(saved.getIban()).isNull();
+  }
+
+  private SellerTaxProfile coreProfile(Long userId, String value) {
+    SellerTaxProfile p = new SellerTaxProfile();
+    p.setUserId(userId);
+    p.setFullName(crypto.encrypt(value));
+    p.setDateOfBirth(crypto.encrypt(value));
+    p.setStreet(crypto.encrypt(value));
+    p.setCity(crypto.encrypt(value));
+    p.setPostalCode(crypto.encrypt(value));
+    p.setCountry(crypto.encrypt(value));
+    p.setIban(crypto.encrypt(value));
+    return p;
+  }
+
+  @Test
+  void publishableRejectsLegacyPlaceholderProfile() {
+    User seller = trader(5L);
+    seller.setSellerType("private");
+    SellerTaxProfile p = coreProfile(5L, "—");
+    when(profiles.findById(5L)).thenReturn(Optional.of(p));
+
+    assertThatThrownBy(() -> service.requirePublishable(seller))
+        .isInstanceOf(ApiException.class)
+        .satisfies(e -> assertThat(((ApiException) e).getCode()).isEqualTo("DAC7_PROFILE_REQUIRED"));
+  }
+
+  @Test
+  void publishableAcceptsCompleteProfile() {
+    User seller = trader(5L);
+    seller.setSellerType("private");
+    SellerTaxProfile p = coreProfile(5L, "Jan Novák");
+    when(profiles.findById(5L)).thenReturn(Optional.of(p));
+
+    service.requirePublishable(seller);
+  }
+
+  @Test
+  void saveSellerInfoRejectsIncompleteCoreFields() {
+    User u = trader(5L);
+    u.setSellerType("private");
+    when(current.require()).thenReturn(u);
+    when(profiles.findById(5L)).thenReturn(Optional.empty());
+    var req = new cz.bazar.dto.Dtos.SellerInfoRequest("private", "Jan Novák", "1990-01-01",
+        null, "Praha", "110 00", "CZ", null, null, "CZ6508000000192000145399", null);
+
+    assertThatThrownBy(() -> service.saveSellerInfo(req))
+        .isInstanceOf(ApiException.class)
+        .satisfies(e -> assertThat(((ApiException) e).getCode()).isEqualTo("DAC7_PROFILE_REQUIRED"));
+    verify(profiles, never()).save(any());
   }
 
   @Test
