@@ -31,7 +31,7 @@ class FavoritesFragment : Fragment() {
         client = BazarClient.get(requireContext())
         progress = view.findViewById(R.id.progress)
         empty = view.findViewById(R.id.empty)
-        adapter = ListingAdapter(requireContext(), client.baseUrl()) { item ->
+        adapter = ListingAdapter(requireContext(), client) { item ->
             DetailActivity.open(requireContext(), J.lng(item, "id"))
         }
         view.findViewById<ListView>(R.id.list).adapter = adapter

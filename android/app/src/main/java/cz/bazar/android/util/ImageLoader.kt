@@ -9,6 +9,8 @@ import android.widget.ImageView
 import java.lang.ref.WeakReference
 import java.net.HttpURLConnection
 import java.net.URL
+import cz.bazar.android.api.BazarClient
+import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executors
 
 /**
@@ -19,6 +21,7 @@ object ImageLoader {
 
     private const val MAX_CACHE_BYTES = 8 * 1024 * 1024
     private const val MAX_IMAGE_SIZE = 512
+    private const val MAX_DOWNLOAD_BYTES = 6 * 1024 * 1024
 
     private val cache = object : LruCache<String, Bitmap>(MAX_CACHE_BYTES) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
@@ -34,10 +37,13 @@ object ImageLoader {
     fun url(base: String, listingId: Long, imgId: Long): String =
         "$base/listings/$listingId/images/$imgId"
 
-    fun load(view: ImageView, url: String) {
-        view.tag = url
+    fun load(view: ImageView, url: String, client: BazarClient) {
+        // Klíč cache zahrnuje identitu — dokončená fotka nesmí po odhlášení
+        // zůstat viditelná hostovi z paměťové cache.
+        val cacheKey = url + "@" + (client.userId()?.toString() ?: "anon")
+        view.tag = cacheKey
 
-        cache.get(url)?.let {
+        cache.get(cacheKey)?.let {
             view.setImageBitmap(it)
             return
         }
@@ -45,7 +51,7 @@ object ImageLoader {
         view.setImageResource(android.R.color.darker_gray)
 
         synchronized(lock) {
-            val existing = inFlight[url]
+            val existing = inFlight[cacheKey]
 
             if (existing != null) {
                 if (existing.none { it.get() === view }) {
@@ -54,30 +60,30 @@ object ImageLoader {
                 return
             }
 
-            inFlight[url] = mutableListOf(WeakReference(view))
+            inFlight[cacheKey] = mutableListOf(WeakReference(view))
         }
 
         pool.execute {
             var bitmap: Bitmap? = null
 
             try {
-                bitmap = download(url)
+                bitmap = download(url, client)
                 if (bitmap != null) {
-                    cache.put(url, bitmap)
+                    cache.put(cacheKey, bitmap)
                 }
             } catch (_: Exception) {
                 // Při chybě zůstane placeholder.
             }
 
             val targets = synchronized(lock) {
-                inFlight.remove(url)?.toList() ?: emptyList()
+                inFlight.remove(cacheKey)?.toList() ?: emptyList()
             }
 
             if (bitmap != null) {
                 main.post {
                     targets.forEach { reference ->
                         val imageView = reference.get()
-                        if (imageView != null && imageView.tag == url) {
+                        if (imageView != null && imageView.tag == cacheKey) {
                             imageView.setImageBitmap(bitmap)
                         }
                     }
@@ -86,40 +92,86 @@ object ImageLoader {
         }
     }
 
-    private fun download(url: String): Bitmap? {
+    private fun download(url: String, client: BazarClient): Bitmap? {
+        val (status, bytes) = fetch(url, client.token())
+        if (status == 401 && refreshOnce(client)) {
+            val (retryStatus, retryBytes) = fetch(url, client.token())
+            if (retryStatus == 200 && retryBytes != null) return decode(retryBytes)
+            return null
+        }
+        if (status != 200 || bytes == null) return null
+        return decode(bytes)
+    }
+
+    /** Jednorázové obnovení tokenu pro potřeby stahování fotek (volá se mimo UI vlákno). */
+    private fun refreshOnce(client: BazarClient): Boolean {
+        val refresh = client.refreshToken() ?: return false
+        return try {
+            val resp = client.api().refresh(mapOf("refreshToken" to refresh)).execute()
+            val body = if (resp.isSuccessful) resp.body() else null
+            if (body == null) {
+                client.clearAuth()
+                false
+            } else {
+                val access = J.str(body, "token")
+                val newRefresh = J.str(body, "refreshToken").ifBlank { refresh }
+                if (access.isBlank()) {
+                    client.clearAuth()
+                    false
+                } else {
+                    client.saveAuth(J.lng(body, "id"), access, newRefresh)
+                    true
+                }
+            }
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /** GET s Authorization a tvrdým stropem na stažená data. */
+    private fun fetch(url: String, token: String?): Pair<Int, ByteArray?> {
         val connection = URL(url).openConnection() as HttpURLConnection
         connection.connectTimeout = 10_000
         connection.readTimeout = 15_000
-
+        if (!token.isNullOrBlank()) connection.setRequestProperty("Authorization", "Bearer $token")
         return try {
-            val bytes = connection.inputStream.use { it.readBytes() }
-
-            val bounds = BitmapFactory.Options().apply {
-                inJustDecodeBounds = true
+            val code = connection.responseCode
+            if (code != 200) return code to null
+            val out = ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            var total = 0
+            connection.inputStream.use { input ->
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    total += n
+                    if (total > MAX_DOWNLOAD_BYTES) return code to null
+                    out.write(buffer, 0, n)
+                }
             }
-
-            BitmapFactory.decodeByteArray(
-                bytes, 0, bytes.size, bounds
-            )
-
-            var sampleSize = 1
-
-            while (
-                bounds.outWidth / sampleSize > MAX_IMAGE_SIZE ||
-                bounds.outHeight / sampleSize > MAX_IMAGE_SIZE
-            ) {
-                sampleSize *= 2
-            }
-
-            val options = BitmapFactory.Options().apply {
-                inSampleSize = sampleSize
-            }
-
-            BitmapFactory.decodeByteArray(
-                bytes, 0, bytes.size, options
-            )
+            code to out.toByteArray()
         } finally {
             connection.disconnect()
         }
+    }
+
+    private fun decode(bytes: ByteArray): Bitmap? {
+        val bounds = BitmapFactory.Options().apply {
+            inJustDecodeBounds = true
+        }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+
+        var sampleSize = 1
+        while (
+            bounds.outWidth / sampleSize > MAX_IMAGE_SIZE ||
+            bounds.outHeight / sampleSize > MAX_IMAGE_SIZE
+        ) {
+            sampleSize *= 2
+        }
+
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+        }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
     }
 }

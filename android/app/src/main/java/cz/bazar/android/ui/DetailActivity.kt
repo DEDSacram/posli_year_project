@@ -109,7 +109,7 @@ class DetailActivity : AppCompatActivity() {
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 setPadding(0, 0, 8, 0)
             }
-            ImageLoader.load(iv, ImageLoader.url(client.baseUrl(), listingId, J.lng(img, "id")))
+            ImageLoader.load(iv, ImageLoader.url(client.baseUrl(), listingId, J.lng(img, "id")), client)
             gallery.addView(iv)
         }
     }
