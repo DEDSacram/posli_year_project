@@ -97,8 +97,8 @@ export default function Account(): ReactElement | null {
     api.dac7Status().then(setStatus).catch(() => setStatus(null));
     api.myVerification().then(setVerification).catch(() => setVerification(null));
     api
-      .feed(undefined, 50)
-      .then((p) => setMine((p.data ?? []).filter((l) => l.sellerId === user.id)))
+      .myListings(undefined, 50)
+      .then((p) => setMine(p.data ?? []))
       .catch(() => setMine([]));
     api
       .exportMe()
