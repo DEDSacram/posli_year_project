@@ -131,6 +131,7 @@
 
     <!-- Detail inzerátu -->
     <string name="no_photos">(bez fotek)</string>
+    <string name="photo_description">Fotka inzerátu</string>
     <string name="seller_label">Prodejce: %1$s</string>
     <string name="offer_required">Zadejte nabízenou cenu v Kč.</string>
     <string name="msg_interest">Dobrý den, mám o vaši nabídku zájem. Je ještě dostupná?</string>

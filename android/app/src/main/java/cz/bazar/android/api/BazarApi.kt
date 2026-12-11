@@ -259,6 +259,4 @@ interface BazarApi {
         @Query("detail") detail: Boolean,
     ): Call<ResponseBody>
 
-    @GET("health")
-    fun health(): Call<JsonObject>
 }

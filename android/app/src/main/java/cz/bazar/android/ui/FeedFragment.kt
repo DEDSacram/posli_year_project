@@ -55,6 +55,7 @@ class ListingAdapter(
         view.findViewById<TextView>(R.id.meta).text = "$seller · ${J.str(item, "city")}"
 
         val thumb = view.findViewById<ImageView>(R.id.thumb)
+        thumb.contentDescription = J.str(item, "title")
         thumb.setImageDrawable(null)
         thumb.tag = null
         val images = J.arr(item, "images")

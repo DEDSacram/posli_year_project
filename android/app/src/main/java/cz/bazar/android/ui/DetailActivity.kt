@@ -105,6 +105,7 @@ class DetailActivity : AppCompatActivity() {
         }
         for (img in images) {
             val iv = ImageView(this).apply {
+                contentDescription = getString(R.string.photo_description)
                 layoutParams = LinearLayout.LayoutParams(600, 450)
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 setPadding(0, 0, 8, 0)
@@ -188,7 +189,15 @@ class DetailActivity : AppCompatActivity() {
     }
 
     private fun toggleFav() {
-        if (needLogin()) return
+        if (!client.isLoggedIn()) {
+            // Host: srdíčko jen lokálně (po přihlášení se sloučí do profilu).
+            val nowFavorite = cz.bazar.android.util.GuestFavorites.toggle(this, listingId)
+            findViewById<Button>(R.id.btn_fav).apply {
+                tag = nowFavorite
+                setText(if (nowFavorite) R.string.in_fav else R.string.add_fav)
+            }
+            return
+        }
         val button = findViewById<Button>(R.id.btn_fav)
         val has = button.tag as? Boolean ?: false
         val callback = object : Ui<JsonObject>(this, "Akce selhala") {
@@ -199,7 +208,14 @@ class DetailActivity : AppCompatActivity() {
     }
 
     private fun refreshFavLabel() {
-        if (!client.isLoggedIn()) return
+        if (!client.isLoggedIn()) {
+            val has = cz.bazar.android.util.GuestFavorites.isFavorite(this, listingId)
+            findViewById<Button>(R.id.btn_fav).apply {
+                tag = has
+                setText(if (has) R.string.in_fav else R.string.add_fav)
+            }
+            return
+        }
         client.api().favoriteIds().enqueue(
             object : Ui<JsonObject>(this, "") {
                 override fun ok(body: JsonObject) {

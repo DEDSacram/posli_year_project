@@ -39,9 +39,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         nav.setOnItemSelectedListener { item ->
-            val protectedTab =
-                item.itemId == R.id.tab_sell ||
-                        item.itemId == R.id.tab_fav
+            // Oblíbené fungují i hostovi (lokálně); prodej vyžaduje přihlášení.
+            val protectedTab = item.itemId == R.id.tab_sell
 
             if (protectedTab && !client.isLoggedIn()) {
                 pendingTabId = item.itemId
