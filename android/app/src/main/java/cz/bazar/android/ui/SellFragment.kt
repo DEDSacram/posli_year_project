@@ -20,6 +20,7 @@ import androidx.fragment.app.Fragment
 import com.google.gson.JsonObject
 import cz.bazar.android.R
 import cz.bazar.android.api.BazarClient
+import cz.bazar.android.util.Files
 import cz.bazar.android.util.J
 import cz.bazar.android.util.Ui
 import cz.bazar.android.util.Validate
@@ -38,6 +39,7 @@ class SellFragment : Fragment() {
     private lateinit var zip: EditText
     private lateinit var photosInfo: TextView
     private lateinit var progress: ProgressBar
+    private lateinit var publishButton: Button
     private val photos = ArrayList<Uri>()
     private lateinit var pickPhoto: ActivityResultLauncher<Intent>
 
@@ -82,7 +84,8 @@ class SellFragment : Fragment() {
                 ),
             )
         }
-        view.findViewById<Button>(R.id.publish).setOnClickListener { publish() }
+        publishButton = view.findViewById(R.id.publish)
+        publishButton.setOnClickListener { publish() }
 
         updatePhotosInfo()
         prefillLocation()
@@ -143,7 +146,7 @@ class SellFragment : Fragment() {
         ]
         body["city"] = cityValue
 
-        progress.visibility = View.VISIBLE
+        setBusy(true)
         val z = zip.text.toString().replace(Regex("\\s"), "")
         if (z.isEmpty()) {
             client.api().createListing(body).enqueue(publishCallback())
@@ -151,40 +154,42 @@ class SellFragment : Fragment() {
             // PSČ → souřadnice, aby šel inzerát hledat v okolí.
             client.api().zip(z).enqueue(
                 object : Ui<JsonObject>(requireActivity(), "PSČ nenalezeno") {
-                    override fun settle() = Unit
-
                     override fun ok(place: JsonObject) {
                         body["lat"] = J.dbl(place, "lat", 0.0)
                         body["lon"] = J.dbl(place, "lon", 0.0)
                         client.api().createListing(body).enqueue(publishCallback())
                     }
 
-                    override fun onFailure(call: retrofit2.Call<JsonObject>, t: Throwable) {
-                        if (isAdded) progress.visibility = View.GONE
-                    }
+                    override fun httpError(response: retrofit2.Response<JsonObject>) = setBusy(false)
+
+                    override fun onFailure(call: retrofit2.Call<JsonObject>, t: Throwable) = setBusy(false)
                 },
             )
         }
     }
 
+    private fun setBusy(busy: Boolean) {
+        if (!isAdded) return
+        progress.visibility = if (busy) View.VISIBLE else View.GONE
+        publishButton.isEnabled = !busy
+    }
+
     private fun publishCallback(): Ui<JsonObject> =
         object : Ui<JsonObject>(requireActivity(), "Publikace selhala") {
-            override fun settle() = Unit
-
             override fun ok(created: JsonObject) {
                 uploadPhotos(J.lng(created, "id"), 0)
             }
 
-            override fun onFailure(call: retrofit2.Call<JsonObject>, t: Throwable) {
-                if (isAdded) progress.visibility = View.GONE
-            }
+            override fun httpError(response: retrofit2.Response<JsonObject>) = setBusy(false)
+
+            override fun onFailure(call: retrofit2.Call<JsonObject>, t: Throwable) = setBusy(false)
         }
 
     /** Fotky nahráváme postupně, aby se nezahltila paměť a šla hlásit chyba u konkrétní fotky. */
     private fun uploadPhotos(listingId: Long, index: Int) {
         if (!isAdded) return
         if (index >= photos.size) {
-            progress.visibility = View.GONE
+            setBusy(false)
             Toast.makeText(requireContext(), R.string.published, Toast.LENGTH_SHORT).show()
             DetailActivity.open(requireContext(), listingId)
             title.setText("")
@@ -194,43 +199,63 @@ class SellFragment : Fragment() {
             updatePhotosInfo()
             return
         }
-        try {
-            val resolver = requireContext().contentResolver
-            val bytes = resolver.openInputStream(photos[index])?.use { it.readBytes() }
-            if (bytes == null) {
-                progress.visibility = View.GONE
-                Toast.makeText(requireContext(), R.string.photo_read_failed, Toast.LENGTH_LONG).show()
-                return
-            }
-            if (bytes.size > MAX_PHOTO_BYTES) {
-                progress.visibility = View.GONE
-                Toast.makeText(requireContext(), R.string.photo_too_large, Toast.LENGTH_LONG).show()
-                return
-            }
-            val mime = resolver.getType(photos[index]) ?: "image/jpeg"
-            val part = MultipartBody.Part.createFormData(
-                "file",
-                "photo",
-                bytes.toRequestBody(mime.toMediaTypeOrNull()),
-            )
-            client.api().addImage(listingId, part).enqueue(
-                object : Ui<JsonObject>(requireActivity(), "Fotka se nenahrála") {
-                    override fun settle() = Unit
+        val uri = photos[index]
+        Thread {
+            try {
+                val resolver = requireContext().contentResolver
+                // Velikost ověříme z metadat dřív, než fotku celou načteme do paměti.
+                val declaredSize = Files.uriSize(resolver, uri)
+                if (declaredSize != null && declaredSize > MAX_PHOTO_BYTES) {
+                    onPhotoReadError(R.string.photo_too_large)
+                    return@Thread
+                }
+                val bytes = resolver.openInputStream(uri)?.use { it.readBytes() }
+                if (bytes == null) {
+                    onPhotoReadError(R.string.photo_read_failed)
+                    return@Thread
+                }
+                if (bytes.size > MAX_PHOTO_BYTES) {
+                    onPhotoReadError(R.string.photo_too_large)
+                    return@Thread
+                }
+                val mime = resolver.getType(uri) ?: Files.sniffMime(bytes) ?: "image/jpeg"
+                val part = MultipartBody.Part.createFormData(
+                    "file",
+                    "photo",
+                    bytes.toRequestBody(mime.toMediaTypeOrNull()),
+                )
+                requireActivity().runOnUiThread {
+                    if (!isAdded) return@runOnUiThread
+                    client.api().addImage(listingId, part).enqueue(
+                        object : Ui<JsonObject>(requireActivity(), "Fotka se nenahrála") {
+                            override fun ok(body: JsonObject) = uploadPhotos(listingId, index + 1)
 
-                    override fun ok(body: JsonObject) = uploadPhotos(listingId, index + 1)
+                            override fun httpError(response: retrofit2.Response<JsonObject>) = setBusy(false)
 
-                    override fun onFailure(call: retrofit2.Call<JsonObject>, t: Throwable) {
-                        if (isAdded) progress.visibility = View.GONE
+                            override fun onFailure(call: retrofit2.Call<JsonObject>, t: Throwable) = setBusy(false)
+                        },
+                    )
+                }
+            } catch (e: Exception) {
+                requireActivity().runOnUiThread {
+                    if (isAdded) {
+                        setBusy(false)
+                        Toast.makeText(
+                            requireContext(),
+                            getString(R.string.photo_read_failed) + ": ${e.message}",
+                            Toast.LENGTH_LONG,
+                        ).show()
                     }
-                },
-            )
-        } catch (e: Exception) {
-            progress.visibility = View.GONE
-            Toast.makeText(
-                requireContext(),
-                getString(R.string.photo_read_failed) + ": ${e.message}",
-                Toast.LENGTH_LONG,
-            ).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun onPhotoReadError(messageRes: Int) {
+        requireActivity().runOnUiThread {
+            if (!isAdded) return@runOnUiThread
+            setBusy(false)
+            Toast.makeText(requireContext(), messageRes, Toast.LENGTH_LONG).show()
         }
     }
 

@@ -86,9 +86,26 @@ object Validate {
     fun iban(value: String): String {
         val c = ibanCompact(value)
         if (c.isEmpty()) return "IBAN je povinný."
-        if (!c.startsWith("CZ")) return "Podporujeme český IBAN (CZ…)."
-        if (!IBAN_FORMAT.matches(c)) return "Český IBAN má tvar CZ + 22 číslic (celkem 24 znaků)."
+        if (c.startsWith("CZ") && !Regex("^CZ\\d{22}$").matches(c)) {
+            return "Český IBAN má tvar CZ + 22 číslic (celkem 24 znaků)."
+        }
+        if (!IBAN_FORMAT.matches(c)) return "IBAN má špatný formát (2 písmena, 2 číslice, pak 11–30 znaků)."
         if (!ibanValid(c)) return "IBAN neprošel kontrolním součtem."
+        return ""
+    }
+
+    /** Datum narození: formát RRRR-MM-DD a věk alespoň 15 let (stejné pravidlo jako web i backend). */
+    fun dateOfBirth(value: String): String {
+        val v = value.trim()
+        if (v.isEmpty()) return "Datum narození je povinné."
+        val dob = try {
+            java.time.LocalDate.parse(v)
+        } catch (e: Exception) {
+            return "Datum ve tvaru RRRR-MM-DD (např. 1990-05-05)."
+        }
+        val today = java.time.LocalDate.now()
+        if (!dob.isBefore(today)) return "Datum narození musí být v minulosti."
+        if (dob.isAfter(today.minusYears(15))) return "Musí vám být alespoň 15 let."
         return ""
     }
 

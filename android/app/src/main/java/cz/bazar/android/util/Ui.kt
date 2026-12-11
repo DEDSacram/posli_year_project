@@ -21,12 +21,20 @@ abstract class Ui<T>(
     /** Voláno před `ok`, užitečné pro schování spinneru. */
     protected open fun settle() = Unit
 
+    /** Voláno na UI vlákně při HTTP chybové odpovědi (před toastem s hláškou ze serveru). */
+    protected open fun httpError(response: Response<T>) = Unit
+
     override fun onResponse(call: Call<T>, response: Response<T>) {
         activity.runOnUiThread {
             if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
             settle()
             val body = response.body()
-            if (response.isSuccessful && body != null) ok(body) else toast(J.errMsg(response, errFallback))
+            if (response.isSuccessful && body != null) {
+                ok(body)
+            } else {
+                httpError(response)
+                toast(J.errMsg(response, errFallback))
+            }
         }
     }
 
