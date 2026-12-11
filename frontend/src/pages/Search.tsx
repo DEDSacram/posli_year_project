@@ -106,13 +106,13 @@ export default function Search(): ReactElement {
             onChange={(e) => setQ(e.target.value)}
             placeholder="Hledat…"
             aria-label="Hledat"
-            className="flex-1 min-w-[200px] border border-gray-300 rounded px-3 py-1.5 text-sm"
+            className="flex-1 min-w-[200px] h-9 border border-gray-300 rounded px-3 text-sm"
           />
           <select
             value={category}
             onChange={(e) => setCategory(e.target.value)}
             aria-label="Kategorie"
-            className="border border-gray-300 rounded px-2 py-1.5 text-sm"
+            className="h-9 border border-gray-300 rounded px-2 text-sm"
           >
             <option value="">Vše</option>
             {CATEGORIES.map(([v, l]) => (
@@ -125,7 +125,7 @@ export default function Search(): ReactElement {
             value={sort}
             onChange={(e) => setSort(e.target.value)}
             aria-label="Řazení"
-            className="border border-gray-300 rounded px-2 py-1.5 text-sm"
+            className="h-9 border border-gray-300 rounded px-2 text-sm"
           >
             {SORTS.map(([v, l]) => (
               <option key={v} value={v}>
@@ -134,29 +134,37 @@ export default function Search(): ReactElement {
             ))}
           </select>
         </div>
+        {/* Každý sloupec má stejnou stavbu [popisek h-5][ovládání h-9][rezerva h-4],
+            takže vstupy i tlačítka lícují na řádku bez ohledu na chybovou hlášku filtru. */}
         <div className="flex flex-wrap gap-2 items-end">
           <label className="text-sm flex flex-col gap-1">
-            Cena od
+            <span className="h-5 leading-5">Cena od</span>
             <input
               type="number"
               value={minPrice}
               onChange={(e) => setMinPrice(e.target.value)}
-              className="w-24 border border-gray-300 rounded px-2 py-1 text-sm"
+              className="w-24 h-9 border border-gray-300 rounded px-2 text-sm"
             />
+            <span className="h-4" aria-hidden="true" />
           </label>
           <label className="text-sm flex flex-col gap-1">
-            Cena do
+            <span className="h-5 leading-5">Cena do</span>
             <input
               type="number"
               value={maxPrice}
               onChange={(e) => setMaxPrice(e.target.value)}
-              className="w-24 border border-gray-300 rounded px-2 py-1 text-sm"
+              className="w-24 h-9 border border-gray-300 rounded px-2 text-sm"
             />
+            <span className="h-4" aria-hidden="true" />
           </label>
           <DistanceFilter value={geo} onChange={setGeo} />
-          <button className="bg-brand hover:bg-branddark text-white rounded px-5 py-1.5 text-sm font-semibold">
-            Hledat
-          </button>
+          <div className="flex flex-col gap-1">
+            <span className="h-5" aria-hidden="true" />
+            <button className="h-9 inline-flex items-center justify-center bg-brand hover:bg-branddark text-white rounded px-5 text-sm font-semibold">
+              Hledat
+            </button>
+            <span className="h-4" aria-hidden="true" />
+          </div>
         </div>
       </form>
 

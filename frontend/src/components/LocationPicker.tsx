@@ -188,7 +188,7 @@ export default function LocationPicker({
                 void findByZip();
               }
             }}
-            className="w-24 border border-gray-300 rounded px-2 py-1.5 text-sm"
+            className="w-24 h-9 border border-gray-300 rounded px-2 text-sm"
             placeholder="110 00"
             inputMode="numeric"
           />
@@ -197,7 +197,7 @@ export default function LocationPicker({
           type="button"
           onClick={() => void findByZip()}
           disabled={busy}
-          className="border border-navy text-navy rounded px-3 py-1.5 text-sm font-semibold hover:bg-navy hover:text-white disabled:opacity-50"
+          className="h-9 inline-flex items-center border border-navy text-navy rounded px-3 text-sm font-semibold hover:bg-navy hover:text-white disabled:opacity-50"
         >
           {busy ? "Hledám…" : "Najít polohu"}
         </button>
@@ -205,7 +205,7 @@ export default function LocationPicker({
           type="button"
           onClick={useMyLocation}
           disabled={geoBusy}
-          className="border border-navy text-navy rounded px-3 py-1.5 text-sm font-semibold hover:bg-navy hover:text-white disabled:opacity-50"
+          className="h-9 inline-flex items-center border border-navy text-navy rounded px-3 text-sm font-semibold hover:bg-navy hover:text-white disabled:opacity-50"
         >
           {geoBusy ? "Zjišťuji…" : "📍 Moje poloha"}
         </button>
@@ -216,7 +216,7 @@ export default function LocationPicker({
               onChange({ lat: "", lon: "" });
               setPlace(null);
             }}
-            className="text-sm text-gray-500 hover:text-brand font-medium"
+            className="h-9 inline-flex items-center text-sm text-gray-500 hover:text-brand font-medium"
           >
             Odebrat polohu
           </button>
