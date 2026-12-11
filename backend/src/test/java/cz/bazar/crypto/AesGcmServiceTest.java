@@ -51,6 +51,30 @@ class AesGcmServiceTest {
   }
 
   @Test
+  void wrongLengthKeyIsRejectedNotPadded() {
+    String fiveBytes = Base64.getEncoder().encodeToString(new byte[]{1, 2, 3, 4, 5});
+    assertThatThrownBy(() -> new AesGcmService(fiveBytes))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("32");
+  }
+
+  @Test
+  void dataEncryptedWithRemovedDevKeyIsNotDecryptable() {
+    // Bývalý vývojový klíč z repozitáře byl odstraněn — jeho šifry nesmí jít přečíst.
+    byte[] devKey = java.util.Arrays.copyOf(
+        "dev-only-32-byte-tax-key-1234567!".getBytes(StandardCharsets.UTF_8), 32);
+    byte[] iv = new byte[AesGcmService.IV_LEN];
+    new java.security.SecureRandom().nextBytes(iv);
+    byte[] ct = AesGcmService.encryptWithKey(devKey, iv, "tajne".getBytes(StandardCharsets.UTF_8));
+    byte[] blob = new byte[iv.length + ct.length];
+    System.arraycopy(iv, 0, blob, 0, iv.length);
+    System.arraycopy(ct, 0, blob, iv.length, ct.length);
+
+    assertThatThrownBy(() -> service().decrypt(blob))
+        .isInstanceOf(RuntimeException.class);
+  }
+
+  @Test
   void missingKeyMakesServiceUnavailable() {
     // Klíč je voluntary: start aplikace nespadne, ale legacy dešifrování hlásí chybu.
     AesGcmService s = new AesGcmService("");

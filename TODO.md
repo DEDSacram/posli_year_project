@@ -66,7 +66,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
   admins keep the stale `admin` claim. Contradicts docs ("účet je nefunkční").
   → Check blocked/deleted + current admin flag per request, or token-version
   epoch.
-- [ ] **Hardcoded legacy decryption key in source.** `AesGcmService.java:39-44`
+- [x] **Hardcoded legacy decryption key in source.** `AesGcmService.java:39-44`
   `LEGACY_DEV_KEY = "dev-only-32-byte-tax-key-…"` with decrypt fallback —
   anyone with the repo can decrypt legacy ciphertexts in a leaked DB
   (contradicts "žádný klíč není v kódu"). Its own comment says delete after
@@ -74,6 +74,9 @@ Documentation drift that the 2026-12-11 unification already fixed in
   `GET /admin/encryption/status`, then delete the constant + fallback +
   `TAX_ENCRYPTION_KEY` config. Also reject wrong-length keys instead of
   truncating/padding (`Arrays.copyOf` at `:53`, `JwtService.java:22-25`).
+  Done: dev-key constant + fallback deleted, wrong-length keys rejected;
+  `TAX_ENCRYPTION_KEY` config retained only so operators can migrate their own
+  legacy data with their own key (live DB verified 0 legacy fields remaining).
 
 ## P1 — High
 

@@ -51,7 +51,7 @@ class LegacyMigrationServiceTest {
     p.setPostalCode(legacy.encrypt("110 00"));
     p.setCountry(legacy.encrypt("CZ"));
     p.setIban(legacy.encrypt("CZ6508000000192000145399"));
-    p.setIdDoc("obsah dokladu".getBytes(StandardCharsets.UTF_8)); // plaintext!
+    p.setIdDoc(plaintextDoc()); // plaintext PNG doklad!
     return p;
   }
 
@@ -67,8 +67,7 @@ class LegacyMigrationServiceTest {
     // všechna pole jsou nyní envelope bloby a dávají se přečíst
     assertThat(envelope.decrypt(p.getFullName())).isEqualTo("Jan Novák");
     assertThat(envelope.decrypt(p.getIban())).isEqualTo("CZ6508000000192000145399");
-    assertThat(new String(envelope.decryptBytes(p.getIdDoc()), StandardCharsets.UTF_8))
-        .isEqualTo("obsah dokladu");
+    assertThat(envelope.decryptBytes(p.getIdDoc())).isEqualTo(plaintextDoc());
     verify(profiles).save(p);
   }
 
@@ -121,8 +120,7 @@ class LegacyMigrationServiceTest {
     assertThat(legacy.decrypt(p.getFullName())).isEqualTo("Jan Novák");
 
     // plaintext doklad se ale ZAŠIFRUJE I BEZ legacy klíče (nepotřebuje ho)
-    assertThat(new String(envelope.decryptBytes(p.getIdDoc()), StandardCharsets.UTF_8))
-        .isEqualTo("obsah dokladu");
+    assertThat(envelope.decryptBytes(p.getIdDoc())).isEqualTo(plaintextDoc());
   }
 
   @Test
@@ -140,5 +138,30 @@ class LegacyMigrationServiceTest {
     Map<String, Object> after = service.status();
     assertThat(after).containsEntry("legacyFieldsRemaining", 0L);
     assertThat(after).containsEntry("legacyKeyAvailable", true);
+  }
+
+  /** Realistický plaintext doklad: PNG hlavička + obsah. */
+  private static byte[] plaintextDoc() {
+    byte[] magic = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
+    byte[] body = "obsah dokladu".getBytes(StandardCharsets.UTF_8);
+    byte[] out = new byte[magic.length + body.length];
+    System.arraycopy(magic, 0, out, 0, magic.length);
+    System.arraycopy(body, 0, out, magic.length, body.length);
+    return out;
+  }
+
+  @Test
+  void corruptDocumentIsLeftUntouchedAndCountedFailed() {
+    SellerTaxProfile p = new SellerTaxProfile();
+    p.setUserId(99L);
+    byte[] corrupt = new byte[40];
+    java.util.Arrays.fill(corrupt, (byte) 7); // žádná magická hlavička, žádná platná legacy šifra
+    p.setIdDoc(corrupt.clone());
+    when(profiles.findAll()).thenReturn(List.of(p));
+
+    Map<String, Object> res = service.migrateNow();
+
+    assertThat(res).containsEntry("failed", 1).containsEntry("encryptedIdDocs", 0);
+    assertThat(p.getIdDoc()).isEqualTo(corrupt);
   }
 }
