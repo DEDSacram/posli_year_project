@@ -464,7 +464,7 @@ odvozuje z historie obchodů:
 | GET | `/listings/{id}` | Detail inzerátu |
 | PUT | `/listings/{id}` | Úprava vlastního inzerátu |
 | DELETE | `/listings/{id}` | Soft-delete |
-| POST | `/listings/{id}/images` | multipart `file` — JPEG/PNG/WebP, max 5 MB |
+| POST | `/listings/{id}/images` | multipart `file` — JPEG/PNG/WebP, max 5 MB a 10 fotek na inzerát; obsah se ověřuje podle hlavičky (rozměry max 8000 px / 40 Mpx), EXIF se odstraňuje překódováním (WebP se ukládá jako PNG) |
 | DELETE | `/listings/{id}/images/{imgId}` | Smazání fotografie |
 | GET | `/listings/{id}/images/{imgId}` | Binární data fotografie |
 | GET | `/listings/{id}/rights-info` | Spotřebitelská práva k inzerátu |
@@ -790,7 +790,9 @@ Indexy: BM25 přes `id, title, description, category, condition, city`
 
 `id`, `listing_id` (ON DELETE CASCADE), `data` BYTEA, `mime`, `sort_order`.
 První fotografie (`sort_order = 0`) je hlavní. Při nahrání se EXIF metadata
-odstraňují překódováním přes ImageIO.
+odstraňují překódováním přes ImageIO (WebP se dekóduje pluginem TwelveMonkeys
+a ukládá jako PNG); neplatný obsah, rozměry nad 8000 px / 40 Mpx či více než
+10 fotek se odmítne.
 
 #### `transactions`
 

@@ -107,7 +107,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
   (`decideVerification:225-255`) approves based on existence/ICO flags only.
   → Magic-byte sniffing + decode validation; admin-only, audited, short-lived
   document retrieval.
-- [ ] **Listing images: WebP skips all validation/EXIF stripping; decode before
+- [x] **Listing images: WebP skips all validation/EXIF stripping; decode before
   size checks.** `ListingService.java:154,177-187`: WebP is stored byte-for-byte
   (no decode, no dimension cap, GPS EXIF retained — comment at `:176` admits
   it); re-encode failure falls back to original bytes; JPEG/PNG are fully
