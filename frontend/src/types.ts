@@ -280,11 +280,16 @@ export interface Dac7Summary {
   sellers: unknown[];
 }
 
+/**
+ * Souhlas evidovaný backendem. POST /consents vrací {id, purpose, granted}
+ * (bez createdAt), GDPR export naopak {purpose, granted, createdAt} (bez id)
+ * — obě pole jsou proto volitelná.
+ */
 export interface Consent {
-  id: number;
+  id?: number;
   purpose: string;
   granted: boolean;
-  createdAt: string;
+  createdAt?: string;
 }
 
 export interface GeoPlace {
