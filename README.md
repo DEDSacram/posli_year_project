@@ -469,6 +469,7 @@ odvozuje z historie obchodů:
 | GET | `/listings/{id}/images/{imgId}` | Binární data fotografie |
 | GET | `/listings/{id}/rights-info` | Spotřebitelská práva k inzerátu |
 | GET | `/listings/feed` | Katalog s kurzorem |
+| GET | `/listings/mine` | Vlastní inzeráty přihlášeného vč. prodaných (kurzor) — vyžaduje přihlášení |
 | GET | `/listings/search` | Hledání — viz níže |
 | GET | `/listings/suggest` | Odhad kategorie a medianu ceny podle názvu |
 

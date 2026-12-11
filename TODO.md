@@ -270,7 +270,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
   (`Sell.tsx:57,132-137`) — drafts leak across accounts on a shared browser.
   → Upload-first or idempotency key + resume; clear draft on empty; namespace
   draft per user.
-- [ ] **"My listings" silently capped.** `Account.tsx:99-102` derives them from
+- [x] **"My listings" silently capped.** `Account.tsx:99-102` derives them from
   `feed(50)` filtered by `sellerId` — older/completed listings vanish.
   → Dedicated paged endpoint (export already returns listings but unused here).
 - [ ] **Search ignores header-query changes while mounted.**

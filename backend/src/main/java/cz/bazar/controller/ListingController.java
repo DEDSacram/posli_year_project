@@ -29,6 +29,14 @@ public class ListingController {
     return ResponseEntity.status(201).body(listings.toMap(l));
   }
 
+  /** Vlastní inzeráty přihlášeného (stránkované kurzorem). */
+  @GetMapping("/mine")
+  public Page<Map<String, Object>> mine(
+      @RequestParam(required = false) Long cursor,
+      @RequestParam(defaultValue = "20") int limit) {
+    return listings.mine(cursor, limit);
+  }
+
   @GetMapping("/{id}")
   public Map<String, Object> get(@PathVariable Long id) {
     return listings.toMap(listings.get(id, current.optionalId()));

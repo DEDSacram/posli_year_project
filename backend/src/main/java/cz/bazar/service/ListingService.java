@@ -252,6 +252,17 @@ public class ListingService {
     return img;
   }
 
+  /** Vlastní inzeráty přihlášeného (vč. dokončených/prodaných; bez soft-smazaných). */
+  @Transactional(readOnly = true)
+  public Page<Map<String, Object>> mine(Long cursor, int limit) {
+    User me = current.require();
+    limit = Math.min(Math.max(limit, 1), 50);
+    List<Listing> rows = cursor == null
+        ? listings.findBySellerIdAndStatusNotOrderByIdDesc(me.getId(), "deleted", PageRequest.of(0, limit + 1))
+        : listings.findBySellerIdAndStatusNotAndIdLessThanOrderByIdDesc(me.getId(), "deleted", cursor, PageRequest.of(0, limit + 1));
+    return toPage(rows, limit);
+  }
+
   public Page<Map<String, Object>> feed(Long cursor, int limit) {
     limit = Math.min(Math.max(limit, 1), 50);
     List<Listing> rows = cursor == null
