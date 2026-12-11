@@ -51,6 +51,10 @@ export default function Deals(): ReactElement {
   const [reviewFor, setReviewFor] = useState<number | null>(null);
   const [reviewStars, setReviewStars] = useState(5);
   const [reviewText, setReviewText] = useState("");
+  const [withdrawFor, setWithdrawFor] = useState<number | null>(null);
+  const [withdrawReason, setWithdrawReason] = useState("");
+  const withdrawDialogRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(withdrawFor !== null, withdrawDialogRef);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(true);
@@ -129,10 +133,6 @@ export default function Deals(): ReactElement {
     setReviewStars(5);
   };
 
-  const [withdrawFor, setWithdrawFor] = useState<number | null>(null);
-  const [withdrawReason, setWithdrawReason] = useState("");
-  const withdrawDialogRef = useRef<HTMLDivElement>(null);
-  useFocusTrap(withdrawFor !== null, withdrawDialogRef);
 
   const confirmWithdraw = async () => {
     if (withdrawFor === null) return;

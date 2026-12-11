@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ReactElement } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, fmtDate } from "../api";
+import { toast, toastError } from "../components/toast";
 import { useAuth } from "../auth";
 import type { Review, UserProfile } from "../types";
 import {
@@ -47,7 +48,7 @@ export default function Profile(): ReactElement {
 
   const sendDispute = async (reviewId: number) => {
     if (disputeReason.trim().length < 10) {
-      alert("Napište důvod námitky (alespoň 10 znaků).");
+      toast("Napište důvod námitky (alespoň 10 znaků).", "error");
       return;
     }
     try {
@@ -55,9 +56,9 @@ export default function Profile(): ReactElement {
       setDisputeFor(null);
       setDisputeReason("");
       await load();
-      alert("Námitka odeslána. Administrátor ji posoudí.");
+      toast("Námitka odeslána. Administrátor ji posoudí.", "success");
     } catch (e) {
-      alert((e as Error).message);
+      toastError(e);
     }
   };
 
@@ -94,7 +95,7 @@ export default function Profile(): ReactElement {
                     void api
                       .respondToReview(r.id, (responseDrafts[r.id] ?? "").trim())
                       .then(load)
-                      .catch((e: Error) => alert(e.message));
+                      .catch((e: Error) => toastError(e));
                   }}
                   className="border border-navy text-navy rounded px-3 py-1.5 text-sm font-semibold hover:bg-navy hover:text-white"
                 >

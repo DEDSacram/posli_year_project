@@ -7,6 +7,7 @@ import { useAuth } from "../auth";
 import { useAlerts } from "../alerts";
 import type { ChatMessage, Conversation } from "../types";
 import { createTtlCache } from "../cache";
+import { toastError } from "../components/toast";
 
 // TTL cache: úspěšné hodnoty jen 60 s — přejmenování/prodej se projeví bez reloadu.
 const nameCache = createTtlCache<string>(60_000);
@@ -153,7 +154,7 @@ export default function Chat(): ReactElement | null {
       markConversationSeen(Number(id), m.id);
       setDraft("");
     } catch (err) {
-      alert((err as Error).message);
+      toastError(err);
     }
   };
 

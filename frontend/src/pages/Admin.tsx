@@ -6,6 +6,7 @@ import {
   api, downloadFile, ellipsis, fmtDate, fmtPrice, type ApiError,
 } from "../api";
 import { useAuth } from "../auth";
+import { ConfirmDialog } from "../components/Dialogs";
 import type {
   AdminUser, AuditEntry, Dac7Summary, Dispute, ModerationReport, PendingVerification,
 } from "../types";
@@ -61,6 +62,8 @@ export default function Admin({ section }: { section?: Section }): ReactElement 
   const [format, setFormat] = useState("csv");
   const [summary, setSummary] = useState<Dac7Summary | null>(null);
   const [error, setError] = useState("");
+  const [blockTarget, setBlockTarget] = useState<AdminUser | null>(null);
+  const [blockReason, setBlockReason] = useState("");
 
   const moderationRef = useRef<HTMLDivElement>(null);
   const disputesRef = useRef<HTMLDivElement>(null);
@@ -335,11 +338,7 @@ export default function Admin({ section }: { section?: Section }): ReactElement 
                 </button>
               ) : (
                 <button
-                  onClick={() => {
-                    const reason = prompt("Důvod blokace (zobrazí se v auditu):") ?? "";
-                    if (!reason) return;
-                    void guard(() => api.adminBlockUser(u.id, reason));
-                  }}
+                  onClick={() => { setBlockReason(""); setBlockTarget(u); }}
                   className="border border-brand text-brand rounded px-3 py-1 text-sm"
                 >
                   Blokovat
@@ -440,6 +439,35 @@ export default function Admin({ section }: { section?: Section }): ReactElement 
           automaticky každý 5. ledna a jeho vyhotovení je v auditu.
         </p>
       </Panel>
+
+      <ConfirmDialog
+        open={blockTarget !== null}
+        title={`Blokovat účet ${blockTarget?.email ?? ""}?`}
+        message="Důvod se zapíše do audit logu. Uživatel se nebude moci přihlásit ani obnovit token."
+        confirmLabel="Blokovat"
+        danger
+        onConfirm={() => {
+          const target = blockTarget;
+          setBlockTarget(null);
+          if (target && blockReason.trim()) {
+            void guard(() => api.adminBlockUser(target.id, blockReason.trim()));
+          }
+        }}
+        onCancel={() => setBlockTarget(null)}
+      >
+        <label className="text-sm font-semibold" htmlFor="block-reason">
+          Důvod blokace
+        </label>
+        <input
+          data-autofocus
+          id="block-reason"
+          value={blockReason}
+          onChange={(e) => setBlockReason(e.target.value)}
+          maxLength={500}
+          placeholder="např. opakované podvádění"
+          className="w-full border border-gray-300 rounded px-3 py-2 text-sm"
+        />
+      </ConfirmDialog>
     </div>
   );
 }

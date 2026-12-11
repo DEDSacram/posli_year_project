@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactElement } from "react";
 import { Link } from "react-router-dom";
 import { api, fmtPrice } from "../api";
+import { ConfirmDialog } from "../components/Dialogs";
 import { useAuth } from "../auth";
 import { useAlerts } from "../alerts";
 import type { Listing } from "../types";
@@ -72,8 +73,8 @@ export default function Favorites(): ReactElement {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id, ids.join(",")]);
 
+  const [confirmClear, setConfirmClear] = useState(false);
   const clear = async () => {
-    if (!confirm("Opravdu odebrat všechny uložené inzeráty?")) return;
     await clearAll();
     await markAllNotificationsRead();
     await refresh();
@@ -86,7 +87,7 @@ export default function Favorites(): ReactElement {
           Uložené inzeráty {ids.length > 0 && <span className="text-lg text-gray-500">({ids.length})</span>}
         </h1>
         {ids.length > 0 && (
-          <button onClick={() => void clear()} className="text-sm text-gray-500 hover:text-brand font-medium">
+          <button onClick={() => setConfirmClear(true)} className="text-sm text-gray-500 hover:text-brand font-medium">
             Odebrat vše
           </button>
         )}
@@ -157,6 +158,15 @@ export default function Favorites(): ReactElement {
         <p className="text-gray-500 mt-4">Žádný z uložených inzerátů už není dostupný.</p>
       )}
       {quickView}
+
+      <ConfirmDialog
+        open={confirmClear}
+        title="Odebrat všechny uložené inzeráty?"
+        confirmLabel="Odebrat vše"
+        danger
+        onConfirm={() => { setConfirmClear(false); void clear(); }}
+        onCancel={() => setConfirmClear(false)}
+      />
     </div>
   );
 }

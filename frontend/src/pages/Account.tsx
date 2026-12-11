@@ -4,6 +4,7 @@ import {
 import { Link, useNavigate } from "react-router-dom";
 import { API_URL, api, fmtPrice } from "../api";
 import { useAuth } from "../auth";
+import { ConfirmDialog } from "../components/Dialogs";
 import type { Consent, Dac7Status, Listing, VerificationState } from "../types";
 import { ErrorBox } from "./Auth";
 import Field from "../components/Field";
@@ -74,6 +75,7 @@ export default function Account(): ReactElement | null {
   const [err, setErr] = useState("");
   const [doc, setDoc] = useState<File | null>(null);
   const [consent, setConsent] = useState({ purpose: "marketing", granted: true });
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [info, setInfo] = useState<InfoState>({
     sellerType: "private",
     firstName: "",
@@ -180,7 +182,6 @@ export default function Account(): ReactElement | null {
   };
 
   const deleteMe = async () => {
-    if (!confirm("Opravdu smazat účet? (soft-delete, daňový profil zůstává z DAC7 důvodů)")) return;
     await api.deleteMe();
     logout();
     nav("/");
@@ -491,7 +492,7 @@ export default function Account(): ReactElement | null {
             Export dat (JSON)
           </button>
           <button
-            onClick={() => void deleteMe()}
+            onClick={() => setConfirmDelete(true)}
             className="bg-brand text-white rounded px-3 py-1.5 text-sm font-semibold"
           >
             Smazat účet
@@ -501,6 +502,16 @@ export default function Account(): ReactElement | null {
           Smazání je soft-delete; daňový profil zůstává z DAC7 důvodů. Backend: {API_URL}
         </p>
       </Section>
+
+      <ConfirmDialog
+        open={confirmDelete}
+        title="Opravdu smazat účet?"
+        message="Účet bude soft-smazán a e-mail anonymizován; daňový profil zůstává z DAC7 důvodů."
+        confirmLabel="Smazat účet"
+        danger
+        onConfirm={() => { setConfirmDelete(false); void deleteMe(); }}
+        onCancel={() => setConfirmDelete(false)}
+      />
     </div>
   );
 }

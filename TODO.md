@@ -385,7 +385,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
   Android `BazarApi.health()` never called, `Logo({compact})` never used,
   `activity_main.xml` hand-duplicates `upper_nav.xml` instead of `<include>`.
   → Delete, or wire `rewrap` into a real KEK-rotation admin flow.
-- [ ] **`alert()/confirm()/prompt()` everywhere (31 calls).** Blocking,
+- [x] **`alert()/confirm()/prompt()` everywhere (31 calls).** Blocking,
   unstyleable, poor mobile/a11y UX, inconsistent with in-page `ErrorBox`.
   (`ListingDetail.tsx:136,199,216`, `Home.tsx:48`, `ImagePicker.tsx:50`,
   `Admin.tsx:339`, …) → Toast/inline errors + modal confirm components.

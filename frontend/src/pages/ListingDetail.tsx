@@ -4,6 +4,8 @@ import {
 import { useFocusTrap } from "../components/useFocusTrap";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, fmtPrice, imageUrl } from "../api";
+import { toast, toastError } from "../components/toast";
+import { ConfirmDialog } from "../components/Dialogs";
 import { useAuth } from "../auth";
 import type { Listing, Review, SaleTransaction } from "../types";
 import { Placeholder } from "../components/ListingCard";
@@ -36,6 +38,7 @@ export default function ListingDetail(): ReactElement {
   const [disputeFor, setDisputeFor] = useState<number | null>(null);
   const [disputeReason, setDisputeReason] = useState("");
   const [lightbox, setLightbox] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const lightboxRef = useRef<HTMLDivElement>(null);
   useFocusTrap(lightbox, lightboxRef);
   const [copied, setCopied] = useState(false);
@@ -136,7 +139,7 @@ export default function ListingDetail(): ReactElement {
       }
       nav(`/chat/${conv.id}`);
     } catch (e) {
-      alert((e as Error).message);
+      toastError(e);
     }
   };
 
@@ -147,7 +150,7 @@ export default function ListingDetail(): ReactElement {
       bustInterest(item.id);
       nav(`/chat/${conv.id}`);
     } catch (e) {
-      alert((e as Error).message);
+      toastError(e);
     }
   };
 
@@ -165,7 +168,7 @@ export default function ListingDetail(): ReactElement {
       }
       nav(`/chat/${conv.id}`);
     } catch (e) {
-      alert((e as Error).message);
+      toastError(e);
     } finally {
       setInterestBusy(false);
     }
@@ -176,7 +179,7 @@ export default function ListingDetail(): ReactElement {
     if (!guard()) return;
     const price = Math.round(Number(offerPrice.replace(/\s/g, "")));
     if (!Number.isFinite(price) || price < 1) {
-      alert("Zadejte nabízenou cenu v Kč.");
+      toast("Zadejte nabízenou cenu v Kč.", "error");
       return;
     }
     setOfferBusy(true);
@@ -186,7 +189,7 @@ export default function ListingDetail(): ReactElement {
       await api.sendMessage(conv.id, offerMessage(item, price));
       nav(`/chat/${conv.id}`);
     } catch (e) {
-      alert((e as Error).message);
+      toastError(e);
     } finally {
       setOfferBusy(false);
     }
@@ -199,36 +202,35 @@ export default function ListingDetail(): ReactElement {
   };
 
   const remove = async () => {
-    if (!confirm("Opravdu smazat inzerát?")) return;
     try {
       await api.deleteListing(item.id);
       nav("/");
     } catch (e) {
-      alert((e as Error).message);
+      toastError(e);
     }
   };
 
   const report = async () => {
     if (!reportReason.trim()) {
-      alert("Napište důvod hlášení.");
+      toast("Napište důvod hlášení.", "error");
       return;
     }
     try {
       await api.report("listing", item.id, reportReason.trim());
       setReportReason("");
-      alert("Hlášení odesláno. Děkujeme.");
+      toast("Hlášení odesláno. Děkujeme.", "success");
     } catch (e) {
-      alert((e as Error).message);
+      toastError(e);
     }
   };
 
   const sendReview = async () => {
     if (!chosenTx) {
-      alert("Vyberte nákup.");
+      toast("Vyberte nákup.", "error");
       return;
     }
     if (!reviewText.trim()) {
-      alert("Napište text recenze.");
+      toast("Napište text recenze.", "error");
       return;
     }
     try {
@@ -237,13 +239,13 @@ export default function ListingDetail(): ReactElement {
       await load();
       if (user) await loadEligible(item.id, user.id);
     } catch (e) {
-      alert((e as Error).message);
+      toastError(e);
     }
   };
 
   const sendDispute = async (reviewId: number) => {
     if (disputeReason.trim().length < 10) {
-      alert("Napište důvod námitky (alespoň 10 znaků).");
+      toast("Napište důvod námitky (alespoň 10 znaků).", "error");
       return;
     }
     try {
@@ -251,9 +253,9 @@ export default function ListingDetail(): ReactElement {
       setDisputeFor(null);
       setDisputeReason("");
       await load();
-      alert("Námitka odeslána. Administrátor ji posoudí.");
+      toast("Námitka odeslána. Administrátor ji posoudí.", "success");
     } catch (e) {
-      alert((e as Error).message);
+      toastError(e);
     }
   };
 
@@ -412,7 +414,7 @@ export default function ListingDetail(): ReactElement {
                   Duplikovat inzerát
                 </Link>
                 <button
-                  onClick={() => void remove()}
+                  onClick={() => setConfirmDelete(true)}
                   className="w-full bg-brand hover:bg-branddark text-white rounded-lg py-2.5 font-semibold"
                 >
                   Smazat inzerát
@@ -507,7 +509,7 @@ export default function ListingDetail(): ReactElement {
                           void api
                             .respondToReview(r.id, (responseDrafts[r.id] ?? "").trim())
                             .then(load)
-                            .catch((e: Error) => alert(e.message));
+                            .catch((e: Error) => toastError(e));
                         }}
                         className="border border-navy text-navy rounded px-3 py-1.5 text-sm font-semibold hover:bg-navy hover:text-white"
                       >
@@ -630,6 +632,15 @@ export default function ListingDetail(): ReactElement {
           </div>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={confirmDelete}
+        title="Opravdu smazat inzerát?"
+        confirmLabel="Smazat inzerát"
+        danger
+        onConfirm={() => { setConfirmDelete(false); void remove(); }}
+        onCancel={() => setConfirmDelete(false)}
+      />
     </div>
   );
 }

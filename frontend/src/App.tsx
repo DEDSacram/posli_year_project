@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider, useAuth } from "./auth";
 import { AlertsProvider } from "./alerts";
 import Layout from "./components/Layout";
+import { ToastHost } from "./components/toast";
 import Home from "./pages/Home";
 import Search from "./pages/Search";
 import ListingDetail from "./pages/ListingDetail";
@@ -31,6 +32,7 @@ function Shell(): React.ReactElement {
   const { user } = useAuth();
   return (
     <AlertsProvider user={user}>
+      <ToastHost />
       <Layout>
         <Suspense fallback={<Loading />}>
           <Routes>

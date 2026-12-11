@@ -3,6 +3,7 @@ import {
 } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api";
+import { toastError } from "../components/toast";
 import { useAuth } from "../auth";
 import type { Listing } from "../types";
 import ListingCard from "../components/ListingCard";
@@ -45,7 +46,7 @@ export function useBuy(): (item: Listing) => Promise<void> {
         }
         nav(`/chat/${conv.id}`);
       } catch (e) {
-        alert((e as Error).message);
+        toastError(e);
       }
     },
     [user, nav],
@@ -73,7 +74,7 @@ export function useContact(): (item: Listing) => Promise<void> {
         }
         nav(`/chat/${conv.id}`);
       } catch (e) {
-        alert((e as Error).message);
+        toastError(e);
       }
     },
     [user, nav],
