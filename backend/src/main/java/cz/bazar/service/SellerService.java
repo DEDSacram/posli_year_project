@@ -66,10 +66,7 @@ public class SellerService {
   }
 
   private void validateForType(String type, SellerTaxProfile p) {
-    // Jedno dešifrování (dřív se volalo 2× — decrypt může být hovor do Vaultu,
-    // DEK se sice drží v cache, ale duplicitní volání je zbytečné).
-    String ico = p.getIco() == null ? null : crypto.decrypt(p.getIco());
-    boolean hasIco = ico != null && !ico.isBlank();
+    boolean hasIco = hasRealText(p.getIco());
     boolean hasDoc = p.getIdDoc() != null && p.getIdDoc().length > 0;
     if ("trader".equals(type)) {
       if (!hasIco || !hasDoc || !p.isSelfCert()) {
@@ -77,10 +74,25 @@ public class SellerService {
             "Obchodník musí mít IČO, kopii dokladu a čestné prohlášení.");
       }
     }
-    if (p.getFullName() == null || p.getIban() == null) {
+    if (!hasCompleteCoreFields(p)) {
       throw ApiException.unprocessable("DAC7_PROFILE_REQUIRED",
           "Doplňte daňový profil (jméno, datum narození, adresa, IBAN).");
     }
+  }
+
+  /** Všechna povinná DAC7 pole vyplněná neprázdnou reálnou hodnotou. */
+  private boolean hasCompleteCoreFields(SellerTaxProfile p) {
+    return hasRealText(p.getFullName()) && hasRealText(p.getDateOfBirth())
+        && hasRealText(p.getStreet()) && hasRealText(p.getCity())
+        && hasRealText(p.getPostalCode()) && hasRealText(p.getCountry())
+        && hasRealText(p.getIban());
+  }
+
+  /** Legacy placeholder "—" (z nahrávání dokladu před profilem) se počítá jako chybějící. */
+  private boolean hasRealText(byte[] encrypted) {
+    if (encrypted == null || encrypted.length == 0) return false;
+    String v = crypto.decrypt(encrypted);
+    return v != null && !v.isBlank() && !"—".equals(v.trim());
   }
 
   @Transactional
@@ -98,14 +110,8 @@ public class SellerService {
         np.setUserId(me.getId());
         return np;
       });
-      // minimalni profil kdyz jeste neexistuje (sifrovane placeholdery se doplni pres seller-info)
-      if (p.getFullName() == null) p.setFullName(crypto.encrypt("—"));
-      if (p.getDateOfBirth() == null) p.setDateOfBirth(crypto.encrypt("—"));
-      if (p.getStreet() == null) p.setStreet(crypto.encrypt("—"));
-      if (p.getCity() == null) p.setCity(crypto.encrypt("—"));
-      if (p.getPostalCode() == null) p.setPostalCode(crypto.encrypt("—"));
-      if (p.getCountry() == null) p.setCountry(crypto.encrypt("—"));
-      if (p.getIban() == null) p.setIban(crypto.encrypt("—"));
+      // Profil může vzniknout jen s dokladem (daňové údaje se doplní přes seller-info).
+      // Žádné placeholdery: "vyplněné" pole nesmí projít validací ani do DAC7 výkazu.
       // DOKLAD TOTOŽNOSTI SE ULOŽÍ ZŠIFROVANĚ (dřív plaintext — chyba; GDPR/DAC7).
       p.setIdDoc(crypto.encryptBytes(file.getBytes()));
       // Nový doklad vždy znovu putuje k ověření administrátorem (DSA).
@@ -172,13 +178,13 @@ public class SellerService {
   /** Blokace publikovani dle navrhu (viz README.md): bez DAC7 profilu nelze publikovat. */
   public void requirePublishable(User seller) {
     SellerTaxProfile p = profiles.findById(seller.getId()).orElse(null);
-    if (p == null || p.getFullName() == null || p.getIban() == null) {
+    if (p == null || !hasCompleteCoreFields(p)) {
       throw ApiException.unprocessable("DAC7_PROFILE_REQUIRED",
           "Pro publikaci doplňte daňový profil (jméno, datum narození, adresa, IBAN).");
     }
     if ("trader".equals(seller.getSellerType())) {
-      String ico = p.getIco() == null ? "" : String.valueOf(crypto.decrypt(p.getIco()));
-      if (ico.isBlank() || p.getIdDoc() == null || !p.isSelfCert()) {
+      boolean hasDoc = p.getIdDoc() != null && p.getIdDoc().length > 0;
+      if (!hasRealText(p.getIco()) || !hasDoc || !p.isSelfCert()) {
         throw ApiException.unprocessable("DAC7_PROFILE_REQUIRED",
             "Obchodník musí mít IČO, doklad totožnosti a čestné prohlášení.");
       }
@@ -255,8 +261,6 @@ public class SellerService {
   }
 
   private boolean hasText(byte[] encrypted) {
-    if (encrypted == null || encrypted.length == 0) return false;
-    String v = crypto.decrypt(encrypted);
-    return v != null && !v.isBlank();
+    return hasRealText(encrypted);
   }
 }

@@ -119,9 +119,10 @@ public class AdminController {
 
   // ---------- daňové výkazy (DAC7) ----------
 
-  /** Souhrn za rok v JSON — pro dashboard administrace. */
+  /** Souhrn za rok v JSON — pro dashboard administrace. Obsahuje daňové údaje, proto se audituje. */
   @GetMapping("/dac7/summary")
   public Map<String, Object> dac7Summary(@RequestParam int year) {
+    audit.log(current.require().getId(), "DAC7_SUMMARY_READ", "dac7", (long) year);
     return dac7.summary(year);
   }
 
@@ -151,16 +152,20 @@ public class AdminController {
       res.sendError(400, "Neplatný formát.");
       return;
     }
+    // Výkaz obsahuje DIČ/IČO/IBAN — každé stažení jde do auditu.
+    audit.log(current.require().getId(), "DAC7_EXPORT_DOWNLOAD", "dac7", (long) year);
     String suffix = detail ? "-sales" : "";
+    var writer = res.getWriter();
     if ("xml".equals(f)) {
       res.setContentType("application/xml");
       res.setHeader("Content-Disposition", "attachment; filename=\"dac7-" + year + suffix + ".xml\"");
-      res.getWriter().write(detail ? dac7.exportSalesXml(year) : dac7.exportXml(year));
+      if (detail) dac7.writeSalesXml(year, writer); else dac7.writeXml(year, writer);
     } else {
       res.setContentType("text/csv");
       res.setHeader("Content-Disposition", "attachment; filename=\"dac7-" + year + suffix + ".csv\"");
-      res.getWriter().write(detail ? dac7.exportSalesCsv(year) : dac7.exportCsv(year));
+      if (detail) dac7.writeSalesCsv(year, writer); else dac7.writeCsv(year, writer);
     }
+    writer.flush();
   }
 
   // ---------- správa šifrování (DEK/KEK) ----------

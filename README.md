@@ -669,8 +669,11 @@ Skupina vyžaduje roli `ADMIN`:
 | POST | `/admin/encryption/rotate-dek` | Rotace DEK: nový aktivní DEK, starý se archivuje; staré bloby zůstávají čitelné přes `key_id`; audituje se |
 
 Reportovatelný prodejce: **30 a více prodejů** nebo **50 000 Kč a více** obratu
-v daném roce (orientační práh 2 000 €). CSV odděluje sloupce středníkem a
-escapuje ho; XML escapuje značky.
+v daném roce (orientační práh 2 000 €). CSV odděluje sloupce středníkem,
+hodnoty s oddělovačem/uvozovkami cituje dle RFC 4180 a neutralizuje hodnoty
+začínající `= + - @` (proti formula injection); XML escapuje značky a odstraňuje
+neplatné řídicí znaky. Stažení výkazu i čtení souhrnu se zapisují do audit logu;
+výkaz se streamuje přímo do odpovědi.
 
 ### Veřejné endpointy
 
@@ -723,8 +726,10 @@ registruje jednotlivé změny:
 | `V9__withdrawal` | Stav `withdrawn` v transakcích + čas a důvod odstoupení |
 | `V10__admin_governance` | `users.blocked_at`, `users.block_reason`, indexy pro čtení auditu |
 | `V11__data_encryption_keys` | Tabulka `data_encryption_keys` — zabalené DEK pro envelope šifrování |
+| `V12__refresh_tokens` | Evidence rotujících refresh tokenů (jen hashe) |
+| `V13__nullable_tax_profile` | Jádrová pole `seller_tax_profile` smí být dočasně prázdná (profil vzniká před vyplněním) |
 
-Přidání migrace: nový `V12__nazev.sql` + `changeSet` v masteru. Změny už
+Přidání migrace: nový `V14__nazev.sql` + `changeSet` v masteru. Změny už
 nasazené migrace se upravovat nesmějí — `checksum` by rozdíl odhalil.
 
 ### Tabulky

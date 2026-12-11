@@ -79,14 +79,14 @@ Documentation drift that the 2026-12-11 unification already fixed in
 
 ### Backend correctness & integrity
 
-- [ ] **DAC7 profile bypass via placeholder fields.** `SellerService.java:102-108`
+- [x] **DAC7 profile bypass via placeholder fields.** `SellerService.java:102-108`
   fills missing tax-profile fields with encrypted `"—"`; `requirePublishable:175`
   and `validateForType:80` only test for `null`, so uploading any ID document
   lets a seller publish with no real name/address/IBAN — and `"—"` lands in the
   official DAC7 export (`Dac7Service.java:81-84`). `validateForType` never
   checks DOB/street/city/postal/country despite its error text. → Drop
   placeholders; validate non-blank decrypted values for all DAC7 fields.
-- [ ] **DAC7 exports are not audit-logged.** `AdminController.java:132-164`
+- [x] **DAC7 exports are not audit-logged.** `AdminController.java:132-164`
   writes full IBAN/tax-ID exports with no `audit.log` call (encryption and
   moderation endpoints do audit). Docs claim "každé stažení exportu je
   evidováno". → Audit every summary/export (admin, year, format, detail).
@@ -228,7 +228,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
   as "was plaintext" (corrupt ciphertext would be silently re-encrypted).
   → Real JSON library, prod profile refuses DEGRADED, fail loudly on
   undecryptable legacy docs, document HTTPS/private-net exception.
-- [ ] **DAC7 CSV injection + corruption.** `Dac7Service.esc:194-196` replaces
+- [x] **DAC7 CSV injection + corruption.** `Dac7Service.esc:194-196` replaces
   `;` (corrupting names) and doesn't neutralize leading `= + - @` (spreadsheet
   formula injection when an admin opens the export); XML escaper (`:199-202`)
   doesn't strip invalid XML control chars; exports built as whole strings.

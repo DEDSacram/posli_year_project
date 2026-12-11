@@ -18,23 +18,25 @@ public class SellerTaxProfile {
   @Id
   @Column(name = "user_id")
   private Long userId;
-  @Column(name = "full_name", nullable = false)
+  // Jádrová DAC7 pole jsou nullable (V13): profil může vzniknout nahráním
+  // dokladu dřív, než prodejce údaje vyplní; úplnost hlídá SellerService.
+  @Column(name = "full_name")
   private byte[] fullName;
-  @Column(name = "date_of_birth", nullable = false)
+  @Column(name = "date_of_birth")
   private byte[] dateOfBirth;
-  @Column(nullable = false)
+  @Column
   private byte[] street;
-  @Column(nullable = false)
+  @Column
   private byte[] city;
-  @Column(name = "postal_code", nullable = false)
+  @Column(name = "postal_code")
   private byte[] postalCode;
-  @Column(nullable = false)
+  @Column
   private byte[] country;
   @Column(name = "tax_id")
   private byte[] taxId;
   @Column
   private byte[] ico;
-  @Column(nullable = false)
+  @Column
   private byte[] iban;
   @Column(name = "self_cert", nullable = false)
   private boolean selfCert = false;
