@@ -297,7 +297,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
   OkHttp+Retrofit each; `MoreFragment.kt:55,78` on every save/`onResume`;
   adapters cache stale `baseUrl()`, `FeedFragment.kt:104`).
   → Singleton client from `applicationContext`.
-- [ ] **Android images never send `Authorization`.** `ImageLoader.kt:89-120`:
+- [x] **Android images never send `Authorization`.** `ImageLoader.kt:89-120`:
   bare `HttpURLConnection`, full `readBytes()` before decode/downscale.
   Completed-listing images 404 for strangers on web too unless fetched with
   token (`api.ts:265-285`) — Android just shows silent placeholders.

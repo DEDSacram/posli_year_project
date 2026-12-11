@@ -21,7 +21,7 @@ import cz.bazar.android.util.Ui
 /** Řádek inzerátu v seznamech (feed / hledání / oblíbené). */
 class ListingAdapter(
     context: Context,
-    private val base: String,
+    private val client: BazarClient,
     private val onPick: (JsonObject) -> Unit,
 ) : BaseAdapter() {
 
@@ -61,8 +61,8 @@ class ListingAdapter(
         if (images.isNotEmpty()) {
             val listingId = J.lng(item, "id")
             val imageId = J.lng(images[0], "id")
-            val imageUrl = ImageLoader.url(base, listingId, imageId)
-            ImageLoader.load(thumb, imageUrl)
+            val imageUrl = ImageLoader.url(client.baseUrl(), listingId, imageId)
+            ImageLoader.load(thumb, imageUrl, client)
         } else {
             thumb.tag = null
             thumb.setImageResource(android.R.color.darker_gray)
@@ -101,7 +101,7 @@ class FeedFragment : androidx.fragment.app.Fragment() {
         progress = view.findViewById(R.id.progress)
         empty = view.findViewById(R.id.empty)
 
-        adapter = ListingAdapter(requireContext(), client.baseUrl()) { item ->
+        adapter = ListingAdapter(requireContext(), client) { item ->
             DetailActivity.open(requireContext(), J.lng(item, "id"))
         }
 

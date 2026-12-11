@@ -87,7 +87,7 @@ class SearchFragment : Fragment() {
             SORT_LABELS,
         )
 
-        adapter = ListingAdapter(requireContext(), client.baseUrl()) { item ->
+        adapter = ListingAdapter(requireContext(), client) { item ->
             DetailActivity.open(requireContext(), J.lng(item, "id"))
         }
 
