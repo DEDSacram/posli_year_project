@@ -89,6 +89,48 @@ class AuthServiceTest {
   }
 
   @Test
+  void neznamy_email_ma_obecne_invalid_credentials_a_porovna_heslo_dum() {
+    when(users.findByEmailIgnoreCase("nikdo@x.cz")).thenReturn(Optional.empty());
+    when(encoder.matches(any(), any())).thenReturn(false);
+
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+        () -> auth.login(new LoginRequest("nikdo@x.cz", "heslo-1234"), "1.2.3.4"))
+        .isInstanceOfSatisfying(cz.bazar.exception.ApiException.class,
+            e -> org.assertj.core.api.Assertions.assertThat(e.getCode()).isEqualTo("INVALID_CREDENTIALS"));
+    verify(encoder).matches(eq("heslo-1234"), eq("hash")); // dummy hash z encode()
+  }
+
+  @Test
+  void blokovany_uzivatel_se_spatnym_heslem_neni_odhalen() {
+    User blocked = new User();
+    blocked.setId(4L);
+    blocked.setEmail("b@x.cz");
+    blocked.setBlockedAt(java.time.OffsetDateTime.now());
+    when(users.findByEmailIgnoreCase("b@x.cz")).thenReturn(Optional.of(blocked));
+    when(encoder.matches(any(), any())).thenReturn(false);
+
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+        () -> auth.login(new LoginRequest("b@x.cz", "spatne-1234"), "1.2.3.4"))
+        .isInstanceOfSatisfying(cz.bazar.exception.ApiException.class,
+            e -> org.assertj.core.api.Assertions.assertThat(e.getCode()).isEqualTo("INVALID_CREDENTIALS"));
+  }
+
+  @Test
+  void blokovany_uzivatel_se_spravnym_heslem_dostane_account_blocked() {
+    User blocked = new User();
+    blocked.setId(4L);
+    blocked.setEmail("b@x.cz");
+    blocked.setBlockedAt(java.time.OffsetDateTime.now());
+    when(users.findByEmailIgnoreCase("b@x.cz")).thenReturn(Optional.of(blocked));
+    when(encoder.matches(any(), any())).thenReturn(true);
+
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+        () -> auth.login(new LoginRequest("b@x.cz", "heslo-1234"), "1.2.3.4"))
+        .isInstanceOfSatisfying(cz.bazar.exception.ApiException.class,
+            e -> org.assertj.core.api.Assertions.assertThat(e.getCode()).isEqualTo("ACCOUNT_BLOCKED"));
+  }
+
+  @Test
   void odebrany_admin_se_pri_prihlaseni_znovu_nepovysuje_pres_email() {
     User demoted = new User();
     demoted.setId(9L);

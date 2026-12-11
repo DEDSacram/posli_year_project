@@ -123,7 +123,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
 - [x] **Expired/malformed refresh token returns HTTP 500.** `AuthService.java:67`
   lets JJWT exceptions fall into the generic handler → `500 INTERNAL_ERROR`
   instead of documented `401 INVALID_TOKEN`. → Catch and map to 401.
-- [ ] **Login leaks account state.** `AuthService.java:49-59` returns distinct
+- [x] **Login leaks account state.** `AuthService.java:49-59` returns distinct
   `ACCOUNT_DELETED`/`ACCOUNT_BLOCKED` **before** password verification, and
   unknown e-mails skip BCrypt — unauthenticated enumeration + timing channel.
   → Generic `INVALID_CREDENTIALS` externally (log real reason), dummy BCrypt
