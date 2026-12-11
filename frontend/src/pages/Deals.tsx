@@ -7,7 +7,7 @@ import { useAuth } from "../auth";
 import { useAlerts } from "../alerts";
 import type { DealOverview, SaleTransaction, WithdrawalRights } from "../types";
 import { ErrorBox } from "./Auth";
-import { Stars } from "../components/widgets";
+import { Stars, bustUserCaches } from "../components/widgets";
 
 type Role = "all" | "buyer" | "seller";
 
@@ -121,6 +121,8 @@ export default function Deals(): ReactElement {
       return;
     }
     await act(() => api.reviewTransaction(id, reviewStars, reviewText.trim()), "Recenze odeslána.");
+    const tx = items.find((t) => t.id === id);
+    if (tx) bustUserCaches(tx.sellerId);
     setReviewFor(null);
     setReviewText("");
     setReviewStars(5);

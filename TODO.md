@@ -282,7 +282,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
   in-flight guard/abort/backoff. Chat shows only newest ≤20 messages, no
   load-older (`Chat.tsx:75-94`). → Server-side unread-summary endpoint,
   batching, overlap guard, cursor paging in UI.
-- [ ] **Permanent module caches go stale / cache failures.**
+- [x] **Permanent module caches go stale / cache failures.**
   `widgets.tsx:7-32` rating/badge caches never invalidated; `Chat.tsx:10-39`
   caches fallback `#id` names forever after a transient failure;
   `interest.tsx:8,41-43` never expires. → TTL + invalidate on mutation; don't

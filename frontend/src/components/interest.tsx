@@ -1,15 +1,16 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
+import { createTtlCache } from "../cache";
 
 /**
  * Počet zájemců o inzerát (GET /chat/interest?listingId=). Veřejný endpoint,
- * výsledek držíme v paměti, aby se nestahoval znovu pro každou kartu.
+ * výsledek držíme v paměti (TTL 30 s), aby se nestahoval znovu pro každou kartu.
  */
-const cache = new Map<number, number>();
+const cache = createTtlCache<number>(30_000);
 
 export function useInterestCount(listingId: number | null): number | null {
   const [count, setCount] = useState<number | null>(
-    listingId != null && cache.has(listingId) ? (cache.get(listingId) as number) : null,
+    listingId != null ? (cache.get(listingId) ?? null) : null,
   );
 
   useEffect(() => {
