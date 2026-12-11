@@ -277,7 +277,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
   `Search.tsx:67-82`: effect syncs only `q/category` state, `run()` fires once
   on mount; searching from the header while already on `/hledat` updates the
   input, not the results. → Derive from `useSearchParams`, drop eslint-disables.
-- [ ] **Alerts polling is an N+1 storm.** `alerts.tsx:65-96,111-118`: every 20 s,
+- [x] **Alerts polling is an N+1 storm.** `alerts.tsx:65-96,111-118`: every 20 s,
   per conversation sequentially `messages` + `profile` + `listing`, no
   in-flight guard/abort/backoff. Chat shows only newest ≤20 messages, no
   load-older (`Chat.tsx:75-94`). → Server-side unread-summary endpoint,

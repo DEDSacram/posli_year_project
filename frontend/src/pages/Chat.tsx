@@ -13,29 +13,31 @@ const titleCache = new Map<number, string>();
 async function resolveName(userId: number): Promise<string> {
   const cached = nameCache.get(userId);
   if (cached) return cached;
-  let name = `#${userId}`;
   try {
     const u = await api.profile(userId);
-    name = u.displayName || name;
+    if (u.displayName) {
+      nameCache.set(userId, u.displayName);
+      return u.displayName;
+    }
   } catch {
-    /* jméno neznáme */
+    /* jméno neznáme — necacheovat, zkusí se to příště */
   }
-  nameCache.set(userId, name);
-  return name;
+  return `#${userId}`;
 }
 
 async function resolveTitle(listingId: number): Promise<string> {
   const cached = titleCache.get(listingId);
   if (cached) return cached;
-  let title = `inzerát #${listingId}`;
   try {
     const l = await api.listing(listingId);
-    title = l.title || title;
+    if (l.title) {
+      titleCache.set(listingId, l.title);
+      return l.title;
+    }
   } catch {
-    /* nadpis neznáme */
+    /* nadpis neznáme — necacheovat */
   }
-  titleCache.set(listingId, title);
-  return title;
+  return `inzerát #${listingId}`;
 }
 
 const QUICK_REPLIES: readonly string[] = [
@@ -56,6 +58,9 @@ export default function Chat(): ReactElement | null {
   const [names, setNames] = useState<Record<number, string>>({});
   const [titles, setTitles] = useState<Record<number, string>>({});
   const [msgs, setMsgs] = useState<ChatMessage[]>([]);
+  const [hasOlder, setHasOlder] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const skipScrollRef = useRef(false);
   const [draft, setDraft] = useState("");
   const bottom = useRef<HTMLDivElement>(null);
 
@@ -95,6 +100,7 @@ export default function Chat(): ReactElement | null {
       .then((p) => {
         const arr = [...(p.data ?? [])].reverse();
         setMsgs(arr);
+        setHasOlder(p.nextCursor != null);
         const last = arr[arr.length - 1];
         if (last) {
           markConversationSeen(Number(id), last.id);
@@ -105,8 +111,31 @@ export default function Chat(): ReactElement | null {
   }, [id, user, markConversationSeen, refresh]);
 
   useEffect(() => {
+    if (skipScrollRef.current) {
+      skipScrollRef.current = false;
+      return;
+    }
     bottom.current?.scrollIntoView({ behavior: "smooth" });
   }, [msgs]);
+
+  const loadOlder = async () => {
+    if (!id || loadingOlder || !msgs.length) return;
+    setLoadingOlder(true);
+    skipScrollRef.current = true;
+    try {
+      const p = await api.messages(Number(id), msgs[0].id);
+      const older = [...(p.data ?? [])].reverse();
+      setMsgs((prev) => {
+        const seen = new Set(prev.map((m) => m.id));
+        return [...older.filter((m) => !seen.has(m.id)), ...prev];
+      });
+      setHasOlder(p.nextCursor != null);
+    } catch {
+      /* starší zprávy se nepodařilo načíst */
+    } finally {
+      setLoadingOlder(false);
+    }
+  };
 
   if (!user) return null;
 
@@ -166,6 +195,16 @@ export default function Chat(): ReactElement | null {
             )}
 
             <div className="flex-1 flex flex-col gap-2 overflow-y-auto mb-3">
+              {hasOlder && (
+                <button
+                  type="button"
+                  onClick={() => void loadOlder()}
+                  disabled={loadingOlder}
+                  className="self-center border border-gray-300 rounded-full px-4 py-1 text-sm hover:border-navy disabled:opacity-50"
+                >
+                  {loadingOlder ? "Načítám…" : "Načíst starší zprávy"}
+                </button>
+              )}
               {msgs.map((m) => (
                 <div
                   key={m.id}

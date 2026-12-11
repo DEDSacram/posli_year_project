@@ -1,5 +1,6 @@
 import type {
   AdminUser, ApiErrorBody, AuditEntry, AuthResponse, Badges, ChatMessage, Consent, Conversation,
+  ConversationSummary,
   Dac7Status, Dac7Summary, DealOverview, Dispute, GeoPlace, Listing, ListingImage, ListingPayload,
   ModerationReport, Notification, Page, PendingVerification, Rating, Report,
   Review, RightsInfo, SaleTransaction, Tokens, UserProfile, VerificationState,
@@ -259,6 +260,9 @@ export const api = {
 
   // ---------- chat ----------
   conversations: () => request<Page<Conversation>>("/chat/conversations", { auth: true }),
+  conversationSummary: () =>
+    request<{ data: ConversationSummary[] }>("/chat/conversations/summary", { auth: true })
+      .then((r) => r.data ?? []),
   conversation: (listingId: number) =>
     request<Conversation>("/chat/conversations", { method: "POST", body: { listingId }, auth: true }),
   messages: (conversationId: Id, cursor?: number | null) =>
