@@ -45,19 +45,34 @@ public class AuthService {
     return new AuthResponse(u.getId(), issued.accessToken(), issued.refreshToken());
   }
 
+  /** Hash pro porovnání u neexistujících účtů — srovná časovou náročnost s reálným účtem. */
+  private volatile String dummyHash;
+
+  private String dummyHash() {
+    String h = dummyHash;
+    if (h == null) {
+      h = passwordEncoder.encode("dummy-password-for-timing");
+      dummyHash = h;
+    }
+    return h;
+  }
+
   public AuthResponse login(LoginRequest r, String ip) {
     rateLimiter.check(ip);
-    User u = users.findByEmailIgnoreCase(r.email())
-        .orElseThrow(() -> ApiException.unauthorized("INVALID_CREDENTIALS", "Neplatný e-mail nebo heslo."));
-    // Přihlášení neprochází AuthenticationManagerem, proto stav účtu kontrolujeme zde.
+    User u = users.findByEmailIgnoreCase(r.email()).orElse(null);
+    // Heslo ověříme VŽDY (i pro neexistující e-mail — dummy hash), jinak by
+    // odpověď prozrazovala existenci/stav účtu a časování by umožňovalo enumeraci.
+    boolean passwordOk = passwordEncoder.matches(r.password(),
+        u == null ? dummyHash() : u.getPasswordHash());
+    if (u == null || !passwordOk) {
+      throw ApiException.unauthorized("INVALID_CREDENTIALS", "Neplatný e-mail nebo heslo.");
+    }
+    // Teprve po prokázání hesla smí odpověď odhalit stav účtu.
     if (u.getDeletedAt() != null) {
       throw ApiException.unauthorized("ACCOUNT_DELETED", "Účet byl smazán.");
     }
     if (u.isBlocked()) {
       throw ApiException.forbidden("ACCOUNT_BLOCKED", "Účet byl zablokován administrátorem.");
-    }
-    if (!passwordEncoder.matches(r.password(), u.getPasswordHash())) {
-      throw ApiException.unauthorized("INVALID_CREDENTIALS", "Neplatný e-mail nebo heslo.");
     }
     var issued = refreshTokens.issue(u);
     return new AuthResponse(u.getId(), issued.accessToken(), issued.refreshToken());
