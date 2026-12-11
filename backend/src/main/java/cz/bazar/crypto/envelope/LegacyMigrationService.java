@@ -116,19 +116,25 @@ public class LegacyMigrationService {
       // id_doc_bytea: dosud se UKLÁDAL PLAINTEXT (chyba) — nebo je už envelope.
       byte[] doc = p.getIdDoc();
       if (doc != null && doc.length > 0 && !envelope.isEnvelope(doc)) {
-        if (legacyCrypto.isAvailable()) {
+        if (looksPlaintext(doc)) {
+          // Rozpoznatelný plaintext (PDF/PNG/JPEG/GIF hlavička) → zašifrovat.
+          p.setIdDoc(envelope.encryptBytes(doc));
+          encryptedIdDocs++;
+          dirty = true;
+        } else if (legacyCrypto.isAvailable()) {
           try {
-            p.setIdDoc(envelope.encrypt(legacyCrypto.decrypt(doc)));
+            // Binární cesta — nikdy přes String (poškodila by PDF/PNG bajty).
+            p.setIdDoc(envelope.encryptBytes(legacyCrypto.decryptBytes(doc)));
             encryptedIdDocs++;
             dirty = true;
-            continue;
-          } catch (Exception ignored) {
-            // není to legacy šifra → pravděpodobně plaintext doklad, viz níže
+          } catch (Exception e) {
+            // Nerozluštěný blob NEHÁDÁME na plaintext — poškození by bylo tiché.
+            failed++;
+            log.warn("Doklad profilu userId={} se nepodařilo migrovat — ponechán beze změny.", p.getUserId());
           }
+        } else {
+          unmigratableNoLegacyKey++;
         }
-        p.setIdDoc(envelope.encryptBytes(doc)); // plaintext → zašifrovat
-        encryptedIdDocs++;
-        dirty = true;
       }
 
       if (dirty) {
@@ -143,6 +149,15 @@ public class LegacyMigrationService {
     res.put("unmigratableNoLegacyKey", unmigratableNoLegacyKey);
     res.put("failed", failed);
     return res;
+  }
+
+  /** Je blob rozpoznatelně plaintext doklad (PDF/PNG/JPEG/GIF hlavička)? */
+  static boolean looksPlaintext(byte[] doc) {
+    if (doc == null || doc.length < 4) return false;
+    if (doc[0] == '%' && doc[1] == 'P' && doc[2] == 'D' && doc[3] == 'F') return true;
+    if (doc[0] == (byte) 0x89 && doc[1] == 'P' && doc[2] == 'N' && doc[3] == 'G') return true;
+    if (doc[0] == (byte) 0xFF && doc[1] == (byte) 0xD8 && doc[2] == (byte) 0xFF) return true;
+    return doc[0] == 'G' && doc[1] == 'I' && doc[2] == 'F' && doc[3] == '8';
   }
 
   /** Stav pro admin: kolik polí zbývá v legacy formátu (cíl je 0). */

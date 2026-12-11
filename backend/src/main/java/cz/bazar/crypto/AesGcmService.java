@@ -22,7 +22,7 @@ import java.util.Base64;
  *       které envelope šifrování používá,</li>
  *   <li><b>legacy dešifrování</b> instancí s globálním klíčem z {@code app.tax-key}
  *       ({@code TAX_ENCRYPTION_KEY}) — slouží výhradně k migraci starých dat na DEK.
- *       Po ověření migrace se odebere i s {@code LEGACY_DEV_KEY}.</li>
+ *       (dříve existující vývojový klíč v repozitáři byl odstraněn).</li>
  * </ul>
  */
 @Service
@@ -30,18 +30,7 @@ public class AesGcmService {
   public static final int IV_LEN = 12;
   public static final int TAG_BITS = 128;
 
-  /**
-   * Legacy vývojový klíč — jen pro dešifrování dat zašifrovaných před nastavením
-   * TAX_ENCRYPTION_KEY. POZOR: po migraci legacy dat (ověřeno 0 zbývajících polí)
-   * se tato větev i konstanta MAŽE (sekce 2.5 plánu envelope šifrování).
-   */
-  @Deprecated
-  private static final byte[] LEGACY_DEV_KEY =
-      "dev-only-32-byte-tax-key-1234567!".getBytes(StandardCharsets.UTF_8);
-
   private final SecretKeySpec key;           // null, pokud tax-key nebyl nastaven
-  private final SecretKeySpec legacyKey =
-      new SecretKeySpec(Arrays.copyOf(LEGACY_DEV_KEY, 32), "AES");
 
   private static byte[] toKeyBytes(String base64Key) {
     byte[] raw;
@@ -50,7 +39,11 @@ public class AesGcmService {
     } catch (IllegalArgumentException e) {
       raw = base64Key.getBytes(StandardCharsets.UTF_8);
     }
-    return Arrays.copyOf(raw, 32);
+    if (raw.length != 32) {
+      throw new IllegalStateException(
+          "TAX_ENCRYPTION_KEY musí mít přesně 32 bajtů (nyní " + raw.length + ").");
+    }
+    return raw;
   }
 
   /**
@@ -136,22 +129,27 @@ public class AesGcmService {
   }
 
   /**
-   * Legacy dešifrování globálním klíčem (TAX_ENCRYPTION_KEY, fallback starý
-   * vývojový klíč). Bude odstraněno po migraci dat.
+   * Legacy dešifrování globálním klíčem (TAX_ENCRYPTION_KEY). Bývalý vývojový
+   * klíč z repozitáře byl odstraněn — data jím zašifrovaná už nelze přečíst
+   * (šlo o veřejně známý klíč; produkční data jím nikdy neměla být šifrována).
    */
   @Deprecated
   public String decrypt(byte[] data) {
+    byte[] plain = decryptBytes(data);
+    return plain == null ? null : new String(plain, StandardCharsets.UTF_8);
+  }
+
+  /** Binární varianta legacy dešifrování (doklady — bez převodu přes String). */
+  @Deprecated
+  public byte[] decryptBytes(byte[] data) {
     if (data == null) return null;
     if (key == null) throw missingKey();
     try {
-      return decryptWith(data, key);
-    } catch (Exception first) {
-      // Data zašifrovaná starým vývojovým klíčem — zkusit legacy, pak selhat.
-      try {
-        return decryptWith(data, legacyKey);
-      } catch (Exception e) {
-        throw new IllegalStateException("Dešifrování selhalo.", first);
-      }
+      byte[] iv = Arrays.copyOf(data, IV_LEN);
+      byte[] ct = Arrays.copyOfRange(data, IV_LEN, data.length);
+      return decryptBytesWithKey(key.getEncoded(), iv, ct);
+    } catch (Exception e) {
+      throw new IllegalStateException("Dešifrování selhalo.", e);
     }
   }
 
@@ -160,9 +158,4 @@ public class AesGcmService {
         "Legacy klíč (TAX_ENCRYPTION_KEY) není nastaven — stará data nelze přečíst.");
   }
 
-  private static String decryptWith(byte[] data, SecretKeySpec k) throws Exception {
-    byte[] iv = Arrays.copyOf(data, IV_LEN);
-    byte[] ct = Arrays.copyOfRange(data, IV_LEN, data.length);
-    return decryptWithKey(k.getEncoded(), iv, ct);
-  }
 }
