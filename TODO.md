@@ -115,7 +115,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
   per-listing image cap; `sortOrder = existing.size()` races (`:162`).
   → Validate by magic bytes (drop WebP or add a decoder), reject on re-encode
   failure, read dimensions from the header first, cap count per listing.
-- [ ] **GDPR export is not "all personal data"; deletion leaves data live.**
+- [x] **GDPR export is not "all personal data"; deletion leaves data live.**
   `GdprService.exportMe:36-51` returns basics + consents + max 100 listings +
   favorite IDs — no tax profile, transactions, reviews, chat, reports. Docs
   promise "Export všech osobních údajů". `softDeleteMe:55-61` only renames +

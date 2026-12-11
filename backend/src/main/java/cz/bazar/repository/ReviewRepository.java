@@ -20,4 +20,6 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
   long countByRevieweeIdAndModerationStatus(Long revieweeId, String moderationStatus);
 
   List<Review> findByRevieweeIdOrderByIdDesc(Long revieweeId, Pageable p);
+
+  List<Review> findByReviewerIdOrderByIdDesc(Long reviewerId, Pageable p);
 }

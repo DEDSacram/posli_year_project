@@ -1455,8 +1455,11 @@ a jeho vyhotovení je v auditu.
 - **Export dat** — v *Můj účet → Moje data* dostanete všechny své údaje
   jedním souborem. Daňové údaje v exportu záměrně **nejsou**.
 - **Smazání účtu** — *Můj účet → Smazat účet*. Účet přestane fungovat
-  okamžitě. **Daňový profil zůstává archivovaný**, protože ho musíme
-  uchovat pro daňové hlášení (zákonná retence).
+  okamžitě, e-mail se anonymizuje (adresa se uvolní pro novou registraci),
+  aktivní inzeráty zmizí z nabídky a otevřené rezervace se zruší. Export před
+  smazáním obsahuje i vaše transakce, zprávy, hodnocení, hlášení a upozornění.
+  **Daňový profil zůstává archivovaný**, protože ho musíme uchovat pro daňové
+  hlášení (zákonná retence).
 - **Souhlasy** — cookies, analytiku a marketing řídíte sami; souhlas můžete
   kdykoli odebrat.
 - **Poloha** — přesné souřadnice zveřejníte jen tehdy, když to v inzerátu
@@ -1963,7 +1966,8 @@ je evidováno.
   zadržovací dobu.
 - **Retence po výmazu.** Daňový profil zůstává archivovaný, protože zákon
   o daních stanovuje delší zadržovací dobu než GDPR. Účet samotný je
-  nefunkční a nepřihlásitelný.
+  nefunkční a nepřihlásitelný; jeho e-mail se anonymizuje (`deleted-<id>@deleted.invalid`),
+  aktivní inzeráty se deaktivují a otevřené rezervace zruší (zápis do audit logu).
 - **Souhlasy se evidují.** Každé rozhodnutí o souhlasu je zapsáno do
   `consents` s časovým razítkem — doklad splnění informační povinnosti.
 - **Bez cookies před odsouhlasením.** Banner souhlasu je první věcí, kterou

@@ -11,4 +11,6 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
   long countByReporterIdAndStatus(Long reporterId, String status);
 
   long countByStatus(String status);
+
+  List<Report> findByReporterIdOrderByIdDesc(Long reporterId, Pageable pageable);
 }
