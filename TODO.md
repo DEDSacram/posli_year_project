@@ -200,7 +200,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
 - [ ] **Actuator details public.** `application.yml:38` `show-details: always`
   + unauthenticated `/actuator/health|info` (`SecurityConfig.java:51`).
   → `when-authorized`/`never`, restrict endpoints.
-- [ ] **Error contract leaks/breaks.** `GlobalExceptionHandler.java:41-45`
+- [x] **Error contract leaks/breaks.** `GlobalExceptionHandler.java:41-45`
   `printStackTrace(System.out)` instead of SLF4J; no handlers for malformed
   JSON, type mismatch (`/listings/abc`), missing params, oversized multipart
   (Tomcat's 5 MB limit fires before the service check → 500); auth entry point

@@ -13,7 +13,6 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.header.writers.ContentSecurityPolicyHeaderWriter;
 import org.springframework.web.cors.*;
@@ -35,6 +34,14 @@ public class SecurityConfig {
   @Bean
   public PasswordEncoder passwordEncoder() { return new BCryptPasswordEncoder(12); }
 
+  static void writeJsonError(jakarta.servlet.http.HttpServletResponse res, HttpStatus status,
+                             String code, String messageCs) throws java.io.IOException {
+    res.setStatus(status.value());
+    res.setContentType("application/json;charset=UTF-8");
+    String esc = messageCs.replace("\\", "\\\\").replace("\"", "\\\"");
+    res.getWriter().write("{\"code\":\"" + code + "\",\"messageCs\":\"" + esc + "\"}");
+  }
+
   @Bean
   public SecurityFilterChain chain(HttpSecurity http) throws Exception {
     http
@@ -42,8 +49,12 @@ public class SecurityConfig {
       .cors(c -> c.configurationSource(corsSource()))
       .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
       // Bez přihlášení vracíme 401 (ne Spring default 403), aby klient poznal,
-      // že chybí token, a ne že je token neplatný.
-      .exceptionHandling(e -> e.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
+      // že chybí token, a ne že je token neplatný. Tělo drží jednotný JSON tvar {code, messageCs}.
+      .exceptionHandling(e -> e
+        .authenticationEntryPoint((req, res, ex) ->
+            writeJsonError(res, HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Nejste přihlášeni."))
+        .accessDeniedHandler((req, res, ex) ->
+            writeJsonError(res, HttpStatus.FORBIDDEN, "FORBIDDEN", "Nemáte oprávnění k této akci.")))
       .headers(h -> h
         .contentSecurityPolicy(csp -> csp.policyDirectives("default-src 'self'; img-src 'self' data:; script-src 'self'"))
         .referrerPolicy(r -> r.policy(org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER)))
