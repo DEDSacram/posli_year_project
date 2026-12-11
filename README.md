@@ -734,8 +734,9 @@ registruje jednotlivé změny:
 | `V11__data_encryption_keys` | Tabulka `data_encryption_keys` — zabalené DEK pro envelope šifrování |
 | `V12__refresh_tokens` | Evidence rotujících refresh tokenů (jen hashe) |
 | `V13__nullable_tax_profile` | Jádrová pole `seller_tax_profile` smí být dočasně prázdná (profil vzniká před vyplněním) |
+| `V14__conversation_hidden` | `conversations.hidden_at` — moderátorské skrytí konverzace |
 
-Přidání migrace: nový `V14__nazev.sql` + `changeSet` v masteru. Změny už
+Přidání migrace: nový `V15__nazev.sql` + `changeSet` v masteru. Změny už
 nasazené migrace se upravovat nesmějí — `checksum` by rozdíl odhalil.
 
 ### Tabulky
@@ -2045,8 +2046,10 @@ Systém implementuje mechanismus oznamování a odstahování obsahu podle
   (`reports_status_idx`), u velkých platforem by následovalo časové
   pořadí.
 - **Rozhodnutí a odstranění.** `approve` (ponechat) nebo `remove`
-  (inzerát → `removed`, recenze → skrytá). **Každé rozhodnutí jde do auditu**
-  včetně toho, kdo ho vydal.
+  (inzerát → `removed`, recenze → skrytá, chat → konverzace skrytá přes
+  `hidden_at`). Rozhodnout lze jen o otevřeném hlášení (jinak
+  `409 REPORT_ALREADY_DECIDED`); hlášení neexistujícího obsahu vrací
+  `404 TARGET_NOT_FOUND`. **Každé rozhodnutí jde do auditu** včetně toho, kdo ho vydal.
 - **Uživatelská smlouva (podmínky užívání).** V tomto rozsahu neimplementováno;
   pro komerční provoz by byla podmínkou. Uvedeno jako známé omezení.
 

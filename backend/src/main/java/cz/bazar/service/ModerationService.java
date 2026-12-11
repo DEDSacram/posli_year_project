@@ -21,6 +21,7 @@ public class ModerationService {
   private final ReportRepository reports;
   private final ListingRepository listings;
   private final ReviewRepository reviews;
+  private final ConversationRepository conversations;
   private final CurrentUserService current;
   private final AuditService audit;
   private final ApiRateLimiter rateLimiter;
@@ -30,6 +31,7 @@ public class ModerationService {
   public Report report(ReportCreate r) {
     User me = current.require();
     rateLimiter.check("report:" + me.getId(), limits.getReport(), "Příliš mnoho hlášení. Zkuste to později.");
+    validateTargetExists(r);
     Report rep = new Report();
     rep.setTargetType(r.targetType());
     rep.setTargetId(r.targetId());
@@ -41,6 +43,20 @@ public class ModerationService {
     rep.setStatus("open");
     rep.setCreatedAt(OffsetDateTime.now());
     return reports.save(rep);
+  }
+
+  /** Cíl hlášení musí skutečně existovat — fronta nemá řešit neexistující obsah. */
+  private void validateTargetExists(ReportCreate r) {
+    String type = r.targetType() == null ? "" : r.targetType();
+    boolean exists = switch (type) {
+      case "listing" -> listings.existsById(r.targetId());
+      case "review" -> reviews.existsById(r.targetId());
+      case "chat" -> conversations.existsById(r.targetId());
+      default -> throw ApiException.badRequest("INVALID_TARGET", "Neplatný typ cíle hlášení.");
+    };
+    if (!exists) {
+      throw ApiException.notFound("TARGET_NOT_FOUND", "Nahlašovaný obsah neexistuje.");
+    }
   }
 
   /** Hranice důvěryhodnosti nahlašovatele (úspěšné takedowny). */
@@ -65,6 +81,9 @@ public class ModerationService {
     if (!"approve".equals(decision) && !"remove".equals(decision)) {
       throw ApiException.badRequest("INVALID_DECISION", "Rozhodnutí musí být approve nebo remove.");
     }
+    if (!"open".equals(rep.getStatus())) {
+      throw ApiException.conflict("REPORT_ALREADY_DECIDED", "O tomto hlášení už bylo rozhodnuto.");
+    }
     if ("remove".equals(decision)) {
       applyTakedown(rep);
       rep.setStatus("removed");
@@ -86,7 +105,12 @@ public class ModerationService {
         r.setModerationStatus("removed");
         reviews.save(r);
       });
-      case "chat" -> { /* chat takedown: audit, obsah zustava pro dukaz; resi admin */ }
+      // Chat takedown: konverzaci skryjeme (obsah zpráv zůstává v DB pro audit/důkaz,
+      // API ji účastníkům nezobrazí a nepůjde do ní dál psát).
+      case "chat" -> conversations.findById(rep.getTargetId()).ifPresent(c -> {
+        c.setHiddenAt(OffsetDateTime.now());
+        conversations.save(c);
+      });
       default -> throw ApiException.badRequest("INVALID_TARGET", "Neplatný typ cíle.");
     }
   }

@@ -33,7 +33,12 @@ public class ChatService {
     if (l.getSellerId().equals(me.getId()))
       throw ApiException.badRequest("OWN_LISTING", "Vlastní inzerát nepotřebuje konverzaci.");
     var existing = conversations.findByBuyerIdAndSellerIdAndListingId(me.getId(), l.getSellerId(), listingId);
-    if (existing.isPresent()) return existing.get();
+    if (existing.isPresent()) {
+      if (existing.get().getHiddenAt() != null) {
+        throw ApiException.conflict("CONVERSATION_HIDDEN", "Konverzace byla moderátorem odstraněna.");
+      }
+      return existing.get();
+    }
     if (!"active".equals(l.getStatus())) {
       throw ApiException.conflict("LISTING_NOT_ACTIVE", "Konverzaci lze nově založit jen k aktivnímu inzerátu.");
     }
@@ -63,6 +68,9 @@ public class ChatService {
         .orElseThrow(() -> ApiException.notFound("CONVERSATION_NOT_FOUND", "Konverzace nenalezena."));
     if (!c.getBuyerId().equals(me.getId()) && !c.getSellerId().equals(me.getId()))
       throw ApiException.forbidden("NOT_PARTICIPANT", "Nejste účastníkem konverzace.");
+    if (c.getHiddenAt() != null) {
+      throw ApiException.conflict("CONVERSATION_HIDDEN", "Konverzace byla moderátorem odstraněna.");
+    }
     ChatMessage m = new ChatMessage();
     m.setConversationId(c.getId());
     m.setSenderId(me.getId());
@@ -78,6 +86,9 @@ public class ChatService {
         .orElseThrow(() -> ApiException.notFound("CONVERSATION_NOT_FOUND", "Konverzace nenalezena."));
     if (!c.getBuyerId().equals(me.getId()) && !c.getSellerId().equals(me.getId()))
       throw ApiException.forbidden("NOT_PARTICIPANT", "Nejste účastníkem konverzace.");
+    if (c.getHiddenAt() != null) {
+      throw ApiException.notFound("CONVERSATION_NOT_FOUND", "Konverzace nenalezena.");
+    }
     List<ChatMessage> rows = cursor == null
         ? messages.findByConversationIdOrderByIdDesc(conversationId, PageRequest.of(0, limit + 1))
         : messages.findByConversationIdAndIdLessThanOrderByIdDesc(conversationId, cursor, PageRequest.of(0, limit + 1));
@@ -100,7 +111,8 @@ public class ChatService {
 
   public List<Map<String, Object>> myConversations() {
     User me = current.require();
-    return conversations.findByBuyerIdOrSellerIdOrderByIdDesc(me.getId(), me.getId()).stream().map(c -> {
+    return conversations.findByBuyerIdOrSellerIdOrderByIdDesc(me.getId(), me.getId()).stream()
+        .filter(c -> c.getHiddenAt() == null).map(c -> {
       Map<String, Object> x = new LinkedHashMap<>();
       x.put("id", c.getId());
       x.put("listingId", c.getListingId());

@@ -21,5 +21,8 @@ public class Conversation {
   private Long sellerId;
   @Column(name = "created_at")
   private OffsetDateTime createdAt;
+  /** Moderátorské skrytí konverzace (V14); obsah zpráv zůstává pro audit. */
+  @Column(name = "hidden_at")
+  private OffsetDateTime hiddenAt;
 
 }
