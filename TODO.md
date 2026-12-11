@@ -151,7 +151,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
   nothing calls it; no OkHttp `Authenticator` (`BazarClient.kt:65-75`).
   After ~15 min every protected call 401s while `isLoggedIn()` stays true.
   → Authenticator with single-flight refresh + retry once; clear auth on failure.
-- [ ] **Android ID-document upload always rejected.** `AccountActivity.kt:146,156`
+- [x] **Android ID-document upload always rejected.** `AccountActivity.kt:146,156`
   sends `application/octet-stream` (whole file read into RAM first); backend
   accepts only `image/*`/`application/pdf`. Trader verification upload from
   Android can never succeed. → Derive MIME via `contentResolver.getType(uri)`,
@@ -247,7 +247,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
   `displayName` lack caps that `ListingUpdate` has; `fail-on-unknown-properties:
   false` (`application.yml:30`) silently hides client typos. → Mirror update
   constraints onto create DTOs; consider failing on unknown properties.
-- [ ] **Validation/category rules drift across three codebases.** (Server-canonical IBAN mod-97, DOB and DTO bounds done; categories stay a client-curated list by design. Android `Validate.kt` alignment pending in the Android commit.) Web caps price
+- [x] **Validation/category rules drift across three codebases.** (Server-canonical IBAN mod-97, DOB and DTO bounds done; Android `Validate` aligned to generic IBAN + DOB + full profile checks. Categories remain a client-curated list by design.) Web caps price
   at 100M, checks DOB≥15y/person-name charset, any-country IBAN
   (`validation.ts:32-37,55-65,73-82`); Android `Validate.kt` has none of that
   and is CZ-IBAN-only, `AccountActivity.kt:116` validates only IBAN; backend
@@ -287,7 +287,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
   caches fallback `#id` names forever after a transient failure;
   `interest.tsx:8,41-43` never expires. → TTL + invalidate on mutation; don't
   cache failures.
-- [ ] **Android Sell spinner stuck + main-thread full-file reads.**
+- [x] **Android Sell spinner stuck + main-thread full-file reads.**
   `SellFragment.kt:146,154,172,199-218`: progress hidden only on
   network-failure/success — a 422 toasts but spins forever; photos `readBytes()`
   on the UI thread before the 5 MB check (same in `AccountActivity.kt:146`).

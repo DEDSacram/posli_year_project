@@ -89,9 +89,21 @@ class ValidateTest {
     @Test
     fun `iban reports czech specific problems`() {
         assertTrue(Validate.iban("").isNotEmpty())
-        assertTrue(Validate.iban("DE89370400440532013000").isNotEmpty())
         assertTrue(Validate.iban("CZ6508").isNotEmpty())
         assertTrue(Validate.iban("CZ6508000000192000145398").contains("součtem"))
         assertEquals("", Validate.iban("CZ6508000000192000145399"))
+        // obecný IBAN mimo CZ prochází stejným mod-97 jako web
+        assertEquals("", Validate.iban("DE89370400440532013000"))
+    }
+
+    @Test
+    fun `dateOfBirth requires past date and age 15`() {
+        val today = java.time.LocalDate.now()
+        assertTrue(Validate.dateOfBirth("").isNotEmpty())
+        assertTrue(Validate.dateOfBirth("ne-datum").isNotEmpty())
+        assertTrue(Validate.dateOfBirth(today.plusDays(1).toString()).isNotEmpty())
+        assertTrue(Validate.dateOfBirth(today.minusYears(10).toString()).isNotEmpty())
+        assertEquals("", Validate.dateOfBirth(today.minusYears(30).toString()))
+        assertEquals("", Validate.dateOfBirth("1990-05-05"))
     }
 }

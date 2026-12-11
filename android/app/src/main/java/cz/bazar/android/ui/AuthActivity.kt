@@ -25,6 +25,7 @@ class AuthActivity : AppCompatActivity() {
 
     private lateinit var client: BazarClient
     private lateinit var progress: ProgressBar
+    private lateinit var submitButtonRef: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -44,6 +45,7 @@ class AuthActivity : AppCompatActivity() {
         val registerFields = findViewById<LinearLayout>(R.id.register_fields)
         val authMode = findViewById<RadioGroup>(R.id.auth_mode)
         val submit = findViewById<Button>(R.id.btn_submit)
+        submitButtonRef = submit
         progress = findViewById(R.id.progress)
 
         // Přepínání mezi přihlášením a registrací
@@ -152,6 +154,7 @@ class AuthActivity : AppCompatActivity() {
     private fun busy(value: Boolean) {
         progress.visibility =
             if (value) View.VISIBLE else View.GONE
+        if (::submitButtonRef.isInitialized) submitButtonRef.isEnabled = !value
     }
 
     private fun toast(message: String) {
