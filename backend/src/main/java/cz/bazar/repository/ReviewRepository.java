@@ -18,8 +18,6 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
   List<Object[]> ratingStats(Long userId);
 
   /** Počet odstraněných hodnocení (moderace nebo potvrzená námitka) — pro odznaky. */
-  long countByRevieweeIdAndModerationStatus(Long revieweeId, String moderationStatus);
-
   List<Review> findByRevieweeIdOrderByIdDesc(Long revieweeId, Pageable p);
 
   List<Review> findByReviewerIdOrderByIdDesc(Long reviewerId, Pageable p);

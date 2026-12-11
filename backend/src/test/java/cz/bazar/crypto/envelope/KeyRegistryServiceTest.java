@@ -23,7 +23,6 @@ class KeyRegistryServiceTest {
     kek = new KekProvider() {
       @Override public byte[] wrap(byte[] dek) { unwrapCalls.add("wrap"); return dek.clone(); }
       @Override public byte[] unwrap(byte[] wrapped) { unwrapCalls.add("unwrap"); return wrapped.clone(); }
-      @Override public byte[] rewrap(byte[] wrapped) { return wrapped.clone(); }
       @Override public String name() { return "test"; }
     };
     repo = TestSupport.inMemoryRepo(store, new java.util.concurrent.atomic.AtomicLong(0));

@@ -9,7 +9,5 @@ public interface DataEncryptionKeyRepository extends JpaRepository<DataEncryptio
   /** Poslední (nejnovější) zadaný stav pro doménu — aktivní nebo archivovaný. */
   Optional<DataEncryptionKey> findFirstByDomainAndStatusOrderByIdDesc(String domain, String status);
 
-  List<DataEncryptionKey> findByDomainAndStatus(String domain, String status);
-
   long countByDomainAndStatus(String domain, String status);
 }

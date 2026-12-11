@@ -111,15 +111,6 @@ public class VaultTransitKekProvider implements KekProvider {
   }
 
   @Override
-  public byte[] rewrap(byte[] wrappedDek) {
-    loginIfNeeded();
-    String body = toJson(Map.of("ciphertext", new String(wrappedDek, StandardCharsets.UTF_8)));
-    String ct = findText(parse(postTransit("rewrap", body)), "ciphertext");
-    if (ct == null) throw new IllegalStateException("Vault nevrátil ciphertext při rewrap.");
-    return ct.getBytes(StandardCharsets.UTF_8);
-  }
-
-  @Override
   public String name() {
     return "vault-transit(" + keyName + ")";
   }

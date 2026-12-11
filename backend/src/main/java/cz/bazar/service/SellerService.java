@@ -220,13 +220,6 @@ public class SellerService {
     return myLocation();
   }
 
-  public Dac7Status dac7StatusFor(Long userId, int year) {
-    long count = transactions.countCompletedBySellerAndYear(userId, year);
-    long total = transactions.sumCompletedBySellerAndYear(userId, year);
-    boolean reportable = count >= DAC7_COUNT_THRESHOLD || total >= DAC7_AMOUNT_THRESHOLD_CZK;
-    return new Dac7Status(count, total, reportable);
-  }
-
   /** Blokace publikovani dle navrhu (viz README.md): bez DAC7 profilu nelze publikovat. */
   public void requirePublishable(User seller) {
     SellerTaxProfile p = profiles.findById(seller.getId()).orElse(null);

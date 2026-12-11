@@ -16,7 +16,7 @@ import static org.assertj.core.api.Assertions.*;
 
 /**
  * VaultTransitKekProvider proti falešnému Vaultu (JDK HttpServer):
- * AppRole login, wrap/unwrap/rewrap tvaru vault:vN:…, re-login při 403,
+ * AppRole login, wrap/unwrap tvaru vault:vN:…, re-login při 403,
  * parsování JSON bez extra dependency.
  */
 class VaultTransitKekProviderTest {
@@ -50,8 +50,6 @@ class VaultTransitKekProviderTest {
             "{\"data\":{\"ciphertext\":\"vault:v1:QUFDSEVSRUR=\"}}";
         case "/v1/transit/decrypt/seller-profile-kek" ->
             "{\"data\":{\"plaintext\":\"" + Base64.getEncoder().encodeToString("DEK".getBytes()) + "\"}}";
-        case "/v1/transit/rewrap/seller-profile-kek" ->
-            "{\"data\":{\"ciphertext\":\"vault:v2:REWRAPPED\"}}";
         default -> "{}";
       };
       respond(exchange, 200, body);
@@ -91,13 +89,6 @@ class VaultTransitKekProviderTest {
     byte[] dek = provider().unwrap("vault:v1:whatever".getBytes(StandardCharsets.UTF_8));
 
     assertThat(new String(dek, StandardCharsets.UTF_8)).isEqualTo("DEK");
-  }
-
-  @Test
-  void rewrapReturnsNewCiphertext() {
-    byte[] wrapped = provider().rewrap("vault:v1:old".getBytes(StandardCharsets.UTF_8));
-
-    assertThat(new String(wrapped, StandardCharsets.UTF_8)).isEqualTo("vault:v2:REWRAPPED");
   }
 
   @Test

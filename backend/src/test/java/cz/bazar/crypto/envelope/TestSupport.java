@@ -29,7 +29,6 @@ public final class TestSupport {
     return new KekProvider() {
       @Override public byte[] wrap(byte[] dek) { return dek.clone(); }
       @Override public byte[] unwrap(byte[] wrapped) { return wrapped.clone(); }
-      @Override public byte[] rewrap(byte[] wrapped) { return wrapped.clone(); }
       @Override public String name() { return "test-passthrough"; }
     };
   }

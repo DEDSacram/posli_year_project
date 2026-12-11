@@ -375,7 +375,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
 - [x] **CORS over-broad for a Bearer API.** `SecurityConfig.java:63-68`
   `allowCredentials(true)` + `allowedHeaders("*")` (origins are explicit, so
   not wide-open). → Drop credentials, whitelist `Authorization`/`Content-Type`.
-- [ ] **Dead code.** Empty `if` in `JwtFilter.java:32-34`; never-exercised
+- [ ] **Dead code.** (Backend part done: `rewrap`, `dac7StatusFor`, unused repository methods and the unused `AuthenticationManager` bean removed; frontend/Android remainder below.) Empty `if` in `JwtFilter.java:32-34`; never-exercised
   `AuthenticationManager` bean / `CustomUserDetailsService.loadUserByUsername`;
   `KekProvider.rewrap` has no production caller — only its test;
   `SellerService.dac7StatusFor:165` and ~8 unused repository methods
