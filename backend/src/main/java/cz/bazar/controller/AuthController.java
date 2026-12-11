@@ -81,7 +81,9 @@ public class AuthController {
         .httpOnly(true)
         .secure(isSecureRequest(req))
         .sameSite("Lax")
-        .path("/auth")
+        // Path=/, ne /auth: web volá /api/auth/* (stejný origin přes nginx proxy),
+        // cookie s Path=/auth by prohlížeč na /api/auth/refresh nikdy neposlal.
+        .path("/")
         .maxAge(Duration.ofDays(30))
         .build();
     resp.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
@@ -92,7 +94,7 @@ public class AuthController {
         .httpOnly(true)
         .secure(isSecureRequest(req))
         .sameSite("Lax")
-        .path("/auth")
+        .path("/")
         .maxAge(Duration.ZERO)
         .build();
     resp.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());

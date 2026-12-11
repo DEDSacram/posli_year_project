@@ -61,7 +61,7 @@ class AuthTokenIT extends AbstractIntegrationTest {
         "sellerType", "private"), null);
     assertThat(res.getStatusCode().value()).isEqualTo(201);
     String setCookie = res.getHeaders().getFirst(org.springframework.http.HttpHeaders.SET_COOKIE);
-    assertThat(setCookie).contains("bazar_refresh=").contains("HttpOnly").contains("Path=/auth");
+    assertThat(setCookie).contains("bazar_refresh=").contains("HttpOnly").contains("Path=/;");
   }
 
   @Test
