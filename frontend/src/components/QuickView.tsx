@@ -1,4 +1,5 @@
-import { useEffect, type ReactElement } from "react";
+import { useEffect, useRef, type ReactElement } from "react";
+import { useFocusTrap } from "./useFocusTrap";
 import { Link } from "react-router-dom";
 import { fmtPrice } from "../api";
 import type { Listing } from "../types";
@@ -19,6 +20,8 @@ export default function QuickView({
 }: QuickViewProps): ReactElement {
   const [fav, flip] = useFav(item.id);
   const images = item.images ?? [];
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(true, dialogRef);
 
   useEffect(() => {
     const close = (e: KeyboardEvent) => {
@@ -34,6 +37,7 @@ export default function QuickView({
 
   return (
     <div
+      ref={dialogRef}
       className="fixed inset-0 z-[60] flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
@@ -42,6 +46,7 @@ export default function QuickView({
       <div className="absolute inset-0 bg-black/50" onClick={onClose} />
       <div className="relative bg-white rounded-xl shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-5">
         <button
+          data-autofocus
           onClick={onClose}
           aria-label="Zavřít náhled"
           className="absolute top-3 right-3 w-8 h-8 rounded-full bg-black/50 hover:bg-brand text-white font-bold"

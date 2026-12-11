@@ -302,7 +302,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
   Completed-listing images 404 for strangers on web too unless fetched with
   token (`api.ts:265-285`) — Android just shows silent placeholders.
   → Token supplier (+401 refresh), cap bytes before decode.
-- [ ] **Accessibility gaps.** Dialogs/lightbox without focus trap or
+- [ ] **Accessibility gaps.** (Web done: field ARIA wiring, star semantics, focus-trapped dialogs with focus restore. Android labels pending in the Android commit.) Dialogs/lightbox without focus trap or
   focus-return (`QuickView.tsx:23-43`, `ListingDetail.tsx:441-483`); form
   fields without `id`/`aria-describedby`/`aria-invalid` (`Field.tsx:48-161`);
   stars are bare text glyphs (`widgets.tsx:52-60`); Android thumbnails/gallery
