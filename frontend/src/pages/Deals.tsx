@@ -126,11 +126,17 @@ export default function Deals(): ReactElement {
     setReviewStars(5);
   };
 
-  const withdraw = async (id: number) => {
-    const reason = prompt("Důvod odstoupení od smlouvy (nepovinné):") ?? undefined;
-    if (reason === null) return;
+  const [withdrawFor, setWithdrawFor] = useState<number | null>(null);
+  const [withdrawReason, setWithdrawReason] = useState("");
+
+  const confirmWithdraw = async () => {
+    if (withdrawFor === null) return;
+    const id = withdrawFor;
+    const reason = withdrawReason.trim() || undefined;
+    setWithdrawFor(null);
+    setWithdrawReason("");
     await act(
-      () => api.withdrawTransaction(id, reason || undefined),
+      () => api.withdrawTransaction(id, reason),
       "Odstoupení zaznamenáno. Prodejce byl informován.",
     );
   };
@@ -266,7 +272,7 @@ export default function Deals(): ReactElement {
                   onClick={() => setReviewFor(reviewFor === t.id ? null : t.id)}
                   className="border border-navy text-navy rounded px-3 py-1.5 text-sm font-semibold hover:bg-navy hover:text-white"
                 >
-                  ⭐ Ohnotit prodejce
+                  ⭐ Ohodnotit prodejce
                 </button>
               )}
 
@@ -276,7 +282,7 @@ export default function Deals(): ReactElement {
 
               {right?.eligible && (
                 <button
-                  onClick={() => void withdraw(t.id)}
+                  onClick={() => { setWithdrawReason(""); setWithdrawFor(t.id); }}
                   className="border border-amber-500 text-amber-800 rounded px-3 py-1.5 text-sm font-semibold hover:bg-amber-500 hover:text-white"
                   title={right.explanationCs}
                 >
@@ -332,6 +338,52 @@ export default function Deals(): ReactElement {
           </div>
         );
       })}
+
+      {withdrawFor !== null && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setWithdrawFor(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Odstoupení od smlouvy"
+            className="bg-white rounded-lg max-w-md w-full p-5 flex flex-col gap-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 className="text-lg font-bold text-navydeep">Odstoupit od smlouvy?</h2>
+            <p className="text-sm text-gray-600">
+              Obchod bude označen jako odstoupený a inzerát se vrátí do nabídky.
+              Důvod je nepovinný.
+            </p>
+            <label className="text-sm font-semibold" htmlFor="withdraw-reason">
+              Důvod (nepovinné)
+            </label>
+            <textarea
+              id="withdraw-reason"
+              value={withdrawReason}
+              onChange={(e) => setWithdrawReason(e.target.value)}
+              rows={3}
+              maxLength={500}
+              className="w-full border border-gray-300 rounded px-3 py-2 text-sm"
+            />
+            <div className="flex gap-2 justify-end">
+              <button
+                onClick={() => setWithdrawFor(null)}
+                className="border border-gray-300 rounded px-4 py-1.5 text-sm font-semibold"
+              >
+                Zrušit
+              </button>
+              <button
+                onClick={() => void confirmWithdraw()}
+                className="bg-amber-600 hover:bg-amber-700 text-white rounded px-4 py-1.5 text-sm font-semibold"
+              >
+                Odstoupit od smlouvy
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -156,7 +156,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
   accepts only `image/*`/`application/pdf`. Trader verification upload from
   Android can never succeed. → Derive MIME via `contentResolver.getType(uri)`,
   restrict picker, size-check before reading.
-- [ ] **Cancel on the withdraw prompt still withdraws.** `Deals.tsx:130-131`:
+- [x] **Cancel on the withdraw prompt still withdraws.** `Deals.tsx:130-131`:
   `prompt(...) ?? undefined` makes `reason === null` dead — clicking Cancel
   withdraws the contract anyway. → Check `prompt()` for `null` before coercion.
 - [ ] **nginx serves the SPA with no security headers.** `frontend/nginx.conf:1-15`
