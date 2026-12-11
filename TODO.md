@@ -306,7 +306,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
   stars are bare text glyphs (`widgets.tsx:52-60`); Android thumbnails/gallery
   views lack `contentDescription`, inputs are hint-only labels.
   → Focus management, ARIA wiring, `role="img"` labels, Android descriptions.
-- [ ] **No frontend tests; Android tests bypass the risky parts.**
+- [ ] **No frontend tests; Android tests bypass the risky parts.** (Web Vitest suites added: api refresh/download/revoke, alerts mapping, TTL cache, validation, Deals withdraw modal, Search URL sync, Sell draft keys, toast. Android: authenticator + server-URL tests added; Espresso/instrumentation and ImageLoader UI flows still untested.)
   `frontend/package.json` has no test runner at all (refresh race, favs merge,
   validation untested). `BazarApiTest.kt:30-35` builds Retrofit *without* the
   auth interceptor; no instrumentation tests despite `testInstrumentationRunner`.
@@ -406,7 +406,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
 - [x] **Docker/dev-script practices.** Backend `entrypoint.sh:24` *sources*
   `/vault/secrets/approle.env` as shell (executes file contents in the
   entrypoint) and only polls for existence (`:16`). → Parse as `KEY=VALUE`.
-- [ ] **Test quality.** All ITs share one static Testcontainers DB + static admin
+- [ ] **Test quality.** (Done since: ParadeDB pinned by digest, page-2 contents asserted, geo/rate-limit/refresh tests added. Remaining: ITs still share one DB/static admin per JVM.) All ITs share one static Testcontainers DB + static admin
   account (`AbstractIntegrationTest.java:38-46,159-169`); several assertions
   are presence-only (`has("nextCursor")` true even when null, `CoreApiIT.java:209`)
   and search tests never follow a cursor — which is how the pagination bug
@@ -417,7 +417,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
   `isMinifyEnabled=false`, no signing config (`app/build.gradle.kts:13,21`);
   frontend base image floats Node 20 (EOL). → Bump target SDK, minify+sign via
   env/CI secrets, pin bases.
-- [ ] **Historical comments in applied migrations** (`V1__init.sql:1` "dle
+- [x] **Historical comments in applied migrations** (`V1__init.sql:1` "dle
   design_doc.pdf kap. 4") now point at a deleted file. **Leave them** — editing
   an applied migration changes its Liquibase checksum and breaks existing DBs.
   (Java comments referencing design_doc were updated to point at `README.md`.)
