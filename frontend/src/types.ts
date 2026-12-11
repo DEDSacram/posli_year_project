@@ -224,6 +224,16 @@ export interface ChatMessage {
   sentAt: string;
 }
 
+/** Souhrn konverzace pro polling (GET /chat/conversations/summary). */
+export interface ConversationSummary {
+  conversationId: number;
+  listingId: number;
+  listingTitle: string | null;
+  otherUserId: number;
+  otherDisplayName: string | null;
+  lastMessage: ChatMessage | null;
+}
+
 export interface ModerationReport {
   id: number;
   targetType: "listing" | "review" | "chat";

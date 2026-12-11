@@ -3,7 +3,7 @@ import {
   type ReactNode,
 } from "react";
 import { api } from "./api";
-import type { Notification } from "./types";
+import type { ConversationSummary, Notification } from "./types";
 
 /** Nepřečtená upozornění (zlevnění uložených inzerátů) a nepřečtené chaty. */
 export interface Alert {
@@ -46,6 +46,31 @@ function storeSeen(map: Record<string, number>): void {
   localStorage.setItem(SEEN_KEY, JSON.stringify(map));
 }
 
+/**
+ * Nepřečtené chaty ze souhrnu konverzací: poslední zpráva není vlastní
+ * a její id je větší než naposledy viděné.
+ */
+export function summaryToAlerts(
+  summaries: ConversationSummary[],
+  seen: Record<string, number>,
+  myId: number,
+): Alert[] {
+  const out: Alert[] = [];
+  for (const s of summaries) {
+    const last = s.lastMessage;
+    if (!last || last.senderId === myId) continue;
+    if (last.id <= (seen[s.conversationId] ?? 0)) continue;
+    out.push({
+      kind: "chat",
+      id: s.conversationId,
+      title: s.otherDisplayName || `#${s.otherUserId}`,
+      subtitle: `${s.listingTitle || `inzerát #${s.listingId}`} — ${(last.bodyText ?? "").slice(0, 60)}`,
+      href: `/chat/${s.conversationId}`,
+    });
+  }
+  return out;
+}
+
 export function AlertsProvider({
   user,
   children,
@@ -62,49 +87,27 @@ export function AlertsProvider({
     setNotifications(page.data ?? []);
   }, []);
 
-  /** Zjistí nepřečtené zprávy: porovná poslední zprávu v konverzaci s uloženým ID. */
+  /** Zjistí nepřečtené zprávy jedním souhrnným voláním (žádné N+1 per konverzace). */
   const loadChat = useCallback(async () => {
-    const convs = await api.conversations();
-    const seen = loadSeen();
-    const out: Alert[] = [];
-    for (const c of convs.data ?? []) {
-      try {
-        const p = await api.messages(c.id, undefined);
-        const latest = p.data?.[0];
-        if (!latest || latest.senderId === user?.id) continue;
-        if (latest.id <= (seen[c.id] ?? 0)) continue;
-        let from = `#${latest.senderId}`;
-        let listingTitle = `inzerát #${c.listingId}`;
-        const [u, l] = await Promise.all([
-          api.profile(latest.senderId).catch(() => null),
-          api.listing(c.listingId).catch(() => null),
-        ]);
-        if (u) from = u.displayName || from;
-        if (l) listingTitle = l.title || listingTitle;
-        out.push({
-          kind: "chat",
-          id: c.id,
-          title: from,
-          subtitle: `${listingTitle} — ${latest.bodyText?.slice(0, 60) ?? ""}`,
-          href: `/chat/${c.id}`,
-        });
-      } catch {
-        /* jedna rozbitá konverzace nesmí rozbít odznak */
-      }
-    }
-    setChatAlerts(out);
+    const summaries = await api.conversationSummary();
+    setChatAlerts(summaryToAlerts(summaries, loadSeen(), user?.id ?? -1));
   }, [user?.id]);
 
+  const refreshInFlight = useRef(false);
   const refresh = useCallback(async () => {
     if (!user) {
       setNotifications([]);
       setChatAlerts([]);
       return;
     }
+    if (refreshInFlight.current) return; // další tik pollingu počká na předchozí doběhnutí
+    refreshInFlight.current = true;
     try {
       await Promise.all([loadNotifications(), loadChat()]);
     } catch {
       /* offline nebo odhlášený — necháme poslední stav */
+    } finally {
+      refreshInFlight.current = false;
     }
   }, [user, loadNotifications, loadChat]);
 
