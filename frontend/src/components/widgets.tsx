@@ -269,9 +269,9 @@ export function DistanceFilter({
 
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex flex-wrap gap-2 items-end min-h-[34px]">
+      <div className="flex flex-wrap gap-2 items-end">
         <label className="text-sm flex flex-col gap-1">
-          PSČ
+          <span className="h-5 leading-5">PSČ</span>
           <input
             value={zip}
             onChange={(e) => {
@@ -279,20 +279,20 @@ export function DistanceFilter({
               setFromProfile(false);
             }}
             onKeyDown={(e) => e.key === "Enter" && void apply()}
-            className="w-24 border border-gray-300 rounded px-2 py-1 text-sm"
+            className="w-24 h-9 border border-gray-300 rounded px-2 text-sm"
             placeholder="110 00"
             inputMode="numeric"
           />
         </label>
         <label className="text-sm flex flex-col gap-1">
-          Okruh (km)
+          <span className="h-5 leading-5">Okruh (km)</span>
           <input
             type="number"
             step="any"
             min={1}
             value={value.radiusKm || ""}
             onChange={(e) => onChange({ ...value, radiusKm: e.target.value })}
-            className="w-20 border border-gray-300 rounded px-2 py-1 text-sm"
+            className="w-20 h-9 border border-gray-300 rounded px-2 text-sm"
             placeholder="25"
           />
         </label>
@@ -301,12 +301,12 @@ export function DistanceFilter({
             type="button"
             onClick={() => void apply()}
             disabled={busy}
-            className="border border-navy text-navy rounded px-3 py-1 text-sm font-semibold hover:bg-navy hover:text-white disabled:opacity-50"
+            className="h-9 inline-flex items-center border border-navy text-navy rounded px-3 text-sm font-semibold hover:bg-navy hover:text-white disabled:opacity-50"
           >
             {busy ? "Hledám…" : "Použít okolí"}
           </button>
         ) : (
-          <span className="text-sm bg-green-50 border border-green-200 text-green-800 rounded px-2 py-1">
+          <span className="h-9 inline-flex items-center text-sm bg-green-50 border border-green-200 text-green-800 rounded px-2">
             Okolí: {place.city || place.zip}
             {fromProfile ? " (z profilu)" : ""}
             <button
@@ -321,7 +321,7 @@ export function DistanceFilter({
         )}
       </div>
       {/* Rezervované místo pro hlášku, aby chyba neposouvala rozvržení. */}
-      <span className={`text-red-600 text-xs min-h-[16px] ${error ? "" : "invisible"}`}>
+      <span className={`text-red-600 text-xs leading-4 min-h-4 ${error ? "" : "invisible"}`}>
         {error || " "}
       </span>
     </div>
