@@ -232,6 +232,14 @@ class CoreApiIT extends AbstractIntegrationTest {
   }
 
   @Test
+  void actuatorHealthHidesComponentDetailsFromAnonymous() {
+    ResponseEntity<String> res = exchange(HttpMethod.GET, "/actuator/health", null, null);
+    assertThat(res.getStatusCode().value()).isEqualTo(200);
+    assertThat(res.getBody()).contains("\"UP\"");
+    assertThat(res.getBody()).doesNotContain("components").doesNotContain("\"db\"");
+  }
+
+  @Test
   void malformedInputsReturnValidationError() {
     ResponseEntity<String> typeMismatch = exchange(HttpMethod.GET, "/listings/abc", null, null);
     assertThat(typeMismatch.getStatusCode().value()).isEqualTo(400);
