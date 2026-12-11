@@ -53,12 +53,14 @@ const rules: Record<keyof SellForm, Validator> = {
   lon: vLon,
 };
 
-/** Koncept se ukládá do localStorage (bez fotek, ty jsou až ve Files). */
-const DRAFT_KEY = "bazar-sell-draft";
+/** Koncept se ukládá do localStorage (bez fotek, ty jsou až ve Files) — vždy per uživatel. */
+export function draftKeyForUser(userId: number | null | undefined): string {
+  return `bazar-sell-draft:${userId ?? "guest"}`;
+}
 
-function readDraft(): Partial<SellForm> | null {
+function readDraft(userId: number | null | undefined): Partial<SellForm> | null {
   try {
-    const d: unknown = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? "null");
+    const d: unknown = JSON.parse(localStorage.getItem(draftKeyForUser(userId)) ?? "null");
     if (d && typeof d === "object") return d as Partial<SellForm>;
   } catch {
     /* poškozený koncept — začít čistě */
@@ -89,7 +91,7 @@ export default function Sell(): ReactElement {
   const [params] = useSearchParams();
   const copyId = params.get("copy");
 
-  const initialDraft = copyId ? null : readDraft();
+  const initialDraft = copyId ? null : readDraft(user?.id);
   const [form, setForm] = useState<SellForm>({ ...EMPTY_FORM, ...initialDraft });
   const [draftRestored, setDraftRestored] = useState(() => !!initialDraft);
   const [photos, setPhotos] = useState<PendingImage[]>([]);
@@ -100,6 +102,9 @@ export default function Sell(): ReactElement {
   const [pickedPlace, setPickedPlace] = useState<{ city: string; zip: string } | null>(null);
   const photosRef = useRef(photos);
   photosRef.current = photos;
+  // Částečně publikováno: vytvořený inzerát + nahrané fotky — retry pokračuje, neduplikuje.
+  const [createdId, setCreatedId] = useState<number | null>(null);
+  const uploadedFilesRef = useRef<Set<File>>(new Set());
 
   const [profile, refreshProfile] = useProfileLocation();
   const prefilled = useRef(false);
@@ -129,18 +134,22 @@ export default function Sell(): ReactElement {
   }, [copyId, user]);
 
   // Koncept do schránky zařízení při každé změně (fotky se neukládají).
+  // Prázdný formulář koncept maže, ať po sobě nezůstanou zbytky.
   useEffect(() => {
+    const key = draftKeyForUser(user?.id);
     const t = setTimeout(() => {
       try {
         if (Object.values(form).some((v) => String(v ?? "").trim() !== "")) {
-          localStorage.setItem(DRAFT_KEY, JSON.stringify(form));
+          localStorage.setItem(key, JSON.stringify(form));
+        } else {
+          localStorage.removeItem(key);
         }
       } catch {
         /* plné úložiště — ignorovat */
       }
     }, 500);
     return () => clearTimeout(t);
-  }, [form]);
+  }, [form, user]);
 
   // Předvyplnění z daňového profilu: město + PSČ → souřadnice.
   useEffect(() => {
@@ -200,27 +209,40 @@ export default function Sell(): ReactElement {
 
   const publish = async () => {
     setBusy(true);
+    let targetId = createdId;
     try {
-      const created = await api.createListing(toPayload(form));
-      // Nahráváme ve zvoleném pořadí — backend čísluje sortOrder popořadě.
+      if (targetId === null) {
+        const created = await api.createListing(toPayload(form));
+        targetId = created.id;
+        setCreatedId(targetId);
+      } else {
+        // Retry po částečném selhání: inzerát už existuje — upravit, ne duplikovat.
+        await api.updateListing(targetId, toPayload(form));
+      }
+      // Nahráváme ve zvoleném pořadí jen fotky, které ještě nepřišly (retry-resume).
       for (const p of photosRef.current) {
-        await api.uploadListingImage(created.id, p.file);
+        if (uploadedFilesRef.current.has(p.file)) continue;
+        await api.uploadListingImage(targetId, p.file);
+        uploadedFilesRef.current.add(p.file);
       }
       photosRef.current.forEach((p) => URL.revokeObjectURL(p.url));
       try {
-        localStorage.removeItem(DRAFT_KEY);
+        localStorage.removeItem(draftKeyForUser(user?.id));
       } catch {
         /* ignorovat */
       }
       setDraftRestored(false);
-      nav(`/inzerat/${created.id}`);
+      nav(`/inzerat/${targetId}`);
     } catch (err) {
       const apiErr = err as ApiError;
       setPreview(false);
       setError(
-        apiErr.code === "DAC7_PROFILE_REQUIRED"
+        (apiErr.code === "DAC7_PROFILE_REQUIRED"
           ? `${apiErr.message} Doplňte jej v sekci Můj účet → Daňový profil.`
-          : apiErr.message,
+          : apiErr.message)
+        + (targetId !== null
+          ? " Inzerát už byl vytvořen — dalším kliknutím na Publikovat nahrajete jen chybějící fotky."
+          : ""),
       );
     } finally {
       setBusy(false);
@@ -319,8 +341,10 @@ export default function Sell(): ReactElement {
               type="button"
               onClick={() => {
                 setForm(EMPTY_FORM);
+                setCreatedId(null);
+                uploadedFilesRef.current.clear();
                 try {
-                  localStorage.removeItem(DRAFT_KEY);
+                  localStorage.removeItem(draftKeyForUser(user?.id));
                 } catch {
                   /* ignorovat */
                 }

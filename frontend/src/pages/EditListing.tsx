@@ -1,5 +1,5 @@
 import {
-  useEffect, useState, type FormEvent, type ReactElement,
+  useEffect, useRef, useState, type FormEvent, type ReactElement,
 } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
@@ -53,6 +53,8 @@ export default function EditListing(): ReactElement {
   const [submitError, setSubmitError] = useState("");
   const [busy, setBusy] = useState(false);
   const [pickedPlace, setPickedPlace] = useState<{ city: string; zip: string } | null>(null);
+  // Již nahrané nové fotky — retry po selhání je znovu nenahrává (bez duplicit).
+  const uploadedFilesRef = useRef<Set<File>>(new Set());
   const [profile, refreshProfile] = useProfileLocation();
   const listingId = Number(id);
 
@@ -121,7 +123,9 @@ export default function EditListing(): ReactElement {
       }
       await api.updateListing(listingId, body);
       for (const p of files) {
+        if (uploadedFilesRef.current.has(p.file)) continue;
         await api.uploadListingImage(listingId, p.file);
+        uploadedFilesRef.current.add(p.file);
       }
       files.forEach((p) => URL.revokeObjectURL(p.url));
       await refresh(); // upozornění o zlevnění mohou přibýt

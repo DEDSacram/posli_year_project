@@ -263,7 +263,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
 
 ### Frontend / Android
 
-- [ ] **Partial publish creates orphans + duplicates.**
+- [x] **Partial publish creates orphans + duplicates.**
   `Sell.tsx:204-208`/`EditListing.tsx:122-125`: listing is created `active`,
   photos upload sequentially — a mid-loop failure + retry creates a second
   listing. Draft key isn't per-user and never cleared when emptied
