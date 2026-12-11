@@ -3,7 +3,7 @@ package cz.bazar.service;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.Query;
-import org.hibernate.exception.SQLGrammarException;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import cz.bazar.dto.Dtos.Page;
 import cz.bazar.exception.ApiException;
@@ -17,6 +17,7 @@ import cz.bazar.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 
 @Service
+@Slf4j
 public class SearchService {
   private static final Set<String> SORT_ALLOW = Set.of("relevance", "newest", "priceAsc", "priceDesc");
 
@@ -29,6 +30,33 @@ public class SearchService {
   @Autowired
   private ListingImageRepository images;
 
+  /** Rozparsovaný kurzor: klíč řazení poslední položky stránky + její id. */
+  record ParsedCursor(double key, long id) {}
+
+  /**
+   * Stránkovací kurzor podle řazení: `newest` = holé id (zpětně kompatibilní),
+   * `priceAsc|priceDesc` = "cena:id", `relevance` = "skóre:id".
+   * Obsahuje vždy klíč řazení poslední vrácené položky, takže další strana
+   * pokračuje přesně tam, kde předchozí skončila (keyset, ne offset/id-only).
+   */
+  static ParsedCursor parseCursor(String sort, String cursor) {
+    if (cursor == null || cursor.isBlank()) return null;
+    try {
+      if ("newest".equals(sort)) {
+        String idPart = cursor.contains(":")
+            ? cursor.substring(cursor.lastIndexOf(':') + 1) : cursor;
+        return new ParsedCursor(0, Long.parseLong(idPart.trim()));
+      }
+      int sep = cursor.lastIndexOf(':');
+      if (sep <= 0) throw new NumberFormatException("bez klíče");
+      double key = Double.parseDouble(cursor.substring(0, sep).trim());
+      long id = Long.parseLong(cursor.substring(sep + 1).trim());
+      return new ParsedCursor(key, id);
+    } catch (NumberFormatException e) {
+      throw ApiException.badRequest("INVALID_CURSOR", "Neplatný kurzor stránkování.");
+    }
+  }
+
   /**
    * Vyhledavani dle navrhu (viz README.md, kapitoly Databaze a REST API): BM25 (paradedb.*) + earthdistance.
    * p_queries se vazou jako parametr, nikdy konkatenaci.
@@ -36,7 +64,7 @@ public class SearchService {
   @SuppressWarnings("unchecked")
   public Page<Map<String, Object>> search(String q, String category, Integer minPrice, Integer maxPrice,
                                           Double lat, Double lon, Double radiusKm, String sort,
-                                          Long cursor, int limit) {
+                                          String cursor, int limit) {
     if (q != null && q.length() > 200) throw ApiException.badRequest("QUERY_TOO_LONG", "Dotaz je delší než 200 znaků.");
     if (sort == null) sort = "relevance";
     if (!SORT_ALLOW.contains(sort)) throw ApiException.badRequest("INVALID_SORT", "Neplatné řazení.");
@@ -50,21 +78,31 @@ public class SearchService {
         throw ApiException.badRequest("INVALID_RADIUS", "Poloměr musí být 0–2000 km.");
     }
 
+    ParsedCursor parsed = parseCursor(sort, cursor);
+    boolean hasQ = q != null && !q.isBlank();
+    boolean relevanceHasQ = hasQ && ("relevance".equals(sort) || sort == null);
     String orderBy = switch (sort) {
       case "priceAsc" -> "l.price_czk asc, l.id desc";
       case "priceDesc" -> "l.price_czk desc, l.id desc";
       case "newest" -> "l.id desc";
       default -> "score desc, l.id desc";
     };
+    // ParadeDB score() nelze filtrovat ve WHERE ani v subquery — u relevance
+    // s dotazem proto stránkujeme v Javě nad seřazenými dávkami (níže).
+    // Bez dotazu je skóre všude 0, takže stačí klíč id.
+    String cursorCond = parsed == null || relevanceHasQ ? "" : switch (sort) {
+      case "priceAsc" -> " and (l.price_czk > :curKey or (l.price_czk = :curKey and l.id < :curId)) ";
+      case "priceDesc" -> " and (l.price_czk < :curKey or (l.price_czk = :curKey and l.id < :curId)) ";
+      default -> " and l.id < :curId ";
+    };
 
-    // kurzor (key,id): jednodussi keyset pres id
-    String cursorCond = cursor == null ? "" : " and l.id < :cursor ";
-    boolean hasQ = q != null && !q.isBlank();
     // ParadeDB 0.25 neumí OR-short-circuit s prázdným parse → BM25 klauzule jen při neprázdném q.
     // BM25 hledá celá slova ("play" nenajde "playstation"), proto přidáváme ILIKE podřetězec
     // na titul/popis/kategorii/město — částečný dotaz tak vždy něco najde.
+    // Score se bere přímo z paradedb.score() (přípustný tvar dotazu; pro ILIKE-only
+    // shody vrací 0, takže přirozeně řadí až za BM25 shody).
     String scoreCol = hasQ
-        ? "case when l.id @@@ paradedb.parse(CAST(:q AS TEXT), lenient => true) then paradedb.score(l.id) else 0.1 end as score"
+        ? "paradedb.score(l.id) as score"
         : "0.0 as score";
     String bm25Cond = hasQ
         ? " and (l.id @@@ paradedb.parse(CAST(:q AS TEXT), lenient => true)"
@@ -84,7 +122,8 @@ public class SearchService {
           and l.price_czk between CAST(:min AS INTEGER) and CAST(:max AS INTEGER)
           and (CAST(:lat AS DOUBLE PRECISION) is null or (l.lat is not null and l.lon is not null and earth_distance(
                 ll_to_earth(l.lat, l.lon), ll_to_earth(CAST(:lat AS DOUBLE PRECISION), CAST(:lon AS DOUBLE PRECISION))) <= CAST(:radiusM AS DOUBLE PRECISION)))
-        """ + cursorCond + " order by " + orderBy + " limit :limit";
+        """ + cursorCond + " order by " + orderBy + " limit :limit"
+        + (relevanceHasQ ? " offset :offset" : "");
 
     try {
       Query query = em.createNativeQuery(sql);
@@ -98,26 +137,71 @@ public class SearchService {
       query.setParameter("lat", lat);
       query.setParameter("lon", lon);
       query.setParameter("radiusM", radiusKm == null ? null : radiusKm * 1000.0);
-      if (cursor != null) query.setParameter("cursor", cursor);
+      if (parsed != null && !relevanceHasQ) {
+        // :curKey existuje v SQL jen pro cenova razeni
+        if ("priceAsc".equals(sort) || "priceDesc".equals(sort)) {
+          query.setParameter("curKey", parsed.key());
+        }
+        query.setParameter("curId", parsed.id());
+      }
+      if (relevanceHasQ) {
+        // ParadeDB neumí filtrovat podle score ve WHERE — procházíme seřazené
+        // dávky a kurzor (skóre, id) aplikujeme v Javě, dokud není strana plná.
+        List<Object[]> kept = new ArrayList<>();
+        int chunk = 100;
+        int offset = 0;
+        while (true) {
+          query.setParameter("limit", chunk);
+          query.setParameter("offset", offset);
+          List<Object[]> rows = query.getResultList();
+          for (Object[] r : rows) {
+            double score = r[13] == null ? 0.0 : ((Number) r[13]).doubleValue();
+            long id = ((Number) r[0]).longValue();
+            if (parsed == null || score < parsed.key()
+                || (score == parsed.key() && id < parsed.id())) {
+              kept.add(r);
+            }
+          }
+          if (kept.size() > limit || rows.size() < chunk) break;
+          offset += chunk;
+        }
+        return mapRows(kept, limit, sort);
+      }
       query.setParameter("limit", limit + 1);
       List<Object[]> rows = query.getResultList();
-      return mapRows(rows, limit);
+      return mapRows(rows, limit, sort);
+    } catch (ApiException e) {
+      throw e;
     } catch (Exception e) {
-      // Fallback kdyz pg_search/earthdistance neni dostupna: bezpecny ILIKE + stejna pravidla
-      return fallback(q, category, minPrice, maxPrice, lat, lon, radiusKm, sort, cursor, limit);
+      log.warn("Primarni fulltext dotaz selhal, pouzivam fallback ({})", e.toString());
+      // Fallback kdyz pg_search/earthdistance neni dostupna: bezpecny ILIKE + stejna pravidla,
+      // geo filtr haversine rovnou v SQL (ne až po LIMITu).
+      return fallback(q, category, minPrice, maxPrice, lat, lon, radiusKm, sort, parsed, limit);
     }
   }
 
   @SuppressWarnings("unchecked")
   private Page<Map<String, Object>> fallback(String q, String category, Integer minPrice, Integer maxPrice,
                                              Double lat, Double lon, Double radiusKm, String sort,
-                                             Long cursor, int limit) {
+                                             ParsedCursor parsed, int limit) {
     String orderBy = switch (sort) {
       case "priceAsc" -> "l.price_czk asc, l.id desc";
       case "priceDesc" -> "l.price_czk desc, l.id desc";
       default -> "l.id desc";
     };
-    String cursorCond = cursor == null ? "" : " and l.id < :cursor ";
+    String cursorCond = parsed == null ? "" : switch (sort) {
+      case "priceAsc" -> " and (l.price_czk > :curKey or (l.price_czk = :curKey and l.id < :curId)) ";
+      case "priceDesc" -> " and (l.price_czk < :curKey or (l.price_czk = :curKey and l.id < :curId)) ";
+      default -> " and l.id < :curId ";
+    };
+    String geoCond = lat == null ? "" : """
+          and l.lat is not null and l.lon is not null
+          and 6371.0 * 2 * asin(least(1.0, sqrt(
+                pow(sin(radians((l.lat - CAST(:lat AS DOUBLE PRECISION)) / 2.0)), 2)
+                + cos(radians(CAST(:lat AS DOUBLE PRECISION))) * cos(radians(l.lat))
+                * pow(sin(radians((l.lon - CAST(:lon AS DOUBLE PRECISION)) / 2.0)), 2))))
+              <= CAST(:radiusKm AS DOUBLE PRECISION)
+        """;
     String sql = """
         select l.id, l.seller_id, l.title, l.description, l.price_czk, l.category,
                l.condition, l.city, l.lat, l.lon, l.seller_type_snapshot, l.status, l.created_at
@@ -126,42 +210,48 @@ public class SearchService {
           and (CAST(:q AS TEXT) is null or CAST(:q AS TEXT) = '' or l.title ilike '%' || CAST(:q AS TEXT) || '%' or l.description ilike '%' || CAST(:q AS TEXT) || '%')
           and (CAST(:cat AS TEXT) is null or l.category = CAST(:cat AS TEXT))
           and l.price_czk between CAST(:min AS INTEGER) and CAST(:max AS INTEGER)
-        """ + cursorCond + " order by " + orderBy + " limit :limit";
+        """ + geoCond + cursorCond + " order by " + orderBy + " limit :limit";
     Query query = em.createNativeQuery(sql);
     query.setParameter("q", q == null ? "" : q.replace("%", "").replace("_", ""));
     query.setParameter("cat", (category == null || category.isBlank()) ? null : category);
     query.setParameter("min", minPrice == null ? 0 : minPrice);
     query.setParameter("max", maxPrice == null ? Integer.MAX_VALUE : maxPrice);
-    if (cursor != null) query.setParameter("cursor", cursor);
+    if (lat != null) {
+      query.setParameter("lat", lat);
+      query.setParameter("lon", lon);
+      query.setParameter("radiusKm", radiusKm);
+    }
+    if (parsed != null) {
+      // :curKey existuje ve fallback SQL jen pro cenova razeni
+      if ("priceAsc".equals(sort) || "priceDesc".equals(sort)) {
+        query.setParameter("curKey", parsed.key());
+      }
+      query.setParameter("curId", parsed.id());
+    }
     query.setParameter("limit", limit + 1);
     List<Object[]> rows = query.getResultList();
-    // geo-filtr v Jave pro fallback (Haversine)
-    List<Object[]> filtered = new ArrayList<>();
-    for (Object[] r : rows) {
-      // poradi sloupcu fallback dotazu: 0 id,1 seller,2 title,3 desc,4 price,5 cat,6 cond,7 city,8 lat,9 lon
-      if (lat != null && (r[8] == null || r[9] == null)) continue;
-      if (lat != null) {
-        double d = haversine(lat, lon, ((Number) r[8]).doubleValue(), ((Number) r[9]).doubleValue());
-        if (d > radiusKm) continue;
-      }
-      filtered.add(r);
-    }
-    // fallback rows nemaji score sloupec -> doplnime 0
+    // fallback řádky nemají score sloupec -> doplníme 0 (kurzor relevance pak jede přes id)
     List<Object[]> withScore = new ArrayList<>();
-    for (Object[] r : filtered) {
-      Object[] nr = Arrays.copyOf(r, r.length + 1);
-      nr[r.length] = 0.0;
-      withScore.add(nr);
+    for (Object[] r : rows) {
+      Object[] copy = Arrays.copyOf(r, r.length + 1);
+      copy[r.length] = 0.0;
+      withScore.add(copy);
     }
-    return mapRows(withScore, limit);
+    return mapRows(withScore, limit, sort);
   }
 
-  private Page<Map<String, Object>> mapRows(List<Object[]> rows, int limit) {
+  private Page<Map<String, Object>> mapRows(List<Object[]> rows, int limit, String sort) {
     String next = null;
     List<Object[]> page = rows;
     if (rows.size() > limit) {
       page = rows.subList(0, limit);
-      next = String.valueOf(((Number) page.get(page.size() - 1)[0]).longValue());
+      Object[] last = page.get(page.size() - 1);
+      long lastId = ((Number) last[0]).longValue();
+      next = switch (sort) {
+        case "priceAsc", "priceDesc" -> ((Number) last[4]).intValue() + ":" + lastId;
+        case "newest" -> String.valueOf(lastId);
+        default -> Double.toString(((Number) last[13]).doubleValue()) + ":" + lastId;
+      };
     }
     List<Map<String, Object>> data = new ArrayList<>();
     Map<Long, String> names = sellerNames(page);
@@ -217,14 +307,5 @@ public class SearchService {
       out.put(lid, list);
     }
     return out;
-  }
-
-  private double haversine(double lat1, double lon1, double lat2, double lon2) {
-    double R = 6371.0;
-    double dLat = Math.toRadians(lat2 - lat1), dLon = Math.toRadians(lon2 - lon1);
-    double a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
-        + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2))
-        * Math.sin(dLon / 2) * Math.sin(dLon / 2);
-    return 2 * R * Math.asin(Math.sqrt(a));
   }
 }

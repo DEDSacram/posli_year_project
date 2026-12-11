@@ -82,7 +82,7 @@ public class ListingController {
       @RequestParam(required = false) Double lon,
       @RequestParam(required = false) Double radiusKm,
       @RequestParam(defaultValue = "relevance") String sort,
-      @RequestParam(required = false) Long cursor,
+      @RequestParam(required = false) String cursor,
       @RequestParam(defaultValue = "20") int limit) {
     return search.search(q, category, minPrice, maxPrice, lat, lon, radiusKm, sort, cursor, limit);
   }
