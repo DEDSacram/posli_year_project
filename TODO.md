@@ -39,7 +39,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
     — a stolen token works until first legitimate rotation. → `httpOnly`/
     `Secure`/`SameSite` cookie (web) + Keystore-backed storage (Android,
     separate item below).
-- [ ] **Android: cleartext HTTP + user-typed server URL.** `AndroidManifest.xml:12`
+- [x] **Android: cleartext HTTP + user-typed server URL.** `AndroidManifest.xml:12`
   `usesCleartextTraffic=true`, default `http://10.0.2.2:8081`
   (`BazarClient.kt:79`), arbitrary URL persisted from UI (`MoreFragment.kt:53`).
   Bearer tokens/passwords can go to an attacker server in plaintext.

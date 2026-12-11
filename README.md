@@ -318,7 +318,8 @@ s `sdk.dir`.
 ### Poznámky k API
 
 - `10.0.2.2` je adresa hostitelského počítače z emulátoru — výchozí adresa serveru
-  jde přepsat v *Více → Adresa serveru*.
+  jde přepsat v *Více → Adresa serveru*. Release build povoluje jen HTTPS
+  (HTTP jen pro loopback/emulátor); debug build povoluje HTTP i pro LAN vývoj.
 - Chyby přicházejí jako `{code, messageCs}`; `J.errMsg` zobrazí českou hlášku.
 - Stránkování je kurzorové: `{data, nextCursor}`, limit max 50.
 - Token se pošle jen pokud je uložený; odhlášení ho vymaže.

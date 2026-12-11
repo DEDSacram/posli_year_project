@@ -17,6 +17,31 @@ import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import java.io.IOException
 
+/**
+ * Normalizuje a ověří adresu serveru zadanou uživatelem.
+ * HTTPS vždy; HTTP jen v debug buildu, nebo pro loopback/emulátor (10.0.2.2) —
+ * v release buildu by jinak tokeny a hesla mířila na útočníkem určenou adresu přes HTTP.
+ * @return normalizovaná adresa bez koncového lomítka, nebo null pro neplatné/v nepovolené URL.
+ */
+internal fun validateServerUrl(raw: String?, allowCleartext: Boolean): String? {
+    val trimmed = raw.orEmpty().trim().trimEnd('/')
+    if (trimmed.isEmpty()) return null
+    val uri = try {
+        java.net.URI(trimmed)
+    } catch (e: Exception) {
+        return null
+    }
+    val scheme = uri.scheme?.lowercase() ?: return null
+    val host = uri.host?.lowercase() ?: return null
+    if (host.isBlank()) return null
+    val loopback = host == "localhost" || host == "127.0.0.1" || host == "10.0.2.2" || host == "::1"
+    return when (scheme) {
+        "https" -> trimmed
+        "http" -> if (allowCleartext || loopback) trimmed else null
+        else -> null
+    }
+}
+
 /** Úložiště tokenů a adresy serveru nad SharedPreferences (produkčně šifrovanými). */
 internal class TokenStore(private val prefs: SharedPreferences) {
     fun token(): String? = prefs.getString(KEY_TOKEN, null)
@@ -43,8 +68,11 @@ internal class TokenStore(private val prefs: SharedPreferences) {
     fun baseUrl(): String = prefs.getString(KEY_BASE, DEFAULT_BASE) ?: DEFAULT_BASE
 
     fun setBaseUrl(url: String?) {
-        val cleaned = url.orEmpty().trim().trimEnd('/')
-        prefs.edit().putString(KEY_BASE, cleaned.ifEmpty { DEFAULT_BASE }).apply()
+        val validated = validateServerUrl(url, allowCleartext = cz.bazar.android.BuildConfig.DEBUG)
+        if (validated != null) {
+            prefs.edit().putString(KEY_BASE, validated).apply()
+        }
+        // neplatná/povolením zakázaná adresa se tiše odmítne (volající vidí původní baseUrl)
     }
 
     companion object {

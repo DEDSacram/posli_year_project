@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Release: žádné cleartext HTTP (přepis adresy serveru v UI povoluje http jen pro loopback/emulátor).
+     Debug build přepisuje tenhle soubor z src/debug (povolí http pro vývoj v LAN). -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+</network-security-config>
