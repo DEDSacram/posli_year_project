@@ -23,7 +23,6 @@ class UserServiceTest {
   private SellerTaxProfileRepository profiles;
   private ReviewRepository reviewRepo;
   private SaleTransactionRepository transactions;
-  private DisputeService disputes;
   private UserService service;
 
   @BeforeEach
@@ -32,10 +31,9 @@ class UserServiceTest {
     profiles = mock(SellerTaxProfileRepository.class);
     reviewRepo = mock(ReviewRepository.class);
     transactions = mock(SaleTransactionRepository.class);
-    disputes = mock(DisputeService.class);
-    service = new UserService(users, profiles, reviewRepo, transactions, disputes);
+    service = new UserService(users, profiles, reviewRepo, transactions);
     when(transactions.countCompletedBySeller(anyLong())).thenReturn(0L);
-    when(disputes.upheldAgainst(anyLong())).thenReturn(0L);
+    when(reviewRepo.countModerationRemovedWithoutUpheldDispute(anyLong())).thenReturn(0L);
     when(reviewRepo.ratingStats(anyLong())).thenReturn(new java.util.ArrayList<>());
   }
 
@@ -108,15 +106,28 @@ class UserServiceTest {
   }
 
   @Test
-  void upheldDisputeRevokesTrustAndCleanRecord() {
+  void moderationRemovedReviewCostsCleanRecordButNotTrust() {
     when(users.findById(1L)).thenReturn(java.util.Optional.of(user(1L, "private")));
     stats(4.9, 6);
-    when(disputes.upheldAgainst(1L)).thenReturn(1L);
+    when(reviewRepo.countModerationRemovedWithoutUpheldDispute(1L)).thenReturn(1L);
 
     var b = service.badges(1L);
 
-    assertThat(b).containsEntry("trustedSeller", false).containsEntry("cleanRecord", false)
-        .containsEntry("highlyRated", true); // vysoké hodnocení zůstává fakt
+    // důvěra je z hodnocení (odstraněná recenze se do průměru už nepočítá);
+    // čistý záznam ztrácí jen na moderací odstraněných recenzích bez vyhraného sporu
+    assertThat(b).containsEntry("trustedSeller", true).containsEntry("cleanRecord", false)
+        .containsEntry("highlyRated", true);
+  }
+
+  @Test
+  void wonDisputeDoesNotCostCleanRecord() {
+    when(users.findById(1L)).thenReturn(java.util.Optional.of(user(1L, "private")));
+    stats(4.9, 6);
+    // countModerationRemovedWithoutUpheldDispute = 0 (default stub) — spor vyhraný
+
+    var b = service.badges(1L);
+
+    assertThat(b).containsEntry("trustedSeller", true).containsEntry("cleanRecord", true);
   }
 
   @Test
