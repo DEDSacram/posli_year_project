@@ -48,6 +48,63 @@ class AuthTokenIT extends AbstractIntegrationTest {
     assertThat(refresh(r1).getStatusCode().value()).isEqualTo(401);
   }
 
+  private static String cookiePair(ResponseEntity<String> res) {
+    String setCookie = res.getHeaders().getFirst(org.springframework.http.HttpHeaders.SET_COOKIE);
+    assertThat(setCookie).isNotNull();
+    return setCookie.split(";")[0];
+  }
+
+  @Test
+  void registerSetsHttpOnlyRefreshCookie() {
+    ResponseEntity<String> res = exchange(HttpMethod.POST, "/auth/register", Map.of(
+        "email", "cookie-reg@t.cz", "password", "heslo12345", "displayName", "Cookie",
+        "sellerType", "private"), null);
+    assertThat(res.getStatusCode().value()).isEqualTo(201);
+    String setCookie = res.getHeaders().getFirst(org.springframework.http.HttpHeaders.SET_COOKIE);
+    assertThat(setCookie).contains("bazar_refresh=").contains("HttpOnly").contains("Path=/auth");
+  }
+
+  @Test
+  void refreshViaCookieOnly() {
+    ResponseEntity<String> reg = exchange(HttpMethod.POST, "/auth/register", Map.of(
+        "email", "cookie-refresh@t.cz", "password", "heslo12345", "displayName", "Cookie",
+        "sellerType", "private"), null);
+    String cookie = cookiePair(reg);
+
+    org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders();
+    h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+    h.add(org.springframework.http.HttpHeaders.COOKIE, cookie);
+    ResponseEntity<String> refreshed = rest.exchange(url("/auth/refresh"), HttpMethod.POST,
+        new org.springframework.http.HttpEntity<>("{}", h), String.class);
+
+    assertThat(refreshed.getStatusCode().is2xxSuccessful()).isTrue();
+    assertThat(body(refreshed).get("token").asText()).isNotBlank();
+    // rotovaná cookie je jiná než původní
+    assertThat(cookiePair(refreshed)).isNotEqualTo(cookie);
+  }
+
+  @Test
+  void logoutViaCookieClearsAndRevokes() {
+    ResponseEntity<String> reg = exchange(HttpMethod.POST, "/auth/register", Map.of(
+        "email", "cookie-logout@t.cz", "password", "heslo12345", "displayName", "Cookie",
+        "sellerType", "private"), null);
+    String cookie = cookiePair(reg);
+
+    org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders();
+    h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+    h.add(org.springframework.http.HttpHeaders.COOKIE, cookie);
+    ResponseEntity<String> out = rest.exchange(url("/auth/logout"), HttpMethod.POST,
+        new org.springframework.http.HttpEntity<>("{}", h), String.class);
+    assertThat(out.getStatusCode().value()).isEqualTo(204);
+    assertThat(out.getHeaders().getFirst(org.springframework.http.HttpHeaders.SET_COOKIE))
+        .contains("Max-Age=0");
+
+    // stejná cookie už neobnoví session
+    ResponseEntity<String> again = rest.exchange(url("/auth/refresh"), HttpMethod.POST,
+        new org.springframework.http.HttpEntity<>("{}", h), String.class);
+    assertThat(again.getStatusCode().value()).isEqualTo(401);
+  }
+
   @Test
   void garbageRefreshTokenIs401Not500() {
     ResponseEntity<String> res = refresh("zadny-token");

@@ -403,6 +403,10 @@ Klienty zobrazují `messageCs` přímo.
 
 `password` musí mít alespoň 8 znaků, `sellerType` je `private` nebo `trader`.
 
+Webový klient dostává refresh token také jako **httpOnly cookie**
+(`bazar_refresh`, Path=/auth) a obnovu provádí přes cookie — token se
+neukládá do localStorage. Mobilní klient a testy používají token v těle.
+
 Refresh tokeny jsou evidované na serveru (jen SHA-256 hash, tabulka
 `refresh_tokens`) a **rotují při každé obnově**: použitý token se zneplatní.
 Opakované použití už zneplatněného tokenu se považuje za krádež a zneplatní

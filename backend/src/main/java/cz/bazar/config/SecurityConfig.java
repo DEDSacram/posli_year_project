@@ -90,9 +90,9 @@ public class SecurityConfig {
     CorsConfiguration cfg = new CorsConfiguration();
     cfg.setAllowedOrigins(Arrays.stream(corsOrigins.split(",")).map(String::trim).toList());
     cfg.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-    // API používá Bearer token (ne cookies) — credentials nejsou potřeba.
+    // Credentials povolujeme jen pro httpOnly refresh cookie webu; originy jsou explicitní.
     cfg.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept"));
-    cfg.setAllowCredentials(false);
+    cfg.setAllowCredentials(true);
     UrlBasedCorsConfigurationSource src = new UrlBasedCorsConfigurationSource();
     src.registerCorsConfiguration("/**", cfg);
     return src;
