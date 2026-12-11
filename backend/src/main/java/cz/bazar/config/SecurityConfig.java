@@ -74,6 +74,7 @@ public class SecurityConfig {
         .referrerPolicy(r -> r.policy(org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER)))
       .authorizeHttpRequests(a -> a
         .requestMatchers("/health", "/actuator/health", "/actuator/info", "/auth/**", "/error").permitAll()
+        .requestMatchers(HttpMethod.GET, "/listings/mine").authenticated()
         .requestMatchers(HttpMethod.GET, "/listings/search", "/listings/feed", "/listings/*", "/listings/*/rights-info",
             "/listings/*/images/*", "/users/*", "/users/*/badges", "/users/*/rating", "/users/*/reviews").permitAll()
         .requestMatchers(HttpMethod.GET, "/geo/**").permitAll()

@@ -240,6 +240,31 @@ class CoreApiIT extends AbstractIntegrationTest {
   }
 
   @Test
+  void mineListingsIncludesCompletedExcludesDeleted() {
+    Account seller = registerAccount("mine-seller@t.cz", "private");
+    fillSellerProfile(seller.token(), "private");
+    long soldId = post("/listings", Map.of(
+        "title", "Prodáno", "description", "x", "priceCzk", 100,
+        "category", "ostatni", "condition", "dobrý", "city", "Praha"), seller.token()).get("id").asLong();
+    long deletedId = post("/listings", Map.of(
+        "title", "Smazat", "description", "x", "priceCzk", 100,
+        "category", "ostatni", "condition", "dobrý", "city", "Praha"), seller.token()).get("id").asLong();
+    Account buyer = registerAccount("mine-buyer@t.cz", "private");
+    long txId = post("/transactions", Map.of("listingId", soldId), buyer.token()).get("id").asLong();
+    post("/transactions/" + txId + "/complete", null, seller.token());
+    exchange(HttpMethod.DELETE, "/listings/" + deletedId, null, seller.token());
+
+    JsonNode mine = get("/listings/mine?limit=50", seller.token());
+    assertThat(idsOf(mine)).contains(soldId).doesNotContain(deletedId);
+
+    Account other = registerAccount("mine-other@t.cz", "private");
+    assertThat(get("/listings/mine?limit=50", other.token()).get("data")).isEmpty();
+    // host bez tokenu nedostane seznam
+    assertThat(exchange(HttpMethod.GET, "/listings/mine", null, null).getStatusCode().value())
+        .isEqualTo(401);
+  }
+
+  @Test
   void dtoBoundsAreEnforced() {
     // příliš dlouhé zobrazované jméno
     assertThat(exchange(HttpMethod.POST, "/auth/register", Map.of(
