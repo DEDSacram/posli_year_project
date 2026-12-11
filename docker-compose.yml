@@ -70,6 +70,7 @@ services:
       # Po ověření migrace (0 legacy polí) se odebere.
       TAX_ENCRYPTION_KEY: ${TAX_ENCRYPTION_KEY:-}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@bazar.cz}
+      ADMIN_BOOTSTRAP_SECRET: ${ADMIN_BOOTSTRAP_SECRET:-}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
       # Envelope šifrování DEK/KEK:
       VAULT_ENABLED: ${VAULT_ENABLED:-true}

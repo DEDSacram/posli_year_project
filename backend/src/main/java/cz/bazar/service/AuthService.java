@@ -8,14 +8,12 @@ import cz.bazar.security.CustomUserDetailsService;
 import cz.bazar.security.ApiRateLimiter;
 import cz.bazar.security.LoginRateLimiter;
 import cz.bazar.security.RateLimitProperties;
-import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.time.OffsetDateTime;
 
 @Service
-@RequiredArgsConstructor
 public class AuthService {
   private final UserRepository users;
   private final PasswordEncoder passwordEncoder;
@@ -24,6 +22,22 @@ public class AuthService {
   private final ApiRateLimiter apiLimiter;
   private final RateLimitProperties limits;
   private final CustomUserDetailsService userDetails;
+  private final String adminBootstrapSecret;
+
+  public AuthService(UserRepository users, PasswordEncoder passwordEncoder,
+                     RefreshTokenService refreshTokens, LoginRateLimiter rateLimiter,
+                     ApiRateLimiter apiLimiter, RateLimitProperties limits,
+                     CustomUserDetailsService userDetails,
+                     @org.springframework.beans.factory.annotation.Value("${app.admin-bootstrap-secret:}") String adminBootstrapSecret) {
+    this.users = users;
+    this.passwordEncoder = passwordEncoder;
+    this.refreshTokens = refreshTokens;
+    this.rateLimiter = rateLimiter;
+    this.apiLimiter = apiLimiter;
+    this.limits = limits;
+    this.userDetails = userDetails;
+    this.adminBootstrapSecret = adminBootstrapSecret;
+  }
 
   public AuthResponse register(RegisterRequest r, String ip) {
     apiLimiter.check("register:" + ip, limits.getRegister(), "Příliš mnoho registrací. Zkuste to později.");
@@ -37,9 +51,12 @@ public class AuthService {
     u.setSellerType(r.sellerType());
     u.setCreatedAt(OffsetDateTime.now());
     // Bootstrap administrátora: e-mail z ADMIN_EMAIL dostane roli jen tehdy,
-    // když v systému ještě žádný administrátor není. Později o právech
-    // rozhoduje výhradně sloupec users.is_admin (odebratelné administrátorem).
-    if (userDetails.isAdminEmail(r.email()) && !users.existsByAdminTrue()) u.setAdmin(true);
+    // když v systému ještě žádný administrátor není. Pokud je nastaven
+    // ADMIN_BOOTSTRAP_SECRET, musí registrace nést stejný sekret — okno
+    // "kdokoli se zaregistruje první" je pak uzavřené.
+    boolean bootstrapOk = adminBootstrapSecret == null || adminBootstrapSecret.isBlank()
+        || adminBootstrapSecret.equals(r.bootstrapSecret());
+    if (bootstrapOk && userDetails.isAdminEmail(r.email()) && !users.existsByAdminTrue()) u.setAdmin(true);
     users.save(u);
     var issued = refreshTokens.issue(u);
     return new AuthResponse(u.getId(), issued.accessToken(), issued.refreshToken());

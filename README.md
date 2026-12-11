@@ -1710,7 +1710,9 @@ První administrátor vznikne při registraci e-mailu z `ADMIN_EMAIL` — ale je
 když v systému ještě žádný administrátor není. Po vytvoření prvního
 administrátora e-mail sám o sobě žádná práva nedává; o roli rozhoduje výhradně
 `users.is_admin`. **Registraci administrátora proto proveďte dřív, než API
-zpřístupníte ostatním.**
+zpřístupníte ostatním.** Okno lze zcela uzavřít nastavením
+`ADMIN_BOOTSTRAP_SECRET` v `.env` — první registrace pak musí v těle nést
+`"bootstrapSecret": "<hodnota>"`, jinak účet vznikne bez role administrátora:
 
 ```bash
 curl -X POST http://localhost:8081/auth/register \

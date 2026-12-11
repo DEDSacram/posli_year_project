@@ -60,6 +60,7 @@ app:
     # TTL cache DEKů v paměti (SEC) — D8: 5 minut.
     dek-cache-ttl-seconds: ${DEK_CACHE_TTL_SECONDS:300}
   admin-email: ${ADMIN_EMAIL:admin@bazar.cz}
+  admin-bootstrap-secret: ${ADMIN_BOOTSTRAP_SECRET:}
   cors-origins: ${CORS_ORIGINS:http://localhost:3000}
   # Limity na zapisove endpointy (ochrana proti spamu); v testech se vypnou.
   rate-limit:

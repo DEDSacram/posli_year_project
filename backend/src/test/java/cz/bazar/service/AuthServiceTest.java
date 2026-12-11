@@ -39,7 +39,7 @@ class AuthServiceTest {
     refreshTokens = mock(RefreshTokenService.class);
     userDetails = mock(CustomUserDetailsService.class);
     auth = new AuthService(users, encoder, refreshTokens, mock(LoginRateLimiter.class),
-        mock(ApiRateLimiter.class), new RateLimitProperties(), userDetails);
+        mock(ApiRateLimiter.class), new RateLimitProperties(), userDetails, "");
     when(users.existsByEmailIgnoreCase(any())).thenReturn(false);
     when(encoder.encode(any())).thenReturn("hash");
     when(refreshTokens.issue(any())).thenAnswer(i -> {
@@ -50,8 +50,8 @@ class AuthServiceTest {
 
   private User savedUser() {
     ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
-    verify(users).save(captor.capture());
-    return captor.getValue();
+    verify(users, org.mockito.Mockito.atLeastOnce()).save(captor.capture());
+    return captor.getAllValues().get(captor.getAllValues().size() - 1);
   }
 
   @Test
@@ -60,7 +60,7 @@ class AuthServiceTest {
     when(users.existsByAdminTrue()).thenReturn(false);
     when(users.save(any())).thenAnswer(i -> i.getArgument(0));
 
-    var res = auth.register(new RegisterRequest("admin@bazar.cz", "heslo-1234", "Admin", "private"), "1.2.3.4");
+    var res = auth.register(new RegisterRequest("admin@bazar.cz", "heslo-1234", "Admin", "private", null), "1.2.3.4");
 
     assertThat(savedUser().isAdmin()).isTrue();
     assertThat(res.token()).isEqualTo("admin-token");
@@ -72,10 +72,29 @@ class AuthServiceTest {
     when(users.existsByAdminTrue()).thenReturn(true);
     when(users.save(any())).thenAnswer(i -> i.getArgument(0));
 
-    var res = auth.register(new RegisterRequest("admin@bazar.cz", "heslo-1234", "Admin", "private"), "1.2.3.4");
+    var res = auth.register(new RegisterRequest("admin@bazar.cz", "heslo-1234", "Admin", "private", null), "1.2.3.4");
 
     assertThat(savedUser().isAdmin()).isFalse();
     assertThat(res.token()).isEqualTo("user-token");
+  }
+
+  @Test
+  void bootstrap_sekret_vynucuje_tajnost_prvni_registrace() {
+    AuthService guarded = new AuthService(users, encoder, refreshTokens, mock(LoginRateLimiter.class),
+        mock(ApiRateLimiter.class), new RateLimitProperties(), userDetails, "tajny-bootstrap");
+    when(userDetails.isAdminEmail("admin@bazar.cz")).thenReturn(true);
+    when(users.existsByAdminTrue()).thenReturn(false);
+    when(users.save(any())).thenAnswer(i -> i.getArgument(0));
+
+    // chybějící i špatný sekret → účet vznikne, ale bez admin role
+    guarded.register(new RegisterRequest("admin@bazar.cz", "heslo-1234", "Admin", "private", null), "1.2.3.4");
+    assertThat(savedUser().isAdmin()).isFalse();
+
+    // správný sekret → první administrátor
+    var res = guarded.register(new RegisterRequest("admin@bazar.cz", "heslo-1234", "Admin", "private",
+        "tajny-bootstrap"), "1.2.3.4");
+    assertThat(savedUser().isAdmin()).isTrue();
+    assertThat(res.token()).isEqualTo("admin-token");
   }
 
   @Test
@@ -83,7 +102,7 @@ class AuthServiceTest {
     when(userDetails.isAdminEmail("jan@x.cz")).thenReturn(false);
     when(users.save(any())).thenAnswer(i -> i.getArgument(0));
 
-    auth.register(new RegisterRequest("jan@x.cz", "heslo-1234", "Jan", "private"), "1.2.3.4");
+    auth.register(new RegisterRequest("jan@x.cz", "heslo-1234", "Jan", "private", null), "1.2.3.4");
 
     assertThat(savedUser().isAdmin()).isFalse();
   }

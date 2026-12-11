@@ -21,7 +21,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
 - [x] **Admin by predictable e-mail.** Fixed: e-mail grants admin only while no
   admin exists (`existsByAdminTrue` check at registration); login/refresh and
   `loadUserByUsername` now trust only `users.is_admin`, so demotion sticks.
-- [ ] Residual: the *first*-admin registration window itself — whoever registers
+- [x] Residual: the *first*-admin registration window itself — whoever registers
   `ADMIN_EMAIL` before the operator does still becomes first admin. → One-time
   bootstrap secret / seeded admin would close it completely.
 - [x] **Double-sell race.** `TransactionService.java:38-72`: reserving doesn't
