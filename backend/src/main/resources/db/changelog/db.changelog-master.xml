@@ -42,4 +42,7 @@
   <changeSet id="V13__nullable_tax_profile" author="bazar">
     <sqlFile path="db/changelog/V13__nullable_tax_profile.sql" relativeToChangelogFile="false" splitStatements="true" stripComments="true"/>
   </changeSet>
+  <changeSet id="V14__conversation_hidden" author="bazar">
+    <sqlFile path="db/changelog/V14__conversation_hidden.sql" relativeToChangelogFile="false" splitStatements="true" stripComments="true"/>
+  </changeSet>
 </databaseChangeLog>

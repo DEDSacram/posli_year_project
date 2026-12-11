@@ -17,8 +17,13 @@ class AdminGovernanceIT extends AbstractIntegrationTest {
     String admin = adminAccount().token();
 
     // moderace zaloguje čtení fronty i rozhodnutí
+    Account seller = registerAccount("audit-seller@t.cz", "private");
+    fillSellerProfile(seller.token(), "private");
+    long listingId = post("/listings", Map.of(
+        "title", "Audit test", "description", "x", "priceCzk", 100,
+        "category", "Jiné", "condition", "dobrý", "city", "Praha"), seller.token()).get("id").asLong();
     post("/moderation/reports", Map.of(
-        "targetType", "listing", "targetId", 1, "reason", "podezřelý obsah"), admin);
+        "targetType", "listing", "targetId", listingId, "reason", "podezřelý obsah"), admin);
     get("/admin/moderation/queue", admin);
 
     JsonNode audit = get("/admin/audit?limit=50", admin);

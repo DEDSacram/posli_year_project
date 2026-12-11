@@ -317,18 +317,69 @@ class CoreApiIT extends AbstractIntegrationTest {
   @Test
   void moderationReportAppearsInAdminQueue() {
     String admin = adminAccount().token();
+    Account seller = registerAccount("mod-seller@t.cz", "private");
+    fillSellerProfile(seller.token(), "private");
+    long listingId = post("/listings", Map.of(
+        "title", "Moderovaný inzerát", "description", "x", "priceCzk", 100,
+        "category", "Jiné", "condition", "dobrý", "city", "Praha"), seller.token()).get("id").asLong();
     Account reporter = registerAccount("mod-reporter@t.cz", "private");
     post("/moderation/reports", Map.of(
-        "targetType", "review", "targetId", 42, "reason", "urážlivý text"), reporter.token());
+        "targetType", "listing", "targetId", listingId, "reason", "podvodný inzerát"), reporter.token());
 
     JsonNode queue = get("/admin/moderation/queue?limit=50", admin);
     boolean found = false;
     for (JsonNode r : queue.get("data")) {
-      if (r.get("targetType").asText().equals("review") && r.get("targetId").asLong() == 42L) {
+      if (r.get("targetType").asText().equals("listing") && r.get("targetId").asLong() == listingId) {
         found = true;
       }
     }
     assertThat(found).isTrue();
+
+    // hlášení neexistujícího obsahu se odmítne
+    assertThat(exchange(HttpMethod.POST, "/moderation/reports", Map.of(
+        "targetType", "listing", "targetId", 999999L, "reason", "nic"), reporter.token())
+        .getStatusCode().value()).isEqualTo(404);
+  }
+
+  @Test
+  void moderationIsFinalAndChatTakedownHidesConversation() {
+    Account seller = registerAccount("modchat-seller@t.cz", "private");
+    fillSellerProfile(seller.token(), "private");
+    long listingId = post("/listings", Map.of(
+        "title", "Chat moderace", "description", "x", "priceCzk", 100,
+        "category", "Jiné", "condition", "dobrý", "city", "Praha"), seller.token()).get("id").asLong();
+    Account buyer = registerAccount("modchat-buyer@t.cz", "private");
+    long convId = post("/chat/conversations", Map.of("listingId", listingId), buyer.token())
+        .get("id").asLong();
+    post("/chat/messages", Map.of("conversationId", convId, "bodyText", "spamová zpráva"), buyer.token());
+    Account reporter = registerAccount("modchat-reporter@t.cz", "private");
+    post("/moderation/reports", Map.of(
+        "targetType", "chat", "targetId", convId, "reason", "spam"), reporter.token());
+
+    String admin = adminAccount().token();
+    JsonNode queue = get("/admin/moderation/queue?limit=50", admin);
+    long reportId = -1;
+    for (JsonNode r : queue.get("data")) {
+      if (r.get("targetType").asText().equals("chat") && r.get("targetId").asLong() == convId) {
+        reportId = r.get("id").asLong();
+      }
+    }
+    assertThat(reportId).isPositive();
+
+    post("/admin/moderation/" + reportId + "/remove", Map.of(), admin);
+
+    // účastníci konverzaci už nevidí a nemůžou do ní psát
+    assertThat(exchange(HttpMethod.GET, "/chat/conversations/" + convId + "/messages", null,
+        buyer.token()).getStatusCode().value()).isEqualTo(404);
+    assertThat(exchange(HttpMethod.POST, "/chat/messages",
+        Map.of("conversationId", convId, "bodyText", "další zpráva"), buyer.token())
+        .getStatusCode().value()).isEqualTo(409);
+
+    // rozhodnutí je konečné — druhé rozhodnutí stejného hlášení odmítneme
+    ResponseEntity<String> again = exchange(HttpMethod.POST,
+        "/admin/moderation/" + reportId + "/approve", Map.of(), admin);
+    assertThat(again.getStatusCode().value()).isEqualTo(409);
+    assertThat(again.getBody()).contains("REPORT_ALREADY_DECIDED");
   }
 
   @Test

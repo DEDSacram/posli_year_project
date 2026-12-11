@@ -209,7 +209,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
   (Tomcat's 5 MB limit fires before the service check → 500); auth entry point
   returns empty 401/403 bodies, breaking the documented `{code, messageCs}`.
   → Log via SLF4J; map the above to 400 `VALIDATION_ERROR`; JSON error bodies.
-- [ ] **Moderation decisions not state-guarded.** `ModerationService.decide:61-75`
+- [x] **Moderation decisions not state-guarded.** `ModerationService.decide:61-75`
   never checks the report is still `open` (approve→remove flips silently);
   `report:30-43` accepts nonexistent target IDs; chat takedown is a no-op that
   still marks the report `removed`. → Require `open` (conditional update),
