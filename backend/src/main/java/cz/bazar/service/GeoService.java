@@ -3,6 +3,8 @@ package cz.bazar.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import cz.bazar.exception.ApiException;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.net.URI;
@@ -21,10 +23,19 @@ import java.util.Map;
  */
 @Service
 public class GeoService {
-  private final HttpClient http = HttpClient.newBuilder()
-      .connectTimeout(Duration.ofSeconds(8))
-      .build();
+  private final HttpClient http;
+  private final String baseUrl;
   private final ObjectMapper json = new ObjectMapper();
+
+  @Autowired
+  public GeoService(@Value("${app.geo.nominatim-base:https://nominatim.openstreetmap.org}") String baseUrl) {
+    this(baseUrl, HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build());
+  }
+
+  GeoService(String baseUrl, HttpClient http) {
+    this.baseUrl = baseUrl.replaceAll("/+$", "");
+    this.http = http;
+  }
   /** Omezená LRU cache proti neomezenému růstu paměti. */
   private final Map<String, Map<String, Object>> cache =
       new LinkedHashMap<>(128, 0.75f, true) {
@@ -52,7 +63,7 @@ public class GeoService {
     if (hit != null) return hit;
 
     try {
-      String url = "https://nominatim.openstreetmap.org/search?postalcode="
+      String url = baseUrl + "/search?postalcode="
           + URLEncoder.encode(clean, StandardCharsets.UTF_8)
           + "&countrycodes=" + URLEncoder.encode(cc, StandardCharsets.UTF_8)
           + "&format=json&limit=1&addressdetails=1";
@@ -103,7 +114,7 @@ public class GeoService {
     if (hit != null) return hit;
 
     try {
-      String url = "https://nominatim.openstreetmap.org/reverse?lat=" + lat + "&lon=" + lon
+      String url = baseUrl + "/reverse?lat=" + lat + "&lon=" + lon
           + "&format=json&addressdetails=1&zoom=18&accept-language=cs";
       HttpRequest req = HttpRequest.newBuilder(URI.create(url))
           .timeout(Duration.ofSeconds(8))

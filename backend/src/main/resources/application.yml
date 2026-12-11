@@ -74,6 +74,8 @@ app:
     window-ms: ${RATE_LIMIT_WINDOW_MS:60000}
   # Za důvěryhodnou reverzní proxy zapnuto přepíše remote adresu podle X-Forwarded-For.
   trusted-proxy: ${TRUSTED_PROXY:false}
+  geo:
+    nominatim-base: ${GEO_NOMINATIM_BASE:https://nominatim.openstreetmap.org}
 logging:
   level:
     cz.bazar: INFO
