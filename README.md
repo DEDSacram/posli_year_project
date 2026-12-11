@@ -294,7 +294,7 @@ přehled obchodů, upozornění na zlevnění, účet a administrace.
 
 ### Sestavení
 
-Vyžaduje JDK 17 (Gradle 8.10 nepodporuje JDK 21+), Android SDK 34 a `local.properties`
+Vyžaduje JDK 17, Android SDK 35 a `local.properties`
 s `sdk.dir`.
 
 ```bash

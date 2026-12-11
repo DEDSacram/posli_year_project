@@ -415,7 +415,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
   survived. Geo and rate-limiting have no tests. (No fake `assertTrue(true)`
   found; the ITs are substantially real.) → Pin the ParadeDB test image tag,
   assert page-2 contents, add geo/rate-limit/refresh-expiry tests.
-- [ ] **Release hygiene.** Android `targetSdk/compileSdk 34`,
+- [x] **Release hygiene.** Android `targetSdk/compileSdk 34`,
   `isMinifyEnabled=false`, no signing config (`app/build.gradle.kts:13,21`);
   frontend base image floats Node 20 (EOL). → Bump target SDK, minify+sign via
   env/CI secrets, pin bases.
