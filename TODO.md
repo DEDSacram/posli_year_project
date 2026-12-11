@@ -173,7 +173,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
 
 ### Infrastructure
 
-- [ ] **ParadeDB `:latest` silently jumps PostgreSQL majors.**
+- [x] **ParadeDB `:latest` silently jumps PostgreSQL majors.** (Pinned by digest to the build already formatting production pgdata; upgrades now require an explicit dump/restore-tested change.)
   `docker-compose.yml:3` (+ IT image, `AbstractIntegrationTest.java:45`).
   The currently pulled image is PG 18.6 (docs said 16); a pull can jump a major
   under the persistent `pgdata` volume and the DB then refuses to boot.
