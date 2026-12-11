@@ -335,20 +335,28 @@ class CoreApiIT extends AbstractIntegrationTest {
   void gdprExportAndSoftDelete() {
     Account acc = registerAccount("gdpr@t.cz", "private");
     fillSellerProfile(acc.token(), "private");
-    post("/listings", Map.of(
+    long listingId = post("/listings", Map.of(
         "title", "GDPR věc", "description", "x", "priceCzk", 100,
-        "category", "Jiné", "condition", "dobrý", "city", "Praha"), acc.token());
+        "category", "Jiné", "condition", "dobrý", "city", "Praha"), acc.token()).get("id").asLong();
     post("/consents", Map.of("purpose", "marketing", "granted", true), acc.token());
 
     String export = exchange(HttpMethod.GET, "/users/me/export", null, acc.token()).getBody();
     assertThat(export).contains("gdpr@t.cz");
-    // export nesmí obsahovat daňové údaje (ani zašifrované)
+    // export obsahuje i transakce/zprávy/hodnocení (prenositelnost), ale ne daňové údaje
+    assertThat(export).contains("\"transactions\"").contains("\"messagesSent\"")
+        .contains("\"reviewsGiven\"").contains("\"GDPR věc\"");
     assertThat(export).doesNotContain("CZ6508000000192000145399");
+    assertThat(export).doesNotContain("passwordHash");
 
     assertThat(exchange(HttpMethod.DELETE, "/users/me", null, acc.token())
         .getStatusCode().is2xxSuccessful()).isTrue();
     assertThat(exchange(HttpMethod.GET, "/users/" + acc.id(), null, null).getStatusCode().value())
         .isEqualTo(404);
+    // aktivní inzerát smazaného uživatele zmizí z veřejné nabídky
+    assertThat(exchange(HttpMethod.GET, "/listings/" + listingId, null, null).getStatusCode().value())
+        .isEqualTo(404);
+    // e-mail byl anonymizací uvolněn — stejná adresa může registrovat nový účet
+    assertThat(registerAccount("gdpr@t.cz", "private").id()).isNotEqualTo(acc.id());
   }
 
   @Test
