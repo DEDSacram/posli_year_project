@@ -82,7 +82,7 @@ export default function Favorites(): ReactElement {
 
   return (
     <div className="container mx-auto px-4 lg:px-8 py-8">
-      <div className="flex items-center justify-between mb-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
         <h1 className="text-3xl font-bold text-navydeep">
           Uložené inzeráty {ids.length > 0 && <span className="text-lg text-gray-500">({ids.length})</span>}
         </h1>
@@ -138,7 +138,7 @@ export default function Favorites(): ReactElement {
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-12">
         {items.map((it) => (
-          <div key={it.id} className="relative">
+          <div key={it.id} className="relative h-full min-w-0">
             {(it.priceDrop ?? 0) > 0 && (
               <span className="absolute -top-2 left-2 z-10 bg-green-600 text-white text-xs font-bold rounded-full px-2.5 py-0.5 shadow">
                 −{fmtPrice(it.priceDrop as number)} od uložení

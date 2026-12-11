@@ -263,7 +263,7 @@ export default function ListingDetail(): ReactElement {
     <div className="bg-creamdark">
       <div className="container mx-auto px-4 lg:px-8 py-10 max-w-6xl">
         <div className="flex flex-col md:flex-row gap-8 lg:gap-12">
-          <div className="w-full md:w-[55%] lg:w-[60%] flex flex-col gap-4">
+          <div className="w-full md:w-[55%] lg:w-[60%] min-w-0 flex flex-col gap-4">
             <div className="w-full bg-[#ebe7df] rounded-xl overflow-hidden aspect-[4/3]">
               {images.length ? (
                 <button
@@ -283,13 +283,13 @@ export default function ListingDetail(): ReactElement {
               )}
             </div>
             {!!images.length && (
-              <div className="flex gap-4 flex-wrap">
+              <div className="grid grid-cols-4 sm:grid-cols-5 gap-2 sm:gap-3">
                 {images.map((t, i) => (
                   <button
                     key={t.id}
                     onClick={() => setActive(i)}
                     aria-label={`Fotka ${i + 1}`}
-                    className={`w-1/4 aspect-[4/3] bg-[#ebe7df] rounded-lg overflow-hidden border-2 ${
+                    className={`w-full min-w-0 aspect-[4/3] bg-[#ebe7df] rounded-lg overflow-hidden border-2 ${
                       i === active ? "border-navydeep" : "border-transparent hover:border-gray-400"
                     }`}
                   >
@@ -358,7 +358,7 @@ export default function ListingDetail(): ReactElement {
                     }}
                     type="number"
                     min={1}
-                    placeholder={`Vaše nabídka (Kč, cena ${fmtPrice(item.priceCzk)})`}
+                    placeholder="Vaše nabídka (Kč)"
                     className="flex-1 min-w-0 border border-gray-300 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-navy"
                   />
                   <button
@@ -594,7 +594,7 @@ export default function ListingDetail(): ReactElement {
                         ))}
                       </select>
                     </label>
-                    <div className="flex gap-2 items-center">
+                    <div className="flex flex-wrap gap-2 items-center">
                       <select
                         value={reviewRating}
                         onChange={(e) => setReviewRating(Number(e.target.value))}

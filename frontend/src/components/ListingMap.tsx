@@ -23,7 +23,7 @@ export default function ListingMap({
     );
   }
   return (
-    <div className="rounded-xl overflow-hidden border border-gray-200 z-0">
+    <div className="relative isolate rounded-xl overflow-hidden border border-gray-200">
       <MapContainer center={[lat, lon]} zoom={12} scrollWheelZoom={false} className="w-full h-64">
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'

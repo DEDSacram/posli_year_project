@@ -135,22 +135,22 @@ export default function Search(): ReactElement {
           </select>
         </div>
         <div className="flex flex-wrap gap-2 items-end">
-          <label className="text-sm">
+          <label className="text-sm flex flex-col gap-1">
             Cena od
             <input
               type="number"
               value={minPrice}
               onChange={(e) => setMinPrice(e.target.value)}
-              className="ml-1 w-24 border border-gray-300 rounded px-2 py-1 text-sm"
+              className="w-24 border border-gray-300 rounded px-2 py-1 text-sm"
             />
           </label>
-          <label className="text-sm">
-            do
+          <label className="text-sm flex flex-col gap-1">
+            Cena do
             <input
               type="number"
               value={maxPrice}
               onChange={(e) => setMaxPrice(e.target.value)}
-              className="ml-1 w-24 border border-gray-300 rounded px-2 py-1 text-sm"
+              className="w-24 border border-gray-300 rounded px-2 py-1 text-sm"
             />
           </label>
           <DistanceFilter value={geo} onChange={setGeo} />

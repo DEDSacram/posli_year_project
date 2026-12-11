@@ -137,14 +137,18 @@ export default function ImagePicker({
           </div>
         ))}
         {items.length < MAX_PHOTOS && (
-          <button
-            type="button"
-            onClick={() => inputRef.current?.click()}
-            className="w-24 aspect-square rounded-lg border-2 border-dashed border-gray-300 hover:border-navy text-gray-400 hover:text-navy flex flex-col items-center justify-center gap-1 text-xs font-medium"
-          >
-            <span className="text-2xl leading-none">+</span>
-            Přidat fotky
-          </button>
+          <div className="w-24">
+            <button
+              type="button"
+              onClick={() => inputRef.current?.click()}
+              className="w-full aspect-square rounded-lg border-2 border-dashed border-gray-300 hover:border-navy text-gray-400 hover:text-navy flex flex-col items-center justify-center gap-1 text-xs font-medium"
+            >
+              <span className="text-2xl leading-none">+</span>
+              Přidat fotky
+            </button>
+            {/* Stejná výška jako řádek šipek pod fotkou — dlaždice pak lícují. */}
+            <div className="mt-1 h-[22px]" aria-hidden="true" />
+          </div>
         )}
       </div>
       <input

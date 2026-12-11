@@ -44,7 +44,7 @@ export function ConfirmDialog({
         <h2 className="text-lg font-bold text-navydeep">{title}</h2>
         {message && <p className="text-sm text-gray-600">{message}</p>}
         {children}
-        <div className="flex gap-2 justify-end">
+        <div className="flex flex-wrap gap-2 justify-end">
           <button
             onClick={onCancel}
             className="border border-gray-300 rounded px-4 py-1.5 text-sm font-semibold"

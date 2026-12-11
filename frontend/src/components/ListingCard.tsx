@@ -29,8 +29,9 @@ interface ListingCardProps {
 
 /**
  * Karta inzerátu dle `design/bazar_marketplace.html`:
- * horní řádek (40 % fotka / 60 % údaje + cena + tlačítka), dolní řádek
- * (náhledy / prodejce + popis).
+ * horní řádek (fotka / údaje + cena + tlačítka), dolní řádek
+ * (náhledy / prodejce + popis). Karta má plnou výšku řádku mřížky a dolní
+ * blok se drží u spodní hrany, aby karty v řádku lícovaly.
  */
 export default function ListingCard({
   item, onBuy, onContact, onQuick,
@@ -40,41 +41,41 @@ export default function ListingCard({
   const thumbs = images.slice(0, 3);
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex gap-4 h-[220px]">
+    <div className="flex flex-col gap-3 h-full min-w-0">
+      <div className="flex gap-3 sm:gap-4">
         <Link
           to={`/inzerat/${item.id}`}
-          className="w-[40%] bg-gray-200 rounded-lg overflow-hidden border border-gray-200 shrink-0 block"
+          className="relative block w-[34%] sm:w-[40%] shrink-0 self-start aspect-[3/4] sm:aspect-[4/3] bg-gray-200 rounded-lg overflow-hidden border border-gray-200"
         >
           {images.length ? (
             <ListingImage
               listingId={item.id}
               image={images[0]}
               alt={item.title}
-              className="w-full h-full object-cover"
+              className="absolute inset-0 w-full h-full object-cover"
               loading="lazy"
             />
           ) : (
-            <Placeholder />
+            <Placeholder className="absolute inset-0" />
           )}
         </Link>
-        <div className="w-[60%] flex flex-col min-w-0">
+        <div className="flex-1 min-w-0 flex flex-col">
           <Link to={`/inzerat/${item.id}`}>
-            <h3 className="text-[17px] font-bold leading-snug hover:text-navy [overflow-wrap:anywhere]">
+            <h3 className="text-[17px] font-bold leading-snug hover:text-navy line-clamp-2 [overflow-wrap:anywhere]">
               {item.title}
             </h3>
           </Link>
           <div className="text-[13px] text-gray-700 mt-1">
-            <p>Stav: {item.condition}</p>
-            <p>Kategorie: {item.category}</p>
-            <p>Lokalita: {item.city}</p>
+            <p className="truncate">Stav: {item.condition}</p>
+            <p className="truncate">Kategorie: {item.category}</p>
+            <p className="truncate">Lokalita: {item.city}</p>
           </div>
           <p className="text-[22px] font-bold mt-2">{fmtPrice(item.priceCzk)}</p>
-          <div className="mt-auto flex flex-col gap-1.5">
-            <div className="flex gap-1.5">
+          <div className="mt-auto pt-3 flex flex-col gap-1.5">
+            <div className="flex gap-1.5 items-stretch">
               <button
                 onClick={() => onBuy?.(item)}
-                className="flex-1 bg-brand hover:bg-branddark text-white rounded py-1.5 font-semibold text-sm transition-colors shadow-sm"
+                className="flex-1 min-w-0 inline-flex items-center justify-center text-center leading-tight min-h-9 px-2 bg-brand hover:bg-branddark text-white rounded font-semibold text-sm transition-colors shadow-sm"
               >
                 Koupit nyní
               </button>
@@ -83,16 +84,16 @@ export default function ListingCard({
                   onClick={() => onQuick(item)}
                   title="Rychlý náhled"
                   aria-label={`Rychlý náhled ${item.title}`}
-                  className="px-3 bg-white border border-gray-300 hover:border-navy hover:text-navy rounded py-1.5 text-sm font-semibold transition-colors shadow-sm"
+                  className="shrink-0 inline-flex items-center justify-center px-2.5 sm:px-3 bg-white border border-gray-300 hover:border-navy hover:text-navy rounded text-sm font-semibold transition-colors shadow-sm"
                 >
                   👁
                 </button>
               )}
             </div>
-            <div className="flex gap-1.5">
+            <div className="flex gap-1.5 items-stretch">
               <button
                 onClick={() => void flip()}
-                className="flex-1 bg-btngray hover:bg-btngraydark text-gray-900 rounded py-1.5 font-medium text-sm transition-colors shadow-sm"
+                className="flex-1 min-w-0 inline-flex items-center justify-center text-center leading-tight min-h-9 px-2 bg-btngray hover:bg-btngraydark text-gray-900 rounded font-medium text-sm transition-colors shadow-sm"
               >
                 {fav ? "✓ V oblíbených" : "Přidat do oblíbených"}
               </button>
@@ -100,7 +101,7 @@ export default function ListingCard({
                 <button
                   onClick={() => onContact(item)}
                   title="Rychlá reakce — napsat prodejci"
-                  className="flex-1 border border-navy text-navy hover:bg-navy hover:text-white rounded py-1.5 font-semibold text-sm transition-colors shadow-sm"
+                  className="flex-1 min-w-0 inline-flex items-center justify-center text-center leading-tight min-h-9 px-2 border border-navy text-navy hover:bg-navy hover:text-white rounded font-semibold text-sm transition-colors shadow-sm"
                 >
                   💬 Mám zájem
                 </button>
@@ -109,14 +110,14 @@ export default function ListingCard({
           </div>
         </div>
       </div>
-      <div className="flex gap-4 items-start">
+      <div className="flex gap-3 sm:gap-4 items-start mt-auto">
         {thumbs.length > 0 && (
-          <div className="w-[40%] flex gap-1 shrink-0">
+          <div className="w-[34%] sm:w-[40%] flex gap-1 shrink-0">
             {thumbs.map((t) => (
               <Link
                 key={t.id}
                 to={`/inzerat/${item.id}`}
-                className="w-1/3 aspect-square bg-gray-200 rounded overflow-hidden border border-gray-300 block"
+                className="w-1/3 min-w-0 aspect-square bg-gray-200 rounded overflow-hidden border border-gray-300 block"
               >
                 <ListingImage
                   listingId={item.id}
@@ -129,9 +130,11 @@ export default function ListingCard({
             ))}
           </div>
         )}
-        <div className={`${thumbs.length > 0 ? "w-[60%]" : "w-full"}`}>
-          <p className="text-[13px] font-medium text-gray-800">
-            Prodejce: {item.sellerName || `#${item.sellerId}`}
+        <div className="flex-1 min-w-0">
+          <p className="text-[13px] font-medium text-gray-800 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            <span className="min-w-0 [overflow-wrap:anywhere]">
+              Prodejce: {item.sellerName || `#${item.sellerId}`}
+            </span>
             <SellerRating userId={item.sellerId} />
           </p>
           <p className="text-[12px] text-gray-600 mt-1 line-clamp-3 leading-relaxed [overflow-wrap:anywhere]">

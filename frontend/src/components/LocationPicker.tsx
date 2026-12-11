@@ -174,7 +174,7 @@ export default function LocationPicker({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap gap-2 items-end">
-        <label className="text-sm">
+        <label className="text-sm flex flex-col gap-1">
           <span className="font-medium text-gray-700">PSČ</span>
           <input
             value={zip}
@@ -188,7 +188,7 @@ export default function LocationPicker({
                 void findByZip();
               }
             }}
-            className="ml-2 w-24 border border-gray-300 rounded px-2 py-1.5 text-sm"
+            className="w-24 border border-gray-300 rounded px-2 py-1.5 text-sm"
             placeholder="110 00"
             inputMode="numeric"
           />
@@ -223,7 +223,7 @@ export default function LocationPicker({
         )}
       </div>
       {error && <span className="text-red-600 text-xs">{error}</span>}
-      <div className="rounded-xl overflow-hidden border border-gray-200 z-0">
+      <div className="relative isolate rounded-xl overflow-hidden border border-gray-200">
         <MapContainer
           center={hasPos ? [numLat, numLon] : DEFAULT_CENTER}
           zoom={hasPos ? 12 : 7}

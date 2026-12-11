@@ -67,36 +67,38 @@ export default function QuickView({
         </div>
         <h3 className="text-xl font-bold leading-snug pr-8 [overflow-wrap:anywhere]">{item.title}</h3>
         <p className="text-2xl font-bold text-navydeep mt-1">{fmtPrice(item.priceCzk)}</p>
-        <p className="text-[13px] text-gray-600 mt-1">
-          Stav: {item.condition} · {item.city} · Prodejce: {item.sellerName || `#${item.sellerId}`}
+        <p className="text-[13px] text-gray-600 mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+          <span className="min-w-0 [overflow-wrap:anywhere]">
+            Stav: {item.condition} · {item.city} · Prodejce: {item.sellerName || `#${item.sellerId}`}
+          </span>
           <SellerRating userId={item.sellerId} />
         </p>
         <p className="text-sm text-gray-700 mt-2 line-clamp-4 [overflow-wrap:anywhere]">{item.description}</p>
         <div className="flex flex-col gap-2 mt-4">
-          <div className="flex gap-2">
+          <div className="flex gap-2 items-stretch">
             <button
               onClick={() => onBuy(item)}
-              className="flex-1 bg-brand hover:bg-branddark text-white rounded py-2 font-semibold text-sm"
+              className="flex-1 min-w-0 inline-flex items-center justify-center text-center leading-tight min-h-10 px-2 bg-brand hover:bg-branddark text-white rounded font-semibold text-sm"
             >
               Koupit nyní
             </button>
             <button
               onClick={() => void flip()}
-              className="flex-1 bg-btngray hover:bg-btngraydark text-gray-900 rounded py-2 font-medium text-sm"
+              className="flex-1 min-w-0 inline-flex items-center justify-center text-center leading-tight min-h-10 px-2 bg-btngray hover:bg-btngraydark text-gray-900 rounded font-medium text-sm"
             >
               {fav ? "✓ V oblíbených" : "Přidat do oblíbených"}
             </button>
           </div>
-          <div className="flex gap-2">
+          <div className="flex gap-2 items-stretch">
             <button
               onClick={() => onContact(item)}
-              className="flex-1 border border-navy text-navy rounded py-2 font-semibold text-sm hover:bg-navy hover:text-white"
+              className="flex-1 min-w-0 inline-flex items-center justify-center text-center leading-tight min-h-10 px-2 border border-navy text-navy rounded font-semibold text-sm hover:bg-navy hover:text-white"
             >
               💬 Mám zájem
             </button>
             <Link
               to={`/inzerat/${item.id}`}
-              className="flex-1 text-center border border-gray-300 rounded py-2 font-semibold text-sm hover:bg-gray-100"
+              className="flex-1 min-w-0 inline-flex items-center justify-center text-center leading-tight min-h-10 px-2 border border-gray-300 rounded font-semibold text-sm hover:bg-gray-100"
             >
               Otevřít detail →
             </Link>

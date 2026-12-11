@@ -2,7 +2,22 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Ořez přesahujícího vodorovného obsahu na úrovni stránky (clip na rozdíl od
+   hidden nevytváří scroll kontejner, takže sticky hlavička dál funguje). */
+html,
+body {
+  overflow-x: clip;
+}
+
 body {
   font-family: "Inter", system-ui, sans-serif;
   background-color: #f9f8f3;
+}
+
+/* Vstupy ve flex/grid řádcích se musí umět zmenšit pod svou implicitní šířku,
+   jinak přetečou kontejner a stránka se začne vodorovně posouvat. */
+input,
+select,
+textarea {
+  min-width: 0;
 }
