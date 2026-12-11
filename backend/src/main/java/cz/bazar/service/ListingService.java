@@ -267,7 +267,7 @@ public class ListingService {
       page = rows.subList(0, limit);
       next = String.valueOf(page.get(page.size() - 1).getId());
     }
-    List<Map<String, Object>> data = page.stream().map(this::toMap).toList();
+    List<Map<String, Object>> data = toMaps(page);
     return new Page<>(data, next);
   }
 
@@ -335,23 +335,42 @@ public class ListingService {
     return transactions.existsByListingIdAndBuyerId(l.getId(), viewerId);
   }
 
-  public Map<String, Object> toMap(Listing l) {    Map<String, Object> m = new LinkedHashMap<>();
-    m.put("id", l.getId());
-    m.put("sellerId", l.getSellerId());
-    m.put("sellerName", users.findById(l.getSellerId()).map(User::getDisplayName).orElse(null));
-    m.put("title", l.getTitle());
-    m.put("description", l.getDescription());
-    m.put("priceCzk", l.getPriceCzk());
-    m.put("category", l.getCategory());
-    m.put("condition", l.getConditionValue());
-    m.put("city", l.getCity());
-    m.put("lat", l.getLat());
-    m.put("lon", l.getLon());
-    m.put("sellerType", l.getSellerTypeSnapshot());
-    m.put("status", l.getStatus());
-    m.put("createdAt", l.getCreatedAt());
-    m.put("images", images.findByListingIdOrderBySortOrderAscIdAsc(l.getId()).stream()
-        .map(i -> Map.of("id", i.getId(), "mime", i.getMime(), "sortOrder", i.getSortOrder())).toList());
-    return m;
+  public Map<String, Object> toMap(Listing l) {
+    return toMaps(List.of(l)).get(0);
+  }
+
+  /** Dávková varianta toMap — jména prodejců a obrázky se načítají jednou pro celou stránku. */
+  public List<Map<String, Object>> toMaps(List<Listing> listingsPage) {
+    if (listingsPage.isEmpty()) return List.of();
+    Map<Long, String> sellerNames = new HashMap<>();
+    users.findAllById(listingsPage.stream().map(Listing::getSellerId).distinct().toList())
+        .forEach(u -> sellerNames.put(u.getId(), u.getDisplayName()));
+    Map<Long, List<Map<String, Object>>> imagesByListing = new HashMap<>();
+    for (ListingImage img : images.findByListingIdInOrderByListingIdAscSortOrderAscIdAsc(
+        listingsPage.stream().map(Listing::getId).distinct().toList())) {
+      imagesByListing.computeIfAbsent(img.getListingId(), k -> new ArrayList<>())
+          .add(Map.of("id", img.getId(), "mime", img.getMime(), "sortOrder", img.getSortOrder()));
+    }
+    List<Map<String, Object>> out = new ArrayList<>(listingsPage.size());
+    for (Listing l : listingsPage) {
+      Map<String, Object> m = new LinkedHashMap<>();
+      m.put("id", l.getId());
+      m.put("sellerId", l.getSellerId());
+      m.put("sellerName", sellerNames.get(l.getSellerId()));
+      m.put("title", l.getTitle());
+      m.put("description", l.getDescription());
+      m.put("priceCzk", l.getPriceCzk());
+      m.put("category", l.getCategory());
+      m.put("condition", l.getConditionValue());
+      m.put("city", l.getCity());
+      m.put("lat", l.getLat());
+      m.put("lon", l.getLon());
+      m.put("sellerType", l.getSellerTypeSnapshot());
+      m.put("status", l.getStatus());
+      m.put("createdAt", l.getCreatedAt());
+      m.put("images", imagesByListing.getOrDefault(l.getId(), List.of()));
+      out.add(m);
+    }
+    return out;
   }
 }

@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,16 +38,25 @@ public class FavoriteService {
   @Transactional(readOnly = true)
   public List<Map<String, Object>> mine() {
     User me = current.require();
+    List<Favorite> favs = favorites.findByUserIdOrderByIdDesc(me.getId());
+    Map<Long, Listing> byId = new HashMap<>();
+    listings.findAllById(favs.stream().map(Favorite::getListingId).distinct().toList())
+        .forEach(l -> byId.put(l.getId(), l));
+    List<Listing> present = favs.stream().map(f -> byId.get(f.getListingId()))
+        .filter(l -> l != null && !"removed".equals(l.getStatus()) && !"deleted".equals(l.getStatus()))
+        .toList();
+    Map<Long, Map<String, Object>> mapped = new HashMap<>();
+    listingService.toMaps(present).forEach(m -> mapped.put((Long) m.get("id"), m));
     List<Map<String, Object>> out = new ArrayList<>();
-    for (Favorite f : favorites.findByUserIdOrderByIdDesc(me.getId())) {
-      Listing l = listings.findById(f.getListingId()).orElse(null);
+    for (Favorite f : favs) {
+      Listing l = byId.get(f.getListingId());
       if (l == null || "removed".equals(l.getStatus()) || "deleted".equals(l.getStatus())) {
         Map<String, Object> stub = new LinkedHashMap<>();
         stub.put("id", f.getListingId());
         stub.put("removed", true);
         out.add(stub);
       } else {
-        Map<String, Object> m = listingService.toMap(l);
+        Map<String, Object> m = mapped.get(f.getListingId());
         // Zlevnění od uložení (badge v Oblíbených).
         if (f.getPriceAtSave() != null && l.getPriceCzk() < f.getPriceAtSave()) {
           m.put("savedPriceCzk", f.getPriceAtSave());

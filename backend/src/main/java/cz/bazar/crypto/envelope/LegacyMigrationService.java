@@ -81,6 +81,20 @@ public class LegacyMigrationService {
     }
   }
 
+  /** Prochází profily po dávkách (stabilní řazení podle userId) — bez načtení celé tabulky do paměti. */
+  private int forEachProfileBatch(java.util.function.Consumer<List<SellerTaxProfile>> action) {
+    int total = 0;
+    for (int page = 0; ; page++) {
+      var result = profiles.findAll(org.springframework.data.domain.PageRequest.of(
+          page, 100, org.springframework.data.domain.Sort.by("userId")));
+      if (result.isEmpty()) break;
+      action.accept(result.getContent());
+      total += result.getNumberOfElements();
+      if (!result.hasNext()) break;
+    }
+    return total;
+  }
+
   /**
    * Samotná migrace — volaná při startu i administrátorem. Vrací statistiky;
    * je idempotentní (lze volat opakovaně).
@@ -88,26 +102,23 @@ public class LegacyMigrationService {
   @Transactional
   public Map<String, Object> migrateNow() {
     keyRegistry.bootstrap();
-    int migratedFields = 0;
-    int encryptedIdDocs = 0;
-    int unmigratableNoLegacyKey = 0;
-    int failed = 0;
-
-    for (SellerTaxProfile p : profiles.findAll()) {
+    int[] counts = new int[4]; // migrated, encryptedDocs, unmigratable, failed
+    forEachProfileBatch(batch -> {
+    for (SellerTaxProfile p : batch) {
       boolean dirty = false;
 
       for (FieldRef f : FIELDS) {
         byte[] blob = f.getter().apply(p);
         if (blob == null || blob.length == 0) continue;
         if (envelope.isEnvelope(blob)) continue; // už migrováno → skip (idempotence)
-        if (!legacyCrypto.isAvailable()) { unmigratableNoLegacyKey++; continue; }
+        if (!legacyCrypto.isAvailable()) { counts[2]++; continue; }
         try {
           String plain = legacyCrypto.decrypt(blob);
           f.setter().accept(p, envelope.encrypt(plain));
-          migratedFields++;
+          counts[0]++;
           dirty = true;
         } catch (Exception e) {
-          failed++;
+          counts[3]++;
           log.warn("Pole '{}' profilu userId={} se starým klíčem nerozluštilo — ponechano.",
               f.name(), p.getUserId());
         }
@@ -119,21 +130,21 @@ public class LegacyMigrationService {
         if (looksPlaintext(doc)) {
           // Rozpoznatelný plaintext (PDF/PNG/JPEG/GIF hlavička) → zašifrovat.
           p.setIdDoc(envelope.encryptBytes(doc));
-          encryptedIdDocs++;
+          counts[1]++;
           dirty = true;
         } else if (legacyCrypto.isAvailable()) {
           try {
             // Binární cesta — nikdy přes String (poškodila by PDF/PNG bajty).
             p.setIdDoc(envelope.encryptBytes(legacyCrypto.decryptBytes(doc)));
-            encryptedIdDocs++;
+            counts[1]++;
             dirty = true;
           } catch (Exception e) {
             // Nerozluštěný blob NEHÁDÁME na plaintext — poškození by bylo tiché.
-            failed++;
+            counts[3]++;
             log.warn("Doklad profilu userId={} se nepodařilo migrovat — ponechán beze změny.", p.getUserId());
           }
         } else {
-          unmigratableNoLegacyKey++;
+          counts[2]++;
         }
       }
 
@@ -142,6 +153,11 @@ public class LegacyMigrationService {
         profiles.save(p);
       }
     }
+    });
+    int migratedFields = counts[0];
+    int encryptedIdDocs = counts[1];
+    int unmigratableNoLegacyKey = counts[2];
+    int failed = counts[3];
 
     Map<String, Object> res = new LinkedHashMap<>();
     res.put("migratedFields", migratedFields);
@@ -163,19 +179,19 @@ public class LegacyMigrationService {
   /** Stav pro admin: kolik polí zbývá v legacy formátu (cíl je 0). */
   @Transactional(readOnly = true)
   public Map<String, Object> status() {
-    long legacyFields = 0;
-    long profilesChecked = 0;
-    for (SellerTaxProfile p : profiles.findAll()) {
-      profilesChecked++;
+    long[] legacyFields = {0};
+    long profilesChecked = forEachProfileBatch(batch -> {
+    for (SellerTaxProfile p : batch) {
       for (FieldRef f : FIELDS) {
         byte[] blob = f.getter().apply(p);
-        if (blob != null && blob.length > 0 && !envelope.isEnvelope(blob)) legacyFields++;
+        if (blob != null && blob.length > 0 && !envelope.isEnvelope(blob)) legacyFields[0]++;
       }
       byte[] doc = p.getIdDoc();
-      if (doc != null && doc.length > 0 && !envelope.isEnvelope(doc)) legacyFields++;
+      if (doc != null && doc.length > 0 && !envelope.isEnvelope(doc)) legacyFields[0]++;
     }
+    });
     Map<String, Object> m = new LinkedHashMap<>();
-    m.put("legacyFieldsRemaining", legacyFields);
+    m.put("legacyFieldsRemaining", legacyFields[0]);
     m.put("profilesChecked", profilesChecked);
     m.put("legacyKeyAvailable", legacyCrypto.isAvailable());
     return m;

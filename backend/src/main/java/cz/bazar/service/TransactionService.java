@@ -166,10 +166,15 @@ public class TransactionService {
   }
 
   public Map<String, Object> toMap(SaleTransaction t) {
+    return toMapInternal(t, listings.findById(t.getListingId()).map(Listing::getTitle).orElse(null),
+        reviewRepo.existsByTransactionId(t.getId()));
+  }
+
+  private Map<String, Object> toMapInternal(SaleTransaction t, String listingTitle, boolean hasReview) {
     Map<String, Object> m = new LinkedHashMap<>();
     m.put("id", t.getId());
     m.put("listingId", t.getListingId());
-    m.put("listingTitle", listings.findById(t.getListingId()).map(Listing::getTitle).orElse(null));
+    m.put("listingTitle", listingTitle);
     m.put("buyerId", t.getBuyerId());
     m.put("sellerId", t.getSellerId());
     m.put("priceCzk", t.getPriceCzk());
@@ -178,7 +183,7 @@ public class TransactionService {
     m.put("completedAt", t.getCompletedAt());
     m.put("withdrawnAt", t.getWithdrawnAt());
     m.put("role", roleOf(t));
-    m.put("hasReview", reviewRepo.existsByTransactionId(t.getId()));
+    m.put("hasReview", hasReview);
     return m;
   }
 
@@ -197,7 +202,16 @@ public class TransactionService {
       case "seller" -> transactions.findBySellerIdOrderByIdDesc(me.getId());
       default -> transactions.findByBuyerIdOrSellerIdOrderByIdDesc(me.getId(), me.getId());
     };
-    return all.stream().map(this::toMap).toList();
+    // Dávkově: názvy inzerátů + příznak recenze jedním dotazem každý (proti N+1).
+    var titles = new java.util.HashMap<Long, String>();
+    listings.findAllById(all.stream().map(SaleTransaction::getListingId).distinct().toList())
+        .forEach(l -> titles.put(l.getId(), l.getTitle()));
+    var reviewedTx = new java.util.HashSet<Long>();
+    reviewRepo.findByTransactionIdIn(all.stream().map(SaleTransaction::getId).toList())
+        .forEach(rv -> reviewedTx.add(rv.getTransactionId()));
+    return all.stream()
+        .map(t -> toMapInternal(t, titles.get(t.getListingId()), reviewedTx.contains(t.getId())))
+        .toList();
   }
 
   /**
