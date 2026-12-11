@@ -21,5 +21,4 @@ public interface ListingRepository extends JpaRepository<Listing, Long> {
   List<Listing> findBySellerIdOrderByIdDesc(Long sellerId, Pageable pageable);
   List<Listing> findBySellerId(Long sellerId);
   List<Listing> findByStatusAndCategory(String status, String category, Pageable pageable);
-  long countByStatusAndCategory(String status, String category);
 }

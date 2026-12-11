@@ -17,8 +17,6 @@ public interface SaleTransactionRepository extends JpaRepository<SaleTransaction
   @Query("select t.sellerId, count(t), sum(t.priceCzk) from SaleTransaction t where t.status='completed' and year(t.completedAt)=:year group by t.sellerId")
   List<Object[]> aggregateBySellerAndYear(int year);
 
-  Optional<SaleTransaction> findByIdAndBuyerId(Long id, Long buyerId);
-
   Optional<SaleTransaction> findFirstByListingIdAndBuyerIdAndStatusOrderByIdDesc(Long listingId, Long buyerId, String status);
 
   List<SaleTransaction> findByBuyerIdOrSellerIdOrderByIdDesc(Long buyerId, Long sellerId);
@@ -33,11 +31,6 @@ public interface SaleTransactionRepository extends JpaRepository<SaleTransaction
 
   @Query("select coalesce(sum(t.priceCzk),0) from SaleTransaction t where t.sellerId = :sellerId and t.status = 'completed'")
   long sumCompletedBySeller(Long sellerId);
-
-  /** Prodeje prodejce za daný rok s detaily pro daňový výkaz (DAC7). */
-  @Query("select t from SaleTransaction t where t.sellerId = :sellerId and t.status = 'completed' "
-      + "and year(t.completedAt) = :year order by t.completedAt asc")
-  List<SaleTransaction> findCompletedBySellerAndYear(@Param("sellerId") Long sellerId, @Param("year") int year);
 
   /** Všechny dokončené obchody za rok s detaily pro daňový výkaz (DAC7). */
   @Query("select t from SaleTransaction t where t.status = 'completed' and year(t.completedAt) = :year "

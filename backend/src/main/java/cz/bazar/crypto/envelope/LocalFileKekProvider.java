@@ -49,11 +49,6 @@ public class LocalFileKekProvider implements KekProvider {
   }
 
   @Override
-  public byte[] rewrap(byte[] wrappedDek) {
-    return unwrap(wrappedDek); // pseudo-režim — rotace smysl nemá
-  }
-
-  @Override
   public String name() {
     return "local-file [DEGRADED]";
   }
