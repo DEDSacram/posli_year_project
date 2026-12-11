@@ -147,49 +147,85 @@ public class ListingService {
     return new RightsInfo(trader, l.getSellerTypeSnapshot(), cs);
   }
 
+  public static final int MAX_IMAGES_PER_LISTING = 10;
+
   @Transactional
   public ListingImage addImage(Long listingId, MultipartFile file) {
     User me = current.require();
-    Listing l = listings.findById(listingId).orElseThrow(() -> ApiException.notFound("LISTING_NOT_FOUND", "Inzerát nenalezen."));
+    // Řádkový zámek serializuje souběžné nahrávání (cap počtu fotek, sortOrder).
+    Listing l = listings.findByIdForUpdate(listingId).orElseThrow(() -> ApiException.notFound("LISTING_NOT_FOUND", "Inzerát nenalezen."));
     if (!l.getSellerId().equals(me.getId())) throw ApiException.forbidden("NOT_OWNER", "Nejste vlastníkem inzerátu.");
     if (!"active".equals(l.getStatus())) throw ApiException.conflict("LISTING_NOT_ACTIVE", "Fotografie lze nahrávat jen k aktivnímu inzerátu.");
     if (file == null || file.isEmpty()) throw ApiException.badRequest("EMPTY_FILE", "Soubor je prázdný.");
     if (file.getSize() > 5 * 1024 * 1024) throw ApiException.badRequest("FILE_TOO_LARGE", "Obrázek je větší než 5 MB.");
     String mime = file.getContentType() == null ? "" : file.getContentType().toLowerCase();
     if (!ALLOWED_MIME.contains(mime)) throw ApiException.badRequest("INVALID_MIME", "Povolen je pouze image/jpeg, image/png nebo image/webp.");
+    byte[] raw;
     try {
-      byte[] bytes = stripMetadata(file.getBytes(), mime);
-      ListingImage img = new ListingImage();
-      img.setListingId(listingId);
-      img.setData(bytes);
-      img.setMime(mime);
-      List<ListingImage> existing = images.findByListingIdOrderBySortOrderAscIdAsc(listingId);
-      img.setSortOrder(existing.size());
-      return images.save(img);
-    } catch (ApiException e) { throw e; }
-    catch (Exception e) { throw ApiException.badRequest("UPLOAD_FAILED", "Nahrání obrázku selhalo."); }
+      raw = file.getBytes();
+    } catch (Exception e) {
+      throw ApiException.badRequest("UPLOAD_FAILED", "Nahrání obrázku selhalo.");
+    }
+    // Deklarovaný typ musí odpovídat obsahu (magické hlavičky), ne jen hlavičce požadavku.
+    if (!mime.equals(sniffImageMime(raw))) {
+      throw ApiException.badRequest("INVALID_MIME", "Obsah souboru neodpovídá deklarovanému typu obrázku.");
+    }
+    List<ListingImage> existing = images.findByListingIdOrderBySortOrderAscIdAsc(listingId);
+    if (existing.size() >= MAX_IMAGES_PER_LISTING) {
+      throw ApiException.badRequest("IMAGE_LIMIT", "Inzerát může mít nejvýše " + MAX_IMAGES_PER_LISTING + " fotografií.");
+    }
+    byte[] bytes = stripMetadata(raw, mime);
+    // WebP plugin umí jen číst — pixely ukládáme překódované jako PNG (bez EXIFu).
+    String storedMime = "image/webp".equals(mime) ? "image/png" : mime;
+    ListingImage img = new ListingImage();
+    img.setListingId(listingId);
+    img.setData(bytes);
+    img.setMime(storedMime);
+    img.setSortOrder(existing.size());
+    return images.save(img);
+  }
+
+  /** MIME obrázku podle magické hlavičky; null = nerozpoznaný formát. */
+  static String sniffImageMime(byte[] b) {
+    if (b == null || b.length < 4) return null;
+    if (b[0] == (byte) 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G') return "image/png";
+    if (b[0] == (byte) 0xFF && b[1] == (byte) 0xD8 && b[2] == (byte) 0xFF) return "image/jpeg";
+    if (b.length >= 12 && b[0] == 'R' && b[1] == 'I' && b[2] == 'F' && b[3] == 'F'
+        && b[8] == 'W' && b[9] == 'E' && b[10] == 'B' && b[11] == 'P') return "image/webp";
+    return null;
   }
 
   /**
-   * EXIF/GPS strip: dekóduje pixely a znovu zakóduje bez metadat
-   * (ImageIO metadata při zápisu nepřenáší). Formáty bez dekodéru
-   * v JDK (webp) se uloží beze změny.
+   * EXIF/GPS strip: přečte rozměry z hlavičky (bez plného dekódování), pak
+   * dekóduje pixely a znovu zakóduje bez metadat. WebP dekóduje plugin
+   * (imageio-webp, pouze čtení) a ukládá se jako PNG. Selhání překódování =
+   * chyba, nikdy neuložíme originál.
    */
   static byte[] stripMetadata(byte[] bytes, String mime) {
     String format = mime.endsWith("png") ? "png" : mime.endsWith("webp") ? "webp" : "jpeg";
-    // webp nemá v JDK dekodér — ukládá se beze změny, EXIF/GPS metadata se neodstraní (viz TODO.md).
-    if ("webp".equals(format)) return bytes;
     try {
-      BufferedImage img = ImageIO.read(new ByteArrayInputStream(bytes));
-      // jpeg/png JDK dekódovat umí — null = falšované MIME, ne obrázek.
-      if (img == null) throw ApiException.badRequest("INVALID_IMAGE", "Soubor není platný obrázek.");
-      if (img.getWidth() <= 0 || img.getHeight() <= 0
-          || img.getWidth() > 8000 || img.getHeight() > 8000) {
-        throw ApiException.badRequest("INVALID_IMAGE", "Obrázek má neplatné rozměry.");
+      var readers = ImageIO.getImageReadersByFormatName(format);
+      if (!readers.hasNext()) throw ApiException.badRequest("INVALID_IMAGE", "Soubor není platný obrázek.");
+      var reader = readers.next();
+      try (var input = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
+        reader.setInput(input);
+        int width = reader.getWidth(0);
+        int height = reader.getHeight(0);
+        if (width <= 0 || height <= 0 || width > 8000 || height > 8000
+            || (long) width * height > 40_000_000L) {
+          throw ApiException.badRequest("INVALID_IMAGE", "Obrázek má neplatné nebo příliš velké rozměry.");
+        }
+        BufferedImage img = reader.read(0);
+        if (img == null) throw ApiException.badRequest("INVALID_IMAGE", "Soubor není platný obrázek.");
+        ByteArrayOutputStream out = new ByteArrayOutputStream(bytes.length);
+        String writeFormat = "webp".equals(format) ? "png" : format;
+        if (!ImageIO.write(img, writeFormat, out)) {
+          throw ApiException.badRequest("INVALID_IMAGE", "Obrázek se nepodařilo převést do bezpečného formátu.");
+        }
+        return out.toByteArray();
+      } finally {
+        reader.dispose();
       }
-      ByteArrayOutputStream out = new ByteArrayOutputStream(bytes.length);
-      if (!ImageIO.write(img, format, out)) return bytes;
-      return out.toByteArray();
     } catch (ApiException e) { throw e; }
     catch (Exception e) {
       throw ApiException.badRequest("INVALID_IMAGE", "Soubor není platný obrázek.");
