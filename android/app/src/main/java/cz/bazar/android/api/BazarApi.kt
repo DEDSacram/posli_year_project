@@ -190,6 +190,10 @@ interface BazarApi {
     @GET("chat/conversations")
     fun conversations(): Call<JsonObject>
 
+    /** Souhrn konverzací (název inzerátu, protistrana, poslední zpráva) — pro polling. */
+    @GET("chat/conversations/summary")
+    fun conversationSummary(): Call<JsonObject>
+
     @POST("chat/messages")
     fun message(@Body body: Map<String, Any>): Call<JsonObject>
 
