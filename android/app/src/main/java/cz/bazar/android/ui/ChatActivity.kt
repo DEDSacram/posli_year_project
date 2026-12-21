@@ -17,6 +17,7 @@ import androidx.appcompat.app.AppCompatActivity
 import com.google.gson.JsonObject
 import cz.bazar.android.R
 import cz.bazar.android.api.BazarClient
+import cz.bazar.android.util.Alerts
 import cz.bazar.android.util.J
 import cz.bazar.android.util.Ui
 import retrofit2.Call
@@ -30,6 +31,9 @@ import retrofit2.Response
  * otevřené vlákno každých [THREAD_POLL_MS], seznam konverzací každých [LIST_POLL_MS].
  * Seznam bere souhrnný endpoint `/chat/conversations/summary` (jako web) — jeden
  * dotaz místo dotazu na každý inzerát zvlášť.
+ *
+ * Otevřené vlákno se označí jako přečtené ([Alerts.markConversationSeen]) — podle
+ * toho se počítá odznak nepřečtených zpráv a tečka u konverzace v seznamu.
  */
 class ChatActivity : AppCompatActivity() {
 
@@ -163,7 +167,10 @@ class ChatActivity : AppCompatActivity() {
             val who = if (isMine(last)) getString(R.string.chat_me) else other
             "$who: ${J.str(last, "bodyText")}"
         }
-        return "$listingTitle · $other\n$preview"
+        val line = "$listingTitle · $other\n$preview"
+        val myId = client.userId() ?: return line
+        val unread = Alerts.isUnread(c, myId) { conv -> Alerts.seenMessageId(this, myId, conv) }
+        return if (unread) getString(R.string.chat_unread_mark, line) else line
     }
 
     // ---------- vlákno ----------
@@ -218,6 +225,7 @@ class ChatActivity : AppCompatActivity() {
             if (convId != openConv) return@request
             val items = J.data(page)
             val newest = items.firstOrNull()?.let { J.lng(it, "id") } ?: -1L
+            Alerts.markConversationSeen(this, client.userId(), convId, newest)
             if (newest == newestMessageId && msgLines.isNotEmpty()) return@request
             val firstLoad = newestMessageId == -1L
             newestMessageId = newest
