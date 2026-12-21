@@ -42,12 +42,30 @@ internal fun validateServerUrl(raw: String?, allowCleartext: Boolean): String? {
     }
 }
 
+/**
+ * Přečte booleovský claim z payloadu JWT (bez ověření podpisu).
+ * Slouží jen k rozhodnutí, co zobrazit v UI — oprávnění vždy ověřuje server.
+ * @return hodnota claimu, nebo false pro chybějící claim či nečitelný token.
+ */
+internal fun jwtBooleanClaim(token: String?, claim: String): Boolean {
+    val payload = token?.split('.')?.getOrNull(1) ?: return false
+    return try {
+        val json = String(java.util.Base64.getUrlDecoder().decode(payload), Charsets.UTF_8)
+        val value = JsonParser.parseString(json).asJsonObject.get(claim)
+        value != null && value.isJsonPrimitive && value.asJsonPrimitive.isBoolean && value.asBoolean
+    } catch (e: Exception) {
+        false
+    }
+}
+
 /** Úložiště tokenů a adresy serveru nad SharedPreferences (produkčně šifrovanými). */
 internal class TokenStore(private val prefs: SharedPreferences) {
     fun token(): String? = prefs.getString(KEY_TOKEN, null)
     fun refreshToken(): String? = prefs.getString(KEY_REFRESH, null)
     fun userId(): Long? = prefs.getLong(KEY_USER_ID, -1).takeIf { it >= 0 }
     fun isLoggedIn(): Boolean = !token().isNullOrBlank()
+    /** Claim `admin` z access tokenu; po obnově tokenu se aktualizuje sám. */
+    fun isAdmin(): Boolean = jwtBooleanClaim(token(), "admin")
 
     fun saveAuth(userId: Long, token: String, refreshToken: String) {
         prefs.edit()
@@ -175,6 +193,7 @@ class BazarClient internal constructor(
     fun saveAuth(userId: Long, token: String, refreshToken: String) = store.saveAuth(userId, token, refreshToken)
     fun clearAuth() = store.clear()
     fun isLoggedIn(): Boolean = store.isLoggedIn()
+    fun isAdmin(): Boolean = store.isAdmin()
 
     /** Přidá `Authorization: Bearer …` ke každému požadavku s uloženým tokenem. */
     private class AuthInterceptor(private val store: TokenStore) : okhttp3.Interceptor {
