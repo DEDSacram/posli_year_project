@@ -183,4 +183,10 @@
     <string name="listing_map_title">Kde si věc vyzvednout</string>
     <string name="listing_map_note">Přibližná poloha · podklad © přispěvatelé OpenStreetMap</string>
     <string name="listing_no_location">Prodejce neuvedl přesnou polohu — pouze lokalitu v inzerátu.</string>
+
+    <!-- Chat -->
+    <string name="chat_me">Já</string>
+    <string name="chat_other">Protistrana</string>
+    <string name="chat_no_messages">Zatím žádné zprávy</string>
+    <string name="chat_listing_fallback">Inzerát #%1$d</string>
 </resources>
