@@ -191,6 +191,17 @@
     <string name="chat_listing_fallback">Inzerát #%1$d</string>
     <string name="chat_unread_mark">● %1$s</string>
 
+    <!-- Úprava inzerátu -->
+    <string name="category_label">Kategorie</string>
+    <string name="condition_label">Stav</string>
+    <string name="photos_title">Fotky</string>
+    <string name="photos_edit_info">Fotky: %1$d / %2$d — přidání i smazání se uloží hned.</string>
+    <string name="photo_delete">Smazat</string>
+    <string name="confirm_delete_photo">Smazat tuto fotku?</string>
+    <string name="photo_added">Fotka přidána.</string>
+    <string name="photo_deleted">Fotka smazána.</string>
+    <string name="photos_limit">Inzerát může mít nejvýš %1$d fotek.</string>
+
     <!-- Odznaky nepřečtených -->
     <string name="label_with_count">%1$s (%2$d)</string>
 </resources>

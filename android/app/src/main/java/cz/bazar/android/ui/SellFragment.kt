@@ -20,14 +20,11 @@ import androidx.fragment.app.Fragment
 import com.google.gson.JsonObject
 import cz.bazar.android.R
 import cz.bazar.android.api.BazarClient
-import cz.bazar.android.util.Files
 import cz.bazar.android.util.J
 import cz.bazar.android.util.Maps
+import cz.bazar.android.util.Photos
 import cz.bazar.android.util.Ui
 import cz.bazar.android.util.Validate
-import okhttp3.MediaType.Companion.toMediaTypeOrNull
-import okhttp3.MultipartBody
-import okhttp3.RequestBody.Companion.toRequestBody
 
 /** Prodej: formulář, fotky z galerie a publikace (max. 10 fotografií). */
 class SellFragment : Fragment() {
@@ -49,7 +46,7 @@ class SellFragment : Fragment() {
         super.onCreate(savedInstanceState)
         pickPhoto = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             val uri = result.data?.data
-            if (result.resultCode == Activity.RESULT_OK && uri != null && photos.size < MAX_PHOTOS) {
+            if (result.resultCode == Activity.RESULT_OK && uri != null && photos.size < Photos.MAX_PHOTOS) {
                 photos.add(uri)
                 updatePhotosInfo()
             }
@@ -90,12 +87,7 @@ class SellFragment : Fragment() {
         )
 
         view.findViewById<Button>(R.id.add_photo).setOnClickListener {
-            pickPhoto.launch(
-                Intent.createChooser(
-                    Intent(Intent.ACTION_GET_CONTENT).apply { type = "image/*" },
-                    getString(R.string.pick_photo),
-                ),
-            )
+            pickPhoto.launch(Photos.pickIntent(getString(R.string.pick_photo)))
         }
         publishButton = view.findViewById(R.id.publish)
         publishButton.setOnClickListener { publish() }
@@ -132,7 +124,7 @@ class SellFragment : Fragment() {
     }
 
     private fun updatePhotosInfo() {
-        photosInfo.text = getString(R.string.photos_count, photos.size, MAX_PHOTOS)
+        photosInfo.text = getString(R.string.photos_count, photos.size, Photos.MAX_PHOTOS)
     }
 
     private fun publish() {
@@ -230,33 +222,14 @@ class SellFragment : Fragment() {
             return
         }
         val uri = photos[index]
+        val resolver = requireContext().contentResolver
         Thread {
-            try {
-                val resolver = requireContext().contentResolver
-                // Velikost ověříme z metadat dřív, než fotku celou načteme do paměti.
-                val declaredSize = Files.uriSize(resolver, uri)
-                if (declaredSize != null && declaredSize > MAX_PHOTO_BYTES) {
-                    onPhotoReadError(R.string.photo_too_large)
-                    return@Thread
-                }
-                val bytes = resolver.openInputStream(uri)?.use { it.readBytes() }
-                if (bytes == null) {
-                    onPhotoReadError(R.string.photo_read_failed)
-                    return@Thread
-                }
-                if (bytes.size > MAX_PHOTO_BYTES) {
-                    onPhotoReadError(R.string.photo_too_large)
-                    return@Thread
-                }
-                val mime = resolver.getType(uri) ?: Files.sniffMime(bytes) ?: "image/jpeg"
-                val part = MultipartBody.Part.createFormData(
-                    "file",
-                    "photo",
-                    bytes.toRequestBody(mime.toMediaTypeOrNull()),
-                )
-                requireActivity().runOnUiThread {
-                    if (!isAdded) return@runOnUiThread
-                    client.api().addImage(listingId, part).enqueue(
+            val read = Photos.readPart(resolver, uri)
+            activity?.runOnUiThread {
+                if (!isAdded) return@runOnUiThread
+                when (read) {
+                    is Photos.Read.Error -> onPhotoReadError(read)
+                    is Photos.Read.Ok -> client.api().addImage(listingId, read.part).enqueue(
                         object : Ui<JsonObject>(requireActivity(), "Fotka se nenahrála") {
                             override fun ok(body: JsonObject) = uploadPhotos(listingId, index + 1)
 
@@ -266,36 +239,21 @@ class SellFragment : Fragment() {
                         },
                     )
                 }
-            } catch (e: Exception) {
-                requireActivity().runOnUiThread {
-                    if (isAdded) {
-                        setBusy(false)
-                        Toast.makeText(
-                            requireContext(),
-                            getString(R.string.photo_read_failed) + ": ${e.message}",
-                            Toast.LENGTH_LONG,
-                        ).show()
-                    }
-                }
             }
         }.start()
     }
 
-    private fun onPhotoReadError(messageRes: Int) {
-        requireActivity().runOnUiThread {
-            if (!isAdded) return@runOnUiThread
-            setBusy(false)
-            Toast.makeText(requireContext(), messageRes, Toast.LENGTH_LONG).show()
-        }
+    private fun onPhotoReadError(error: Photos.Read.Error) {
+        setBusy(false)
+        val message = getString(error.messageRes) + (error.detail?.let { ": $it" } ?: "")
+        Toast.makeText(requireContext(), message, Toast.LENGTH_LONG).show()
     }
 
     companion object {
         val CONDITIONS = arrayOf("Nové", "Výborný", "Velmi dobrý", "Dobrý")
 
-        /** Kategorie pro prodej — bez „Vše“, které dává smysl jen ve vyhledávání. */
-        private val SELL_CATS = SearchFragment.CATS.drop(1)
-        private val SELL_CAT_LABELS = SearchFragment.CAT_LABELS.drop(1)
-        private const val MAX_PHOTOS = 10
-        private const val MAX_PHOTO_BYTES = 5 * 1024 * 1024
+        /** Kategorie pro prodej a úpravu — bez „Vše“, které dává smysl jen ve vyhledávání. */
+        val SELL_CATS = SearchFragment.CATS.drop(1)
+        val SELL_CAT_LABELS = SearchFragment.CAT_LABELS.drop(1)
     }
 }
