@@ -20,6 +20,7 @@ class MoreFragment : Fragment() {
     private lateinit var hello: TextView
     private lateinit var authButton: Button
     private lateinit var adminButton: Button
+    private lateinit var root: View
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -27,6 +28,7 @@ class MoreFragment : Fragment() {
         savedInstanceState: Bundle?,
     ): View {
         val view = inflater.inflate(R.layout.fragment_more, container, false)
+        root = view
         client = BazarClient.get(requireContext())
         hello = view.findViewById(R.id.hello)
         authButton = view.findViewById(R.id.btn_auth)
@@ -92,10 +94,21 @@ class MoreFragment : Fragment() {
             "Nepřihlášen (host) — prohlížet lze bez účtu"
         }
         authButton.setText(if (loggedIn) R.string.logout else R.string.login)
-        adminButton.visibility = if (loggedIn) View.VISIBLE else View.GONE
-        view?.findViewById<Button>(R.id.btn_deals)?.visibility =
-            if (loggedIn) View.VISIBLE else View.GONE
-        view?.findViewById<Button>(R.id.btn_notifications)?.visibility =
-            if (loggedIn) View.VISIBLE else View.GONE
+
+        // Položky, které bez účtu nedávají smysl — host je nevidí vůbec.
+        val visibility = if (loggedIn) View.VISIBLE else View.GONE
+        adminButton.visibility = if (loggedIn && client.isAdmin()) View.VISIBLE else View.GONE
+        for (id in LOGGED_IN_ONLY) {
+            root.findViewById<View>(id).visibility = visibility
+        }
+    }
+
+    private companion object {
+        val LOGGED_IN_ONLY = intArrayOf(
+            R.id.btn_chats,
+            R.id.btn_deals,
+            R.id.btn_notifications,
+            R.id.btn_account,
+        )
     }
 }
