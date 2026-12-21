@@ -22,13 +22,13 @@ export function useProfileLocation(): [ProfileLocation | null, () => void] {
   useEffect(() => {
     let live = true;
     api
-      .myLocation()
-      .then((l) => {
-        if (live) setProfile(l);
-      })
-      .catch(() => {
-        if (live) setProfile(null);
-      });
+        .myLocation()
+        .then((l) => {
+          if (live) setProfile(l);
+        })
+        .catch(() => {
+          if (live) setProfile(null);
+        });
     return () => {
       live = false;
     };
@@ -77,8 +77,8 @@ interface LocationPickerProps {
  * `onPlace` doplní formuláři lokalitu; prázdné souřadnice = zveřejníme jen město.
  */
 export default function LocationPicker({
-  lat, lon, onChange, onPlace, initialZip,
-}: LocationPickerProps): ReactElement {
+                                         lat, lon, onChange, onPlace, initialZip,
+                                       }: LocationPickerProps): ReactElement {
   const [zip, setZip] = useState(initialZip || "");
   const [place, setPlace] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -94,7 +94,7 @@ export default function LocationPicker({
   const numLat = lat === "" || lat == null ? null : Number(lat);
   const numLon = lon === "" || lon == null ? null : Number(lon);
   const hasPos =
-    numLat != null && numLon != null && !Number.isNaN(numLat) && !Number.isNaN(numLon);
+      numLat != null && numLon != null && !Number.isNaN(numLat) && !Number.isNaN(numLon);
 
   /** Z bodu vytáhne město/PSČ a doplní je do formuláře. */
   const resolvePlace = async (la: number, lo: number) => {
@@ -153,109 +153,112 @@ export default function LocationPicker({
     setGeoBusy(true);
     setError("");
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setGeoBusy(false);
-        pick(pos.coords.latitude, pos.coords.longitude, undefined, true);
-      },
-      (err) => {
-        setGeoBusy(false);
-        setError(
-          err.code === 1
-            ? "Sdílení polohy jste zamítli. Povolte ho v nastavení prohlížeče (zámek v adresním řádku) a zkuste to znovu."
-            : err.code === 3
-              ? "Zjištění polohy trvalo příliš dlouho, zkuste to znovu."
-              : "Polohu se nepodařilo zjistit — zadejte PSČ nebo klikněte do mapy.",
-        );
-      },
-      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 60_000 },
+        (pos) => {
+          setGeoBusy(false);
+          pick(pos.coords.latitude, pos.coords.longitude, undefined, true);
+        },
+        (err) => {
+          setGeoBusy(false);
+          setError(
+              err.code === 1
+                  ? "Sdílení polohy jste zamítli. Povolte ho v nastavení prohlížeče (zámek v adresním řádku) a zkuste to znovu."
+                  : err.code === 3
+                      ? "Zjištění polohy trvalo příliš dlouho, zkuste to znovu."
+                      : "Polohu se nepodařilo zjistit — zadejte PSČ nebo klikněte do mapy.",
+          );
+        },
+        { enableHighAccuracy: true, timeout: 10_000, maximumAge: 60_000 },
     );
   };
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap gap-2 items-end">
-        <label className="text-sm flex flex-col gap-1">
-          <span className="font-medium text-gray-700">PSČ</span>
-          <input
-            value={zip}
-            onChange={(e) => {
-              touched.current = true;
-              setZip(e.target.value);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                void findByZip();
-              }
-            }}
-            className="w-24 h-9 border border-gray-300 rounded px-2 text-sm"
-            placeholder="110 00"
-            inputMode="numeric"
-          />
-        </label>
-        <button
-          type="button"
-          onClick={() => void findByZip()}
-          disabled={busy}
-          className="h-9 inline-flex items-center border border-navy text-navy rounded px-3 text-sm font-semibold hover:bg-navy hover:text-white disabled:opacity-50"
-        >
-          {busy ? "Hledám…" : "Najít polohu"}
-        </button>
-        <button
-          type="button"
-          onClick={useMyLocation}
-          disabled={geoBusy}
-          className="h-9 inline-flex items-center border border-navy text-navy rounded px-3 text-sm font-semibold hover:bg-navy hover:text-white disabled:opacity-50"
-        >
-          {geoBusy ? "Zjišťuji…" : "📍 Moje poloha"}
-        </button>
-        {hasPos && (
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap gap-2 items-end">
+          <label className="text-sm flex flex-col gap-1">
+            <span className="font-medium text-gray-700">PSČ</span>
+            <input
+                value={zip}
+                onChange={(e) => {
+                  touched.current = true;
+                  setZip(e.target.value);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    void findByZip();
+                  }
+                }}
+                className="w-24 h-9 border border-gray-300 rounded px-2 text-sm"
+                placeholder="110 00"
+                inputMode="numeric"
+            />
+          </label>
           <button
-            type="button"
-            onClick={() => {
-              onChange({ lat: "", lon: "" });
-              setPlace(null);
-            }}
-            className="h-9 inline-flex items-center text-sm text-gray-500 hover:text-brand font-medium"
+              type="button"
+              onClick={() => void findByZip()}
+              disabled={busy}
+              className="h-9 inline-flex items-center border border-navy text-navy rounded px-3 text-sm font-semibold hover:bg-navy hover:text-white disabled:opacity-50"
           >
-            Odebrat polohu
+            {busy ? "Hledám…" : "Najít polohu"}
           </button>
-        )}
-      </div>
-      {error && <span className="text-red-600 text-xs">{error}</span>}
-      <div className="relative isolate rounded-xl overflow-hidden border border-gray-200">
-        <MapContainer
-          center={hasPos ? [numLat, numLon] : DEFAULT_CENTER}
-          zoom={hasPos ? 12 : 7}
-          scrollWheelZoom={false}
-          className="w-full h-56"
-        >
-          <TileLayer
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          />
-          <ClickToSet onPick={(la, lo) => pick(la, lo, undefined, true)} />
-          {hasPos && <Recenter lat={numLat} lon={numLon} />}
+          <button
+              type="button"
+              onClick={useMyLocation}
+              disabled={geoBusy}
+              className="h-9 inline-flex items-center border border-navy text-navy rounded px-3 text-sm font-semibold hover:bg-navy hover:text-white disabled:opacity-50"
+          >
+            {geoBusy ? "Zjišťuji…" : "📍 Moje poloha"}
+          </button>
           {hasPos && (
-            <CircleMarker
-              center={[numLat, numLon]}
-              radius={12}
-              pathOptions={{ color: "#1a4480", fillColor: "#1a4480", fillOpacity: 0.6 }}
-            >
-              <Tooltip>Poloha inzerátu</Tooltip>
-            </CircleMarker>
+              <button
+                  type="button"
+                  onClick={() => {
+                    onChange({ lat: "", lon: "" });
+                    setPlace(null);
+                  }}
+                  className="h-9 inline-flex items-center text-sm text-gray-500 hover:text-brand font-medium"
+              >
+                Odebrat polohu
+              </button>
           )}
-        </MapContainer>
-        <p className="text-xs text-gray-500 px-3 py-1.5 bg-white">
-          {hasPos
-            ? resolving
-              ? "Načítám název místa…"
-              : place
-                ? `Poloha: ${place} — kliknutím do mapy ji změníte, město se doplní samo.`
-                : "Poloha nastavena — kliknutím do mapy ji změníte."
-            : "Klikněte do mapy, použijte 📍 Moje poloha, nebo zadejte PSČ. Bez polohy se ukáže jen lokalita (město)."}
-        </p>
+        </div>
+        {error && <span className="text-red-600 text-xs">{error}</span>}
+        <div className="relative isolate rounded-xl overflow-hidden border border-gray-200">
+          <MapContainer
+              center={hasPos ? [numLat, numLon] : DEFAULT_CENTER}
+              zoom={hasPos ? 12 : 7}
+              scrollWheelZoom={false}
+              className="w-full h-56"
+          >
+            <TileLayer
+                attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+                url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+                // OSM dlaždice vyžadují hlavičku Referer — globální Referrer-Policy: no-referrer
+                // (nginx) ji jinak zakáže a server vrátí „Access blocked“. Posíláme jen origin, ne cestu.
+                referrerPolicy="strict-origin-when-cross-origin"
+            />
+            <ClickToSet onPick={(la, lo) => pick(la, lo, undefined, true)} />
+            {hasPos && <Recenter lat={numLat} lon={numLon} />}
+            {hasPos && (
+                <CircleMarker
+                    center={[numLat, numLon]}
+                    radius={12}
+                    pathOptions={{ color: "#1a4480", fillColor: "#1a4480", fillOpacity: 0.6 }}
+                >
+                  <Tooltip>Poloha inzerátu</Tooltip>
+                </CircleMarker>
+            )}
+          </MapContainer>
+          <p className="text-xs text-gray-500 px-3 py-1.5 bg-white">
+            {hasPos
+                ? resolving
+                    ? "Načítám název místa…"
+                    : place
+                        ? `Poloha: ${place} — kliknutím do mapy ji změníte, město se doplní samo.`
+                        : "Poloha nastavena — kliknutím do mapy ji změníte."
+                : "Klikněte do mapy, použijte 📍 Moje poloha, nebo zadejte PSČ. Bez polohy se ukáže jen lokalita (město)."}
+          </p>
+        </div>
       </div>
-    </div>
   );
 }
