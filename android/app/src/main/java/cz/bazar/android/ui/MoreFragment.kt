@@ -12,6 +12,7 @@ import android.widget.Toast
 import androidx.fragment.app.Fragment
 import cz.bazar.android.R
 import cz.bazar.android.api.BazarClient
+import cz.bazar.android.util.AlertCounts
 
 /** Více: moje obchody, chaty, účet, administrace, adresa serveru a přihlášení. */
 class MoreFragment : Fragment() {
@@ -71,6 +72,7 @@ class MoreFragment : Fragment() {
                 }
                 client.clearAuth()
                 refresh()
+                (activity as? MainActivity)?.refreshAlerts()
             } else {
                 startActivity(Intent(requireContext(), AuthActivity::class.java))
             }
@@ -101,7 +103,21 @@ class MoreFragment : Fragment() {
         for (id in LOGGED_IN_ONLY) {
             root.findViewById<View>(id).visibility = visibility
         }
+        showAlerts((activity as? MainActivity)?.alertCounts ?: AlertCounts.NONE)
     }
+
+    /** Počet nepřečtených u tlačítek Konverzace a Upozornění (volá i MainActivity). */
+    fun showAlerts(counts: AlertCounts) {
+        if (!::root.isInitialized) return
+        val loggedIn = client.isLoggedIn()
+        root.findViewById<Button>(R.id.btn_chats).text =
+            withCount(getString(R.string.chats), if (loggedIn) counts.chats else 0)
+        root.findViewById<Button>(R.id.btn_notifications).text =
+            withCount(getString(R.string.notifications), if (loggedIn) counts.notifications else 0)
+    }
+
+    private fun withCount(label: String, count: Int): String =
+        if (count > 0) getString(R.string.label_with_count, label, count) else label
 
     private companion object {
         val LOGGED_IN_ONLY = intArrayOf(
