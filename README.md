@@ -1065,13 +1065,21 @@ Příručka pro všechny, kdo PosliToDal používají — od hosta, který jen
 prohlíží, po administrátora. Nepředpokládá žádné technické znalosti.
 
 Obsah:
-1. [Začínáme](#1-začínáme) · 2. [Prohlížení a hledání](#2-prohlížení-a-hledání)
-3. [Registrace a účet](#3-registrace-a-účet) · 4. [Prodej](#4-prodej)
-5. [Chat a rezervace](#5-chat-a-rezervace) · 6. [Nabídka vlastní ceny](#6-nabídka-vlastní-ceny)
-7. [Oblíbené a upozornění](#7-oblíbené-a-upozornění) · 8. [Hodnocení a námitky](#8-hodnocení-a-námitky)
-9. [Ochrana spotřebitele](#9-ochrana-spotřebitele) · 10. [Moje obchody](#10-moje-obchody)
-11. [Prodej jako obchodník](#11-prodej-jako-obchodník) · 12. [Administrace](#12-administrace)
-13. [Soukromí a bezpečnost](#13-soukromí-a-bezpečnost) · 14. [Časté dotazy](#14-časté-dotazy)
+1. [Začínáme](#1-začínáme)
+2. [Prohlížení a hledání](#2-prohlížení-a-hledání)
+3. [Registrace a účet](#3-registrace-a-účet) 
+4. [Prodej](#4-prodej)
+5. [Chat a rezervace](#5-chat-a-rezervace) 
+6. [Nabídka vlastní ceny](#6-nabídka-vlastní-ceny)
+7. [Oblíbené a upozornění](#7-oblíbené-a-upozornění)
+8. [Hodnocení a námitky](#8-hodnocení-a-námitky)
+9. [Ochrana spotřebitele](#9-ochrana-spotřebitele)
+10. [Moje obchody](#10-moje-obchody)
+11. [Prodej jako obchodník](#11-prodej-jako-obchodník)
+12. [Administrace](#12-administrace)
+13. [Soukromí a bezpečnost](#13-soukromí-a-bezpečnost)
+14. [Časté dotazy](#14-časté-dotazy)
+15. [Mobilní aplikace (Android)](#15-mobilní-aplikace-android)
 
 ---
 
@@ -1086,8 +1094,9 @@ jen nakupovat, prodávat a psát si zprávy musíte po přihlášení.
 | Web | `http://localhost:3000` |
 | Android | aplikace *PosliToDal* |
 
-Přihlášení je v pravém horním rohu (** Více → Přihlásit** na mobilu).
-Účet zakládá registrací — trvá to půl minuty.
+Přihlášení je v pravém horním rohu (na mobilu **Více → Přihlásit**).
+Účet zakládá registrací — trvá to půl minuty. Ovládání mobilní aplikace
+popisuje samostatná [kapitola 15](#15-mobilní-aplikace-android).
 
 ---
 
@@ -1275,8 +1284,8 @@ automaticky přesunou do profilu.
 U každého uloženého inzerátu si systém pamatuje cenu z doby uložení:
 
 - v **Oblíbených** uvidíte zelený odznak *−500 Kč od uložení*,
-- jakmile prodejce **sníží cenu**, přijde vám **upozornění** v zvonku
-  v pravém horním rohu (a na mobilu *Více → Upozornění*),
+- jakmile prodejce **sníží cenu**, přijde vám **upozornění** ve zvonku
+  v pravém horním rohu (na mobilu číslo na záložce **Více** a v *Více → Upozornění*),
 - nepřečtená upozornění poznáte podle zvýraznění v seznamu, tlačítko
   *Přečíst vše* je označí všechna najednou.
 
@@ -1538,6 +1547,107 @@ z pohledu emulátoru; na skutečném telefonu zadejte adresu počítače v síti
 **Chci někoho nahlásit.**
 V detailu inzerátu *Nahlásit inzerát* a napište důvod. Zpracuje ho
 administrátor v moderační frontě.
+
+---
+
+### 15. Mobilní aplikace (Android)
+
+Mobilní aplikace *PosliToDal* umí totéž co web — prohlížet a hledat, prodávat,
+psát si v chatu, rezervovat, hodnotit i spravovat účet. Používá stejný účet
+i stejná data, takže je jedno, kde začnete a kde pokračujete.
+
+#### Instalace a první spuštění
+
+1. Aplikaci nainstalujte z APK souboru (sestavení viz
+   [Android — sestavení a struktura](#android--sestavení-a-struktura)).
+2. Při prvním spuštění se aplikace připojuje na adresu
+   `http://10.0.2.2:8081`, která funguje jen v **emulátoru** na počítači,
+   kde běží server.
+3. Na **skutečném telefonu** otevřete *Více → Adresa serveru* a zadejte
+   adresu serveru — v domácí síti adresu počítače (např.
+   `http://192.168.1.20:8081`), u veřejného nasazení jeho HTTPS adresu.
+   Vydaná (release) verze aplikace z bezpečnosti povoluje jen HTTPS.
+
+#### Ovládání
+
+Dole je lišta s pěti záložkami:
+
+| Záložka | Co tam najdete |
+|---|---|
+| **Domů** | Katalog nejnovějších inzerátů |
+| **Hledat** | Hledání podle textu, kategorie, ceny a okolí (PSČ + okruh v km), řazení |
+| **Prodat** | Formulář pro vložení inzerátu (jen po přihlášení) |
+| **Oblíbené** | Uložené inzeráty — funguje i bez účtu, po přihlášení se oblíbené sloučí s účtem |
+| **Více** | Konverzace, Moje obchody, Upozornění, Můj účet, Administrace, adresa serveru a přihlášení |
+
+Nepřihlášený uživatel vidí ve *Více* jen adresu serveru a tlačítko
+*Přihlásit* — ostatní položky bez účtu nedávají smysl. Položka
+**Administrace** se zobrazí jen administrátorům.
+
+#### Nepřečtené zprávy a upozornění
+
+- Číslo na záložce **Více** ukazuje, kolik máte nepřečtených konverzací
+  a upozornění na zlevnění dohromady.
+- Ve *Více* je počet u tlačítek zvlášť, např. *Konverzace (2)* a
+  *Upozornění (1)*.
+- V seznamu konverzací jsou nepřečtené označené tečkou **●**. Otevřením
+  se konverzace označí jako přečtená.
+- Počty se obnovují samy zhruba každých 20 sekund, dokud je aplikace
+  otevřená. Když je aplikace zavřená, oznámení do telefonu (push) nechodí.
+
+#### Vložení inzerátu
+
+1. Záložka **Prodat**. Bez vyplněného daňového profilu server vložení
+   odmítne — vyplňte ho v *Více → Můj účet*.
+2. Vyplňte název, popis, cenu, kategorii, stav a město.
+3. **Místo vyzvednutí** (volitelné) — vyberte jedním ze tří způsobů:
+    - zadejte **PSČ** a klepněte *Najít*,
+    - klepněte **Moje poloha** — aplikace požádá o přístup k poloze telefonu
+      (můžete ho odmítnout a použít jiný způsob),
+    - **klepněte do mapy** na místo, kde si věc kupující vyzvedne.
+
+   Město a PSČ se podle vybraného místa doplní samy. Když vyplníte jen PSČ
+   a nekliknete na *Najít*, použije se poloha podle PSČ. Bez polohy uvidí
+   kupci jen město.
+4. **Přidat fotku** — až 10 fotek z galerie (JPEG/PNG/WebP, do 5 MB).
+5. **Publikovat**. Inzerát se vytvoří a fotky se nahrají jedna po druhé;
+   pak se otevře jeho detail.
+
+#### Úprava inzerátu
+
+V detailu vlastního inzerátu klepněte **Upravit**. Změnit lze vše — název,
+popis, cenu, kategorii, stav, město, místo vyzvednutí i fotky.
+
+- **Fotky** se mažou (s potvrzením) a přidávají **hned** — nečekají na
+  tlačítko *Uložit*.
+- Ostatní změny uloží tlačítko **Uložit**. Po návratu ukáže detail už
+  nové údaje.
+- Místo vyzvednutí lze přesunout, ale ne úplně odebrat.
+- Snížení ceny rozešle upozornění všem, kdo mají inzerát v oblíbených
+  (stejně jako na webu).
+
+#### Detail inzerátu a mapa
+
+V detailu je galerie fotek, cena, popis, prodejce s hodnocením a mapa
+**Kde si věc vyzvednout**. Mapou posouváte a přibližujete prsty. Pokud
+prodejce přesnou polohu neuvedl, místo mapy je jen upozornění a město.
+
+#### Chat
+
+*Více → Konverzace* ukazuje seznam rozhovorů: název inzerátu, jméno
+protistrany a poslední zprávu. Otevřený rozhovor se sám obnovuje každých
+pár sekund, takže nové zprávy uvidíte bez zavírání obrazovky. Tlačítko
+*Zpět* nejdřív zavře rozhovor a vrátí vás do seznamu.
+
+#### Co mobilní aplikace neumí (oproti webu)
+
+- rychlé doplnění při prodeji (Google Lens, čárový kód, odhad kategorie
+  a ceny), náhled před publikací a ukládání rozepsaného konceptu,
+- změnu pořadí fotek a duplikaci inzerátu,
+- zobrazení počtu zájemců o inzerát,
+- oznámení do telefonu, když je aplikace zavřená.
+
+Tyto věci udělejte na webu — změny se v aplikaci projeví hned.
 
 ## 7. Nasazení
 
