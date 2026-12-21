@@ -172,4 +172,59 @@ class BazarApiTest {
 
         assertEquals(403, response.code())
     }
+
+    @Test
+    fun `every endpoint passes Retrofit validation`() {
+        // validateEagerly zkontroluje všechny metody hned — wildcard v typu těla
+        // (Map<String, Any> bez @JvmSuppressWildcards) by tu spadl výjimkou.
+        Retrofit.Builder()
+            .baseUrl(server.url("/"))
+            .addConverterFactory(GsonConverterFactory.create())
+            .validateEagerly(true)
+            .build()
+            .create(BazarApi::class.java)
+    }
+
+    @Test
+    fun `create listing posts JSON body with location`() {
+        enqueue("""{"id":42,"title":"Kolo"}""", code = 201)
+
+        val body = call {
+            api.createListing(
+                mapOf(
+                    "title" to "Kolo",
+                    "description" to "Horské kolo",
+                    "priceCzk" to 1500,
+                    "category" to "sport",
+                    "condition" to "Dobrý",
+                    "city" to "Praha",
+                    "lat" to 50.0755,
+                    "lon" to 14.4378,
+                ),
+            ).execute()
+        }
+
+        assertEquals(42, body.get("id").asInt)
+        val request = server.takeRequest()
+        assertEquals("POST", request.method)
+        assertEquals("/listings", request.path)
+        val sent = JsonParser.parseString(request.body.readUtf8()).asJsonObject
+        assertEquals("Kolo", sent.get("title").asString)
+        assertEquals(1500, sent.get("priceCzk").asInt)
+        assertEquals(50.0755, sent.get("lat").asDouble, 1e-9)
+    }
+
+    @Test
+    fun `update listing puts JSON body to listings id`() {
+        enqueue("""{"id":42,"priceCzk":1200}""")
+
+        call { api.updateListing(42, mapOf("priceCzk" to 1200, "city" to "Brno")).execute() }
+
+        val request = server.takeRequest()
+        assertEquals("PUT", request.method)
+        assertEquals("/listings/42", request.path)
+        val sent = JsonParser.parseString(request.body.readUtf8()).asJsonObject
+        assertEquals(1200, sent.get("priceCzk").asInt)
+        assertEquals("Brno", sent.get("city").asString)
+    }
 }

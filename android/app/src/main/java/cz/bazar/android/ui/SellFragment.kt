@@ -22,6 +22,7 @@ import cz.bazar.android.R
 import cz.bazar.android.api.BazarClient
 import cz.bazar.android.util.Files
 import cz.bazar.android.util.J
+import cz.bazar.android.util.Maps
 import cz.bazar.android.util.Ui
 import cz.bazar.android.util.Validate
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
@@ -36,12 +37,13 @@ class SellFragment : Fragment() {
     private lateinit var description: EditText
     private lateinit var price: EditText
     private lateinit var city: EditText
-    private lateinit var zip: EditText
+    private lateinit var location: LocationPicker
     private lateinit var photosInfo: TextView
     private lateinit var progress: ProgressBar
     private lateinit var publishButton: Button
     private val photos = ArrayList<Uri>()
     private lateinit var pickPhoto: ActivityResultLauncher<Intent>
+    private lateinit var askLocation: ActivityResultLauncher<Array<String>>
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -52,6 +54,9 @@ class SellFragment : Fragment() {
                 updatePhotosInfo()
             }
         }
+        askLocation = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+            if (::location.isInitialized) location.onPermissionResult(result.values.any { it })
+        }
     }
 
     override fun onCreateView(
@@ -59,18 +64,26 @@ class SellFragment : Fragment() {
         container: ViewGroup?,
         savedInstanceState: Bundle?,
     ): View {
+        Maps.init(requireContext())
         val view = inflater.inflate(R.layout.fragment_sell, container, false)
         client = BazarClient.get(requireContext())
         title = view.findViewById(R.id.title)
         description = view.findViewById(R.id.desc)
         price = view.findViewById(R.id.price)
         city = view.findViewById(R.id.city)
-        zip = view.findViewById(R.id.zip)
+        location = LocationPicker(
+            activity = requireActivity(),
+            root = view.findViewById(R.id.location_picker),
+            client = { client },
+            requestPermission = { askLocation.launch(LocationPicker.PERMISSIONS) },
+        ) { placeCity, _ ->
+            if (placeCity.isNotEmpty()) city.setText(placeCity)
+        }
         photosInfo = view.findViewById(R.id.photos_info)
         progress = view.findViewById(R.id.progress)
 
         view.findViewById<Spinner>(R.id.category).adapter = ArrayAdapter(
-            requireContext(), android.R.layout.simple_spinner_dropdown_item, SearchFragment.CAT_LABELS,
+            requireContext(), android.R.layout.simple_spinner_dropdown_item, SELL_CAT_LABELS,
         )
         view.findViewById<Spinner>(R.id.condition).adapter = ArrayAdapter(
             requireContext(), android.R.layout.simple_spinner_dropdown_item, CONDITIONS,
@@ -92,6 +105,16 @@ class SellFragment : Fragment() {
         return view
     }
 
+    override fun onResume() {
+        super.onResume()
+        location.onResume()
+    }
+
+    override fun onPause() {
+        location.onPause()
+        super.onPause()
+    }
+
     /** Město a PSČ z profilu jako u webového formuláře. */
     private fun prefillLocation() {
         if (!client.isLoggedIn()) return
@@ -100,7 +123,7 @@ class SellFragment : Fragment() {
                 override fun ok(body: JsonObject) {
                     if (!J.bool(body, "hasProfile")) return
                     if (city.text.isNullOrEmpty()) city.setText(J.str(body, "city"))
-                    if (zip.text.isNullOrEmpty()) zip.setText(J.str(body, "postalCode"))
+                    location.setZipIfEmpty(J.str(body, "postalCode"))
                 }
 
                 override fun onFailure(call: retrofit2.Call<JsonObject>, t: Throwable) = Unit
@@ -138,20 +161,27 @@ class SellFragment : Fragment() {
         body["title"] = titleValue
         body["description"] = descValue
         body["priceCzk"] = priceValue.toInt()
-        body["category"] = SearchFragment.CATS[
+        body["category"] = SELL_CATS[
             requireNotNull(view?.findViewById<Spinner>(R.id.category)).selectedItemPosition,
-        ].ifEmpty { "ostatni" }
+        ]
         body["condition"] = CONDITIONS[
             requireNotNull(view?.findViewById<Spinner>(R.id.condition)).selectedItemPosition,
         ]
         body["city"] = cityValue
 
         setBusy(true)
-        val z = zip.text.toString().replace(Regex("\\s"), "")
-        if (z.isEmpty()) {
+        val lat = location.lat
+        val lon = location.lon
+        val z = location.zipText()
+        if (lat != null && lon != null) {
+            // Poloha vybraná mapou, PSČ nebo polohou zařízení.
+            body["lat"] = lat
+            body["lon"] = lon
+            client.api().createListing(body).enqueue(publishCallback())
+        } else if (z.isEmpty()) {
             client.api().createListing(body).enqueue(publishCallback())
         } else {
-            // PSČ → souřadnice, aby šel inzerát hledat v okolí.
+            // PSČ vyplněné, ale nedohledané tlačítkem → souřadnice, aby šel inzerát hledat v okolí.
             client.api().zip(z).enqueue(
                 object : Ui<JsonObject>(requireActivity(), "PSČ nenalezeno") {
                     override fun ok(place: JsonObject) {
@@ -261,6 +291,10 @@ class SellFragment : Fragment() {
 
     companion object {
         val CONDITIONS = arrayOf("Nové", "Výborný", "Velmi dobrý", "Dobrý")
+
+        /** Kategorie pro prodej — bez „Vše“, které dává smysl jen ve vyhledávání. */
+        private val SELL_CATS = SearchFragment.CATS.drop(1)
+        private val SELL_CAT_LABELS = SearchFragment.CAT_LABELS.drop(1)
         private const val MAX_PHOTOS = 10
         private const val MAX_PHOTO_BYTES = 5 * 1024 * 1024
     }

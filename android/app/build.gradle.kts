@@ -73,6 +73,9 @@ dependencies {
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
+    implementation("androidx.core:core-ktx:1.13.1")
+    // Mapa: OpenStreetMap dlaždice jako Leaflet na webu, bez API klíče.
+    implementation("org.osmdroid:osmdroid-android:6.1.20")
 
     // Testy: JUnit 4 + assertions (běží na JVM, ne potřebují emulátor).
     testImplementation("junit:junit:4.13.2")

@@ -69,6 +69,30 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp" />
 
+            <!-- Místo vyzvednutí (mapa jen když prodejce zveřejnil souřadnice) -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/listing_map_title"
+                android:textStyle="bold"
+                android:textSize="15sp"
+                android:layout_marginTop="12dp" />
+
+            <org.osmdroid.views.MapView
+                android:id="@+id/listing_map"
+                android:layout_width="match_parent"
+                android:layout_height="220dp"
+                android:layout_marginTop="4dp"
+                android:contentDescription="@string/location_map_description"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/listing_map_note"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textSize="12sp"
+                android:paddingTop="4dp" />
+
             <!-- Spotřebitelská práva -->
             <TextView
                 android:id="@+id/rights"

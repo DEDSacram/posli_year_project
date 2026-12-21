@@ -57,12 +57,9 @@
             android:layout_height="wrap_content"
             android:hint="@string/city_hint" />
 
-        <EditText
-            android:id="@+id/zip"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:hint="@string/zip_hint"
-            android:inputType="number" />
+        <include
+            android:id="@+id/location_picker"
+            layout="@layout/view_location_picker" />
 
         <TextView
             android:id="@+id/photos_info"
