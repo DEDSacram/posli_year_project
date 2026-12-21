@@ -31,6 +31,9 @@ class DetailActivity : AppCompatActivity() {
     private var listingId = -1L
     private var item: JsonObject? = null
 
+    /** Po návratu z úpravy inzerát znovu načíst, aby detail ukazoval nové údaje i fotky. */
+    private var reloadOnResume = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Maps.init(this)
@@ -48,6 +51,10 @@ class DetailActivity : AppCompatActivity() {
         super.onResume()
         client = BazarClient.get(this)
         findViewById<MapView>(R.id.listing_map).onResume()
+        if (reloadOnResume) {
+            reloadOnResume = false
+            load()
+        }
     }
 
     override fun onPause() {
@@ -98,7 +105,10 @@ class DetailActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btn_contact).setOnClickListener { openChatWith(null) }
         findViewById<Button>(R.id.btn_fav).setOnClickListener { toggleFav() }
         findViewById<Button>(R.id.btn_offer).setOnClickListener { offer() }
-        findViewById<Button>(R.id.btn_edit).setOnClickListener { EditActivity.open(this, listingId) }
+        findViewById<Button>(R.id.btn_edit).setOnClickListener {
+            reloadOnResume = true
+            EditActivity.open(this, listingId)
+        }
         findViewById<Button>(R.id.btn_delete).setOnClickListener { confirmDelete() }
         findViewById<Button>(R.id.btn_report).setOnClickListener { sendReport() }
 
