@@ -161,4 +161,26 @@
     <string name="published">Publikováno.</string>
     <string name="photo_read_failed">Čtení fotky selhalo.</string>
     <string name="photo_too_large">Fotka je větší než 5 MB.</string>
+
+    <!-- Mapa a poloha inzerátu -->
+    <string name="location_title">Místo vyzvednutí</string>
+    <string name="location_find">Najít</string>
+    <string name="location_mine">Moje poloha</string>
+    <string name="location_clear">Odebrat polohu</string>
+    <string name="location_marker">Poloha inzerátu</string>
+    <string name="location_map_description">Mapa s polohou inzerátu</string>
+    <string name="location_hint_empty">Klepněte do mapy, použijte Moje poloha, nebo zadejte PSČ. Bez polohy se ukáže jen město.</string>
+    <string name="location_hint_set">Poloha nastavena — klepnutím do mapy ji změníte.</string>
+    <string name="location_hint_place">Poloha: %1$s — klepnutím do mapy ji změníte, město se doplní samo.</string>
+    <string name="location_resolving">Načítám název místa…</string>
+    <string name="location_locating">Zjišťuji polohu…</string>
+    <string name="location_zip_invalid">Zadejte PSČ číslicemi (např. 110 00).</string>
+    <string name="location_permission_denied">Přístup k poloze jste zamítli. Povolte ho v nastavení aplikace, nebo zadejte PSČ či klepněte do mapy.</string>
+    <string name="location_disabled">Určování polohy je v telefonu vypnuté. Zapněte ho, nebo zadejte PSČ či klepněte do mapy.</string>
+    <string name="location_failed">Polohu se nepodařilo zjistit — zadejte PSČ nebo klepněte do mapy.</string>
+    <string name="location_timeout">Zjištění polohy trvalo příliš dlouho, zkuste to znovu.</string>
+    <string name="location_edit_note">Polohu lze změnit, ale ne úplně odebrat.</string>
+    <string name="listing_map_title">Kde si věc vyzvednout</string>
+    <string name="listing_map_note">Přibližná poloha · podklad © přispěvatelé OpenStreetMap</string>
+    <string name="listing_no_location">Prodejce neuvedl přesnou polohu — pouze lokalitu v inzerátu.</string>
 </resources>

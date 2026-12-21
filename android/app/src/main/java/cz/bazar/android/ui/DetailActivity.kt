@@ -17,7 +17,9 @@ import cz.bazar.android.R
 import cz.bazar.android.api.BazarClient
 import cz.bazar.android.util.ImageLoader
 import cz.bazar.android.util.J
+import cz.bazar.android.util.Maps
 import cz.bazar.android.util.Ui
+import org.osmdroid.views.MapView
 
 /**
  * Detail inzerátu: galerie, akce (koupit / zájem / nabídka / oblíbené),
@@ -31,7 +33,9 @@ class DetailActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Maps.init(this)
         setContentView(R.layout.activity_detail)
+        Maps.setup(findViewById(R.id.listing_map))
         client = BazarClient.get(this)
         findViewById<View>(R.id.btn_back).setOnClickListener {
             finish()
@@ -43,6 +47,12 @@ class DetailActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         client = BazarClient.get(this)
+        findViewById<MapView>(R.id.listing_map).onResume()
+    }
+
+    override fun onPause() {
+        findViewById<MapView>(R.id.listing_map).onPause()
+        super.onPause()
     }
 
     private fun load() {
@@ -72,6 +82,7 @@ class DetailActivity : AppCompatActivity() {
         sellerView.setOnClickListener { ProfileActivity.open(this, sellerId) }
 
         renderGallery(item)
+        renderMap(item)
         renderRights(item)
 
         val me = client.userId()
@@ -229,6 +240,24 @@ class DetailActivity : AppCompatActivity() {
                 override fun onFailure(call: retrofit2.Call<JsonObject>, t: Throwable) = Unit
             },
         )
+    }
+
+    /** Místo vyzvednutí — stejně jako web: mapa jen se souřadnicemi, jinak jen hláška. */
+    private fun renderMap(item: JsonObject) {
+        val map = findViewById<MapView>(R.id.listing_map)
+        val note = findViewById<TextView>(R.id.listing_map_note)
+        val lat = J.dbl(item, "lat", Double.NaN)
+        val lon = J.dbl(item, "lon", Double.NaN)
+        if (lat.isNaN() || lon.isNaN()) {
+            map.visibility = View.GONE
+            note.setText(R.string.listing_no_location)
+            return
+        }
+        map.visibility = View.VISIBLE
+        map.controller.setZoom(Maps.POINT_ZOOM)
+        map.controller.setCenter(org.osmdroid.util.GeoPoint(lat, lon))
+        Maps.showPoint(map, lat, lon, J.str(item, "title"), recenter = false)
+        note.setText(R.string.listing_map_note)
     }
 
     private fun loadRating(sellerId: Long) {

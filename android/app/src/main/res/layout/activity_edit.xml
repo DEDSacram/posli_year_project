@@ -48,6 +48,16 @@
                 android:layout_height="wrap_content"
                 android:hint="@string/city_hint" />
 
+            <include
+                android:id="@+id/location_picker"
+                layout="@layout/view_location_picker" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/location_edit_note"
+                android:textSize="12sp" />
+
             <Button
                 android:id="@+id/save"
                 android:layout_width="match_parent"

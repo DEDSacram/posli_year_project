@@ -20,12 +20,18 @@ import retrofit2.http.QueryMap
  * Retrofit rozhraní 1:1 k REST API (Spring Boot) — totéž endpointy jako web.
  * Odpovědi jsou `JsonObject`, protože aplikace je tenká vrstva nad API,
  * které popisuje `frontend/src/types.ts`.
+ *
+ * `@JvmSuppressWildcards`: Kotlin by jinak z `Map<String, Any>` vygeneroval v Java
+ * signatuře `Map<String, ? extends Object>` a Retrofit metodu s wildcardem odmítne
+ * výjimkou už při volání (`Parameter type must not include a type variable or wildcard`).
+ * Tak dříve nešlo vložit ani upravit inzerát, uložit daňový profil, poslat zprávu atd.
  */
+@JvmSuppressWildcards
 interface BazarApi {
 
     // ---------- autentizace ----------
     @POST("auth/register")
-    fun register(@Body body: Map<String, @JvmSuppressWildcards Any>): Call<JsonObject>
+    fun register(@Body body: Map<String, Any>): Call<JsonObject>
     @POST("auth/login")
     fun login(@Body body: Map<String, String>): Call<JsonObject>
 
@@ -202,6 +208,9 @@ interface BazarApi {
 
     @GET("geo/zip")
     fun zip(@Query("zip") zip: String): Call<JsonObject>
+
+    @GET("geo/reverse")
+    fun reverseGeocode(@Query("lat") lat: Double, @Query("lon") lon: Double): Call<JsonObject>
 
     // ---------- administrace ----------
     @GET("admin/moderation/queue")
