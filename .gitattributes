@@ -1,0 +1,4 @@
+# Shellové skripty musí mít vždy LF (běží v linuxových kontejnerech)
+*.sh      text eol=lf
+gradlew   text eol=lf
+*.bat     text eol=crlf
