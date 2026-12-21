@@ -108,7 +108,7 @@ obchodníků, audit log, daňové výkazy DAC7 (CSV/XML), export a smazání dat
 ./backend/mvnw.sh test     # 188 unit testů (JUnit 5 + Mockito)
 ./backend/mvnw.sh verify   # + 77 integračních testů (Testcontainers/PostgreSQL)
 cd frontend && npm test && npm run build   # Vitest jednotkové testy + kontrola typů + produkční build
-cd android && ./gradlew :app:testDebugUnitTest   # 48 unit testů
+cd android && ./gradlew :app:testDebugUnitTest   # 76 unit testů
 ```
 
 Podrobnosti viz kapitola [Testování](#5-testování).
@@ -1026,7 +1026,7 @@ serveru, takže změna kontraktu na backendu se projeví chybou překladu.
 
 ```bash
 cd android
-./gradlew :app:testDebugUnitTest   # 48 testů
+./gradlew :app:testDebugUnitTest   # 76 testů
 ./gradlew :app:assembleDebug       # release: ./gradlew :app:assembleRelease (minifikace; podpis přes KEYSTORE_* env)
 ```
 
@@ -1035,9 +1035,14 @@ Vyžaduje JDK 17 a Android SDK 35.
 | Třída | Co ověřuje |
 |---|---|
 | `JTest` | Odolné čtení JSON: chybějící klíč, `null`, nestavový objekt → nikdy výjimka; české formátování ceny |
+| `ErrorMessageTest` | Česká chybová hláška ze serveru (`messageCs`) pro toast; jinak záložní text s HTTP stavem, i u HTML nebo prázdné odpovědi |
 | `ValidateTest` | Stejná pravidla jako backend: e-mail, heslo, délky názvu a popisu, celočíselná kladná cena, PSČ, datum narození, IBAN včetně kontrolního součtu mod-97 |
-| `BazarApiTest` | Kontrakt s API přes MockWebServer: cesty, metody, parsování odpovědí, předání parametrů hledání, chybové stavy 422 a 403 |
+| `FilesTest` | Typ fotky nebo dokladu podle obsahu (PNG, JPEG, GIF, WebP, PDF), neznámý obsah → `null` |
+| `AlertsTest` | Počítání nepřečtených konverzací (cizí poslední zpráva novější než naposledy viděná) a součet pro odznak |
+| `BazarApiTest` | Kontrakt s API přes MockWebServer: cesty, metody a těla požadavků (inzeráty, chat, upozornění, geokód, nahrání a smazání fotky), validace všech metod Retrofitem, chybové stavy 422 a 403 |
 | `BazarClientTest` | Obnova access tokenu při 401 (single-flight, rotace, čištění relace při zamítnutí) |
+| `TokenStoreTest` | Role admina z uloženého tokenu (i po obnově a odhlášení), uložení jen platné adresy serveru |
+| `JwtClaimTest` | Čtení claimu `admin` z JWT; poškozený token nikdy neznamená admina |
 | `ServerUrlTest` | Validace adresy serveru (HTTPS v release, HTTP jen debug/loopback) |
 
 Běží na JVM — nepotřebují emulátor.

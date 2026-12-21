@@ -2,6 +2,9 @@ package cz.bazar.android.api
 
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
@@ -226,5 +229,91 @@ class BazarApiTest {
         val sent = JsonParser.parseString(request.body.readUtf8()).asJsonObject
         assertEquals(1200, sent.get("priceCzk").asInt)
         assertEquals("Brno", sent.get("city").asString)
+    }
+
+    // ---------- chat, upozornění, geo a fotky (novější obrazovky) ----------
+
+    @Test
+    fun `conversation summary is read for polling and badges`() {
+        enqueue(
+            """
+            {"data":[{"conversationId":3,"listingId":11,"listingTitle":"Kolo","otherUserId":9,
+            "otherDisplayName":"Eva","lastMessage":{"id":40,"senderId":9,"bodyText":"Platí"}}]}
+            """.trimIndent(),
+        )
+
+        val body = call { api.conversationSummary().execute() }
+        val first = body.getAsJsonArray("data")[0].asJsonObject
+
+        assertEquals("Kolo", first.get("listingTitle").asString)
+        assertEquals(40, first.getAsJsonObject("lastMessage").get("id").asInt)
+        assertEquals("/chat/conversations/summary", server.takeRequest().path)
+    }
+
+    @Test
+    fun `chat message posts conversation and text`() {
+        enqueue("""{"id":41,"conversationId":3,"senderId":1,"bodyText":"Dobrý den"}""")
+
+        call { api.message(mapOf("conversationId" to 3L, "bodyText" to "Dobrý den")).execute() }
+
+        val request = server.takeRequest()
+        assertEquals("POST", request.method)
+        assertEquals("/chat/messages", request.path)
+        val sent = JsonParser.parseString(request.body.readUtf8()).asJsonObject
+        assertEquals(3, sent.get("conversationId").asInt)
+        assertEquals("Dobrý den", sent.get("bodyText").asString)
+    }
+
+    @Test
+    fun `unread notification count is parsed`() {
+        enqueue("""{"unread":2}""")
+
+        val body = call { api.unreadCount().execute() }
+
+        assertEquals(2, body.get("unread").asInt)
+        assertEquals("/notifications/unread-count", server.takeRequest().path)
+    }
+
+    @Test
+    fun `reverse geocode sends coordinates as query`() {
+        enqueue("""{"city":"Praha","zip":"11000","lat":50.08,"lon":14.42}""")
+
+        val body = call { api.reverseGeocode(50.08, 14.42).execute() }
+
+        assertEquals("Praha", body.get("city").asString)
+        val url = server.takeRequest().requestUrl
+        assertEquals("/geo/reverse", url?.encodedPath)
+        assertEquals("50.08", url?.queryParameter("lat"))
+        assertEquals("14.42", url?.queryParameter("lon"))
+    }
+
+    @Test
+    fun `listing photo is uploaded as multipart file`() {
+        enqueue("""{"id":5,"mime":"image/jpeg","sortOrder":0}""", code = 201)
+        val part = MultipartBody.Part.createFormData(
+            "file",
+            "photo",
+            byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte()).toRequestBody("image/jpeg".toMediaType()),
+        )
+
+        val body = call { api.addImage(42, part).execute() }
+
+        assertEquals(5, body.get("id").asInt)
+        val request = server.takeRequest()
+        assertEquals("POST", request.method)
+        assertEquals("/listings/42/images", request.path)
+        assertTrue(request.getHeader("Content-Type").orEmpty().startsWith("multipart/form-data"))
+        assertTrue(request.body.readUtf8().contains("name=\"file\""))
+    }
+
+    @Test
+    fun `listing photo is deleted by id`() {
+        enqueue("""{"status":"deleted"}""")
+
+        call { api.deleteImage(42, 5).execute() }
+
+        val request = server.takeRequest()
+        assertEquals("DELETE", request.method)
+        assertEquals("/listings/42/images/5", request.path)
     }
 }
