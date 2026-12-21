@@ -154,7 +154,6 @@
     <string name="confirm_delete_account">Opravdu smazat účet? Daňový profil zůstává (retence pro DAC7).</string>
     <string name="saved">Uloženo.</string>
     <string name="no_rating_yet">Zatím bez hodnocení.</string>
-    <string name="conversation_placeholder">inzerát #%1$d · konverzace #%2$d</string>
     <string name="conversation_title">Konverzace #%1$d</string>
     <string name="pick_photo">Vyberte fotku</string>
     <string name="photos_count">Fotky: %1$d / %2$d</string>
@@ -189,7 +188,15 @@
     <string name="chat_other">Protistrana</string>
     <string name="chat_no_messages">Zatím žádné zprávy</string>
     <string name="chat_listing_fallback">Inzerát #%1$d</string>
-    <string name="chat_unread_mark">● %1$s</string>
+    <string name="chat_empty_list">Zatím žádné konverzace. Napište prodejci z detailu inzerátu.</string>
+    <string name="chat_empty_thread">Zatím bez zpráv. Napište první — nebo použijte rychlou odpověď.</string>
+    <string name="chat_open_listing">Klepnutím otevřete inzerát</string>
+    <string-array name="chat_quick_replies">
+        <item>Je to ještě dostupné?</item>
+        <item>Šla by sleva?</item>
+        <item>Kdy by bylo možné předání?</item>
+        <item>Pošlete prosím více fotek.</item>
+    </string-array>
 
     <!-- Úprava inzerátu -->
     <string name="category_label">Kategorie</string>

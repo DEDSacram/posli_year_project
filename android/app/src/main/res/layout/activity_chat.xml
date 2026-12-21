@@ -3,34 +3,56 @@
     android:orientation="vertical"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
+
     <!-- Společná horní navigace -->
     <include
         layout="@layout/upper_nav"
         android:layout_width="match_parent"
         android:layout_height="wrap_content" />
 
+    <!-- Nadpis: „Konverzace“ v seznamu, název inzerátu a protistrana ve vlákně (klepnutím na detail) -->
+    <TextView
+        android:id="@+id/conv_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:paddingTop="12dp"
+        android:paddingBottom="4dp"
+        android:textStyle="bold"
+        android:textSize="17sp"
+        android:textColor="@color/navydeep"
+        android:maxLines="2"
+        android:ellipsize="end" />
+
     <!-- Seznam konverzací -->
     <LinearLayout
+        android:id="@+id/list_box"
         android:orientation="vertical"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:padding="12dp">
-
-        <TextView
-            android:id="@+id/conv_title"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:textStyle="bold"
-            android:textSize="17sp" />
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp">
 
         <ListView
             android:id="@+id/list"
             android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
+            android:layout_height="match_parent"
+            android:divider="@android:color/transparent"
             android:dividerHeight="8dp"
-            android:layout_marginTop="4dp" />
+            android:paddingBottom="12dp"
+            android:clipToPadding="false" />
+
+        <TextView
+            android:id="@+id/list_empty"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="24dp"
+            android:gravity="center"
+            android:text="@string/chat_empty_list"
+            android:textColor="@color/text_muted"
+            android:visibility="gone" />
     </LinearLayout>
 
     <!-- Otevřená konverzace -->
@@ -40,34 +62,70 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:padding="12dp"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="8dp"
         android:visibility="gone">
 
-        <ListView
-            android:id="@+id/msgs"
+        <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="1"
-            android:divider="@null" />
+            android:layout_weight="1">
+
+            <ListView
+                android:id="@+id/msgs"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:divider="@null"
+                android:stackFromBottom="true" />
+
+            <TextView
+                android:id="@+id/msgs_empty"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:gravity="center"
+                android:text="@string/chat_empty_thread"
+                android:textColor="@color/text_muted"
+                android:visibility="gone" />
+        </FrameLayout>
+
+        <!-- Rychlé odpovědi (jako na webu) -->
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:scrollbars="none"
+            android:layout_marginTop="6dp">
+
+            <LinearLayout
+                android:id="@+id/quick_replies"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal" />
+        </HorizontalScrollView>
 
         <LinearLayout
             android:orientation="horizontal"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content">
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:layout_marginTop="4dp">
 
             <EditText
                 android:id="@+id/input"
                 android:layout_width="0dp"
                 android:layout_weight="1"
                 android:layout_height="wrap_content"
-                android:hint="@string/message_hint" />
+                android:hint="@string/message_hint"
+                android:inputType="textCapSentences|textMultiLine"
+                android:maxLines="4"
+                android:importantForAutofill="no" />
 
             <Button
                 android:id="@+id/send"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/send" />
-
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>

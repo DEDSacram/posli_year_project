@@ -6,4 +6,8 @@
     <color name="branddark">#8B1C1C</color>
     <color name="cream">#F9F8F3</color>
     <color name="creamdark">#F6F4EB</color>
+    <!-- Chat -->
+    <color name="bubble_other">#F3F4F6</color>
+    <color name="chip_border">#D1D5DB</color>
+    <color name="text_muted">#6B7280</color>
 </resources>
