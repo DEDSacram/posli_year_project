@@ -10,6 +10,35 @@
         android:orientation="vertical"
         android:padding="16dp">
 
+        <LinearLayout
+            android:id="@+id/draft_banner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:padding="12dp"
+            android:layout_marginBottom="12dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Máte rozpracovaný koncept inzerátu." />
+
+            <Button
+                android:id="@+id/btn_resume_draft"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Obnovit" />
+
+            <Button
+                android:id="@+id/btn_discard_draft"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Zahodit" />
+        </LinearLayout>
+
         <EditText
             android:id="@+id/title"
             android:layout_width="match_parent"
@@ -24,6 +53,64 @@
             android:minLines="3"
             android:gravity="top"
             android:inputType="textMultiLine" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <EditText
+                android:id="@+id/et_barcode"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:hint="Čárový kód (EAN)"
+                android:inputType="number" />
+
+            <Button
+                android:id="@+id/btn_scan_barcode"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Skenovat" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/suggest_box"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="10dp"
+            android:layout_marginTop="6dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/suggest_text"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textSize="13sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:layout_marginTop="4dp">
+
+                <Button
+                    android:id="@+id/btn_apply_category"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Použít kategorii" />
+
+                <Button
+                    android:id="@+id/btn_apply_price"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Použít cenu" />
+            </LinearLayout>
+        </LinearLayout>
 
         <EditText
             android:id="@+id/price"
@@ -80,6 +167,13 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="@string/add_photo" />
+
+            <Button
+                android:id="@+id/btn_preview"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Náhled" />
 
             <Button
                 android:id="@+id/publish"
