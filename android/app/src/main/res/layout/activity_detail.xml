@@ -34,13 +34,32 @@
                     android:layout_height="wrap_content" />
             </HorizontalScrollView>
 
-            <TextView
-                android:id="@+id/title"
+            <LinearLayout
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:textSize="22sp"
-                android:textStyle="bold"
-                android:layout_marginTop="8dp" />
+                android:layout_marginTop="8dp">
+
+                <TextView
+                    android:id="@+id/title"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="wrap_content"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/interest_badge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="4dp"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+            </LinearLayout>
 
             <TextView
                 android:id="@+id/price"
@@ -68,6 +87,46 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp" />
+
+            <!-- Rychlé sdílení: odkaz / schránka / WhatsApp / Google Lens -->
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp">
+
+                <LinearLayout
+                    android:orientation="horizontal"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content">
+
+                    <Button
+                        android:id="@+id/btn_share"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Sdílet" />
+
+                    <Button
+                        android:id="@+id/btn_copy_link"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:text="Kopírovat odkaz" />
+
+                    <Button
+                        android:id="@+id/btn_whatsapp"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:text="WhatsApp" />
+
+                    <Button
+                        android:id="@+id/btn_lens"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:text="Google Lens" />
+                </LinearLayout>
+            </HorizontalScrollView>
 
             <!-- Místo vyzvednutí (mapa jen když prodejce zveřejnil souřadnice) -->
             <TextView
@@ -169,6 +228,15 @@
                     android:layout_height="wrap_content"
                     android:text="@string/delete_listing" />
             </LinearLayout>
+
+            <!-- CTA pro recenzi po dokončeném nákupu -->
+            <Button
+                android:id="@+id/btn_write_review"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="Napsat recenzi"
+                android:visibility="gone" />
 
             <TextView
                 android:text="@string/reviews_title"

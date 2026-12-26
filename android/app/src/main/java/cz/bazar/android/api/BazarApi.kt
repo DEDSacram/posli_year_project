@@ -118,7 +118,7 @@ interface BazarApi {
     fun feed(@Query("cursor") cursor: Long?, @Query("limit") limit: Int?): Call<JsonObject>
 
     @GET("listings/suggest")
-    fun suggest(@Query("title") title: String?, @Query("category") category: String?): Call<JsonObject>
+    fun suggest(@Query("title") title: String?, @Query("category") category: String?, @Query("description") description: String? = null, @Query("barcode") barcode: String? = null, ): Call<JsonObject>
 
     // ---------- oblíbené ----------
     @GET("favorites/ids")
