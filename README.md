@@ -1193,8 +1193,10 @@ vložení odmítne a ukáže odkaz přímo do formuláře.
 #### Vložení inzerátu
 
 1. Klikněte **Prodat**.
-2. **Rychlé doplnění** (volitelné) — *Hledat přes Google Lens* otevře Lens
-   v novém okně; nahrajte tam fotku a název nebo popis zkopírujte zpět.
+2. **Rychlé doplnění** (volitelné, sbalitelné) — *Hledat přes Google Lens*
+   otevře Lens v novém okně; nahrajte tam fotku a název nebo popis
+   zkopírujte zpět. Google Lens nejde vložit do iframe (posílá
+   `X-Frame-Options: SAMEORIGIN`/`DENY`), proto odkaz zůstává v novém okně.
 3. Vyplňte **název** a **popis**. Uveďte stav, případné vady a co k věci patří —
    upřímný popis šetří čas oběma stranám.
 4. **Cena** (celé Kč), **kategorie**, **stav**, **lokalita** (město).
