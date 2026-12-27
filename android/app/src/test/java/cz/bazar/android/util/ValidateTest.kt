@@ -69,14 +69,28 @@ class ValidateTest {
     }
 
     @Test
-    fun `price accepts whole positive numbers only`() {
+    fun `price accepts crowns with up to two decimals in range`() {
         assertEquals("", Validate.price("1500"))
         assertEquals("", Validate.price(" 42 "))
+        assertEquals("", Validate.price("1999,90"))
+        assertEquals("", Validate.price("1999.9"))
+        assertEquals("", Validate.price("0,01"))
+        assertEquals("", Validate.price("100 000 000,00"))
         assertTrue(Validate.price("").isNotEmpty())
         assertTrue(Validate.price("0").isNotEmpty())
+        assertTrue(Validate.price("0,00").isNotEmpty())
         assertTrue(Validate.price("-5").isNotEmpty())
-        assertTrue(Validate.price("12.50").isNotEmpty())
+        assertTrue(Validate.price("12.345").isNotEmpty())
+        assertTrue(Validate.price("1,230").isNotEmpty())
+        assertTrue(Validate.price("100000000,01").isNotEmpty())
         assertTrue(Validate.price("abc").isNotEmpty())
+    }
+
+    @Test
+    fun `optionalPrice allows empty filter`() {
+        assertEquals("", Validate.optionalPrice(""))
+        assertEquals("", Validate.optionalPrice("1500,50"))
+        assertTrue(Validate.optionalPrice("1,234").isNotEmpty())
     }
 
     @Test

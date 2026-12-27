@@ -102,8 +102,8 @@
                             style="@style/Bazar.Input"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:hint="např. 3500"
-                            android:inputType="number"
+                            android:hint="např. 1999,90"
+                            android:inputType="numberDecimal"
                             android:maxLines="1" />
                     </LinearLayout>
 

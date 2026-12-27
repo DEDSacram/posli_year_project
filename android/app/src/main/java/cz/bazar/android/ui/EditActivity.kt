@@ -26,6 +26,7 @@ import com.google.gson.JsonParser
 import cz.bazar.android.R
 import cz.bazar.android.api.BazarClient
 import cz.bazar.android.util.Catalog
+import cz.bazar.android.util.Czk
 import cz.bazar.android.util.ImageLoader
 import cz.bazar.android.util.J
 import cz.bazar.android.util.Maps
@@ -146,7 +147,7 @@ class EditActivity : AppCompatActivity() {
                     }
                     field(R.id.title).setText(J.str(item, "title"))
                     field(R.id.desc).setText(J.str(item, "description"))
-                    field(R.id.price).setText(J.lng(item, "priceCzk").toString())
+                    field(R.id.price).setText(Czk.formatInput(J.dec(item, "priceCzk")))
                     field(R.id.city).setText(J.str(item, "city"))
                     setupSpinners(J.str(item, "category"), J.str(item, "condition"))
                     val lat = J.dbl(item, "lat", Double.NaN)
@@ -308,7 +309,7 @@ class EditActivity : AppCompatActivity() {
         val body = linkedMapOf<String, Any>(
             "title" to titleValue,
             "description" to descValue,
-            "priceCzk" to priceValue.toInt(),
+            "priceCzk" to (Czk.parse(priceValue) ?: return),
             "category" to catValue,
             "condition" to condValue,
             "city" to cityValue,

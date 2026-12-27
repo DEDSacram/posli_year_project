@@ -210,7 +210,7 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:hint="@string/offer_hint"
-                        android:inputType="number"
+                        android:inputType="numberDecimal"
                         android:maxLines="1" />
 
                     <com.google.android.material.button.MaterialButton

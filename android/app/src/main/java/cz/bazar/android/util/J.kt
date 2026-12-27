@@ -3,7 +3,7 @@ package cz.bazar.android.util
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
-import java.text.NumberFormat
+import java.math.BigDecimal
 import java.util.Locale
 
 /**
@@ -12,8 +12,6 @@ import java.util.Locale
  * chybějící hodnota je prázdný řetězec / nula.
  */
 object J {
-
-    private val CS_CZK: NumberFormat = NumberFormat.getIntegerInstance(Locale("cs", "CZ"))
 
     /** Text hodnoty; prázdný řetězec, pokud chybí nebo je null. */
     fun str(o: JsonObject?, key: String): String {
@@ -36,6 +34,16 @@ object J {
     fun integer(o: JsonObject?, key: String): Int = num(o, key)?.toInt() ?: 0
 
     fun dbl(o: JsonObject?, key: String, def: Double): Double = num(o, key)?.toDouble() ?: def
+
+    /** Desetinné číslo (např. cena v Kč s haléři); `null`, když chybí nebo není číslo. */
+    fun dec(o: JsonObject?, key: String): BigDecimal? {
+        val e = element(o, key) ?: return null
+        return try {
+            if (e.isJsonPrimitive && e.asJsonPrimitive.isNumber) e.asBigDecimal else null
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     fun bool(o: JsonObject?, key: String): Boolean {
         val e = element(o, key) ?: return false
@@ -88,7 +96,7 @@ object J {
         }
     }
 
-    fun price(czk: Long): String = CS_CZK.format(czk) + " Kč"
+    fun price(czk: BigDecimal?): String = Czk.format(czk)
 
     /** Česká hláška z těla chyby `{code, messageCs}`; jinak fallback s HTTP stavem. */
     fun errMsg(r: retrofit2.Response<*>, fallback: String): String {

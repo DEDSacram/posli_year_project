@@ -5,6 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.math.BigDecimal
 
 /**
  * Čtení JSON odpovědí backendu. Klíčové je, že chybějící nebo `null` hodnota
@@ -116,15 +117,26 @@ class JTest {
     }
 
     @Test
-    fun `price formats thousands with czech conventions`() {
+    fun `dec reads decimal prices and falls back on missing or invalid`() {
+        val o = json("""{"priceCzk":1500.50,"whole":1500,"text":"x","nil":null}""")
+        assertEquals(BigDecimal("1500.50"), J.dec(o, "priceCzk"))
+        assertEquals(BigDecimal("1500"), J.dec(o, "whole"))
+        assertEquals(null, J.dec(o, "text"))
+        assertEquals(null, J.dec(o, "nil"))
+        assertEquals(null, J.dec(o, "missing"))
+    }
+
+    @Test
+    fun `price formats thousands and halere with czech conventions`() {
         // Formátovač vkládá nedělitelnou mezeru (U+00A0 nebo U+202F podle JDK/CLDR),
         // proto skládáme očekávaný řetězec z jednotlivých částí místo literálu.
         fun normalize(s: String): String =
             s.replace('\u00A0', ' ').replace('\u202F', ' ')
 
-        val thousand = "1" + ' ' + "234" + ' ' + "Kč"
-        assertEquals(thousand, normalize(J.price(1234)))
-        assertEquals("0" + ' ' + "Kč", normalize(J.price(0)))
-        assertTrue(J.price(1234).endsWith("Kč"))
+        val thousand = "1" + ' ' + "234,00" + ' ' + "Kč"
+        assertEquals(thousand, normalize(J.price(BigDecimal("1234"))))
+        assertEquals("0,00" + ' ' + "Kč", normalize(J.price(null)))
+        assertEquals("1" + ' ' + "999,90 Kč", normalize(J.price(BigDecimal("1999.9"))))
+        assertTrue(J.price(BigDecimal("1234.50")).endsWith("Kč"))
     }
 }

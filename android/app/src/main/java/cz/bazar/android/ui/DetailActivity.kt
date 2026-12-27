@@ -144,7 +144,7 @@ class DetailActivity : AppCompatActivity() {
             append("   Kategorie: ").append(Catalog.catLabel(J.str(data, "category")))
             append("   Lokalita: ").append(J.str(data, "city"))
         }
-        findViewById<TextView>(R.id.price).text = J.price(J.lng(data, "priceCzk"))
+        findViewById<TextView>(R.id.price).text = J.price(J.dec(data, "priceCzk"))
 
         val sellerId = J.lng(data, "sellerId")
         val me = client.userId()
@@ -474,7 +474,7 @@ class DetailActivity : AppCompatActivity() {
 
     private fun shareWhatsApp() {
         val data = item ?: return
-        val text = "${J.str(data, "title")} — ${J.price(J.lng(data, "priceCzk"))} ${listingShareUrl()}"
+        val text = "${J.str(data, "title")} — ${J.price(J.dec(data, "priceCzk"))} ${listingShareUrl()}"
         val url = "https://wa.me/?text=" + URLEncoder.encode(text, "UTF-8")
         try {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
@@ -627,7 +627,7 @@ class DetailActivity : AppCompatActivity() {
                     val title = J.str(tx, "listingTitle").ifEmpty {
                         getString(R.string.listing_fallback, J.lng(tx, "listingId"))
                     }
-                    "#${J.lng(tx, "id")} · $title · ${J.price(J.lng(tx, "priceCzk"))}"
+                    "#${J.lng(tx, "id")} · $title · ${J.price(J.dec(tx, "priceCzk"))}"
                 }
                 findViewById<Spinner>(R.id.review_tx).adapter = Widgets.spinnerAdapter(this@DetailActivity, labels)
                 findViewById<Spinner>(R.id.review_rating).adapter =

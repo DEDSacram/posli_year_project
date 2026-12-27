@@ -227,7 +227,7 @@ class DealsActivity : AppCompatActivity() {
         val buyerReserved = J.lng(buyer, "reserved")
 
         findViewById<TextView>(R.id.stat_sales_value).text = sellerCompleted.toString()
-        findViewById<TextView>(R.id.stat_sales_hint).text = "obrat ${J.price(J.lng(seller, "revenueCzk"))}"
+        findViewById<TextView>(R.id.stat_sales_hint).text = "obrat ${J.price(J.dec(seller, "revenueCzk"))}"
 
         findViewById<TextView>(R.id.stat_rating_value).text =
             if (ratingCount > 0) String.format(java.util.Locale("cs", "CZ"), "%.1f ★", ratingAvg) else "—"
@@ -294,7 +294,7 @@ class DealsActivity : AppCompatActivity() {
         left.addView(title)
         val meta = buildString {
             append(if (txRole == "buyer") "Nákup" else "Prodej")
-            append(" · ").append(J.price(J.lng(tx, "priceCzk")))
+            append(" · ").append(J.price(J.dec(tx, "priceCzk")))
             val completed = J.str(tx, "completedAt")
             if (completed.isNotBlank()) append(" · dokončeno ${Dates.day(completed)}")
         }

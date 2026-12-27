@@ -222,7 +222,7 @@ class AccountActivity : AppCompatActivity() {
                 val reportable = J.bool(o, "isReportable")
                 view.text = buildString {
                     append("Prodeje letos: ").append(J.lng(o, "salesCount"))
-                    append(" · obrat: ").append(J.price(J.lng(o, "totalAmountCzk"))).append(" · ")
+                    append(" · obrat: ").append(J.price(J.dec(o, "totalAmountCzk"))).append(" · ")
                     append(
                         if (reportable) "reportovatelné pro úřady (30+ prodejů nebo 2 000 €)"
                         else "pod prahem hlášení",
@@ -506,7 +506,7 @@ class AccountActivity : AppCompatActivity() {
             }
             val link = Widgets.tv(
                 this,
-                "${J.str(l, "title")} · ${J.price(J.lng(l, "priceCzk"))}",
+                "${J.str(l, "title")} · ${J.price(J.dec(l, "priceCzk"))}",
                 14f, R.color.text_primary,
             ).apply {
                 maxLines = 2

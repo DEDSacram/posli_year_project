@@ -139,9 +139,9 @@ class NotificationsActivity : AppCompatActivity() {
                 isUnread,
             )
             card.addView(title)
-            val old = J.lng(n, "oldPriceCzk")
-            val new = J.lng(n, "newPriceCzk")
-            val subtitle = if (old > 0 && new > 0) {
+            val old = J.dec(n, "oldPriceCzk")
+            val new = J.dec(n, "newPriceCzk")
+            val subtitle = if (old != null && new != null && old.signum() > 0 && new.signum() > 0) {
                 "Cena klesla z ${J.price(old)} na ${J.price(new)}"
             } else ""
             if (subtitle.isNotEmpty()) {

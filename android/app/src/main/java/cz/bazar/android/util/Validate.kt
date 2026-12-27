@@ -55,12 +55,19 @@ object Validate {
     }
 
     fun price(value: String): String {
-        if (value.isBlank()) return "Cena je povinná."
-        val n = value.trim().toIntOrNull() ?: return "Cena musí být celé číslo v Kč."
-        if (n <= 0) return "Cena musí být celé kladné číslo v Kč."
-        if (n > 100_000_000) return "Cena je nereálně vysoká."
+        val raw = value.trim()
+        if (raw.isEmpty()) return "Cena je povinná."
+        if (raw.startsWith("-")) return "Cena musí být alespoň 0,01 Kč."
+        val parsed = Czk.parse(raw)
+            ?: return "Cena musí být číslo s nejvýš 2 desetinnými místy (např. 1999,90)."
+        if (parsed < Czk.MIN) return "Cena musí být alespoň 0,01 Kč."
+        if (parsed > Czk.MAX) return "Cena může být nejvýš 100 000 000 Kč."
         return ""
     }
+
+    /** Volitelná cena (filtr vyhledávání): prázdná hodnota je platná. */
+    fun optionalPrice(value: String): String =
+        if (value.isBlank()) "" else price(value)
 
     /** Kategorie / stav musí být vybrané (první položka spinneru je prázdná). */
     fun requiredChoice(label: String, value: String): String =

@@ -69,8 +69,8 @@ class ListingCards(
         }
         imgMain.setOnClickListener { DetailActivity.open(activity, id) }
 
-        val priceDrop = J.lng(item, "priceDrop")
-        if (priceDrop > 0) {
+        val priceDrop = J.dec(item, "priceDrop")
+        if (priceDrop != null && priceDrop.signum() > 0) {
             view.findViewById<TextView>(R.id.tv_price_drop).apply {
                 visibility = View.VISIBLE
                 text = "−${J.price(priceDrop)} od uložení"
@@ -84,7 +84,7 @@ class ListingCards(
         view.findViewById<TextView>(R.id.desc).text = J.str(item, "description")
         view.findViewById<TextView>(R.id.meta).text =
             "Stav: ${J.str(item, "condition")} · Kategorie: ${Catalog.catLabel(J.str(item, "category"))} · Lokalita: ${J.str(item, "city")}"
-        view.findViewById<TextView>(R.id.price).text = J.price(J.lng(item, "priceCzk"))
+        view.findViewById<TextView>(R.id.price).text = J.price(J.dec(item, "priceCzk"))
 
         val primary = view.findViewById<MaterialButton>(R.id.btn_primary)
         when {
@@ -204,7 +204,7 @@ object QuickViewDialog {
 
         view.findViewById<View>(R.id.qv_close).setOnClickListener { dialog.dismiss() }
         view.findViewById<TextView>(R.id.qv_title).text = title
-        view.findViewById<TextView>(R.id.qv_price).text = J.price(J.lng(item, "priceCzk"))
+        view.findViewById<TextView>(R.id.qv_price).text = J.price(J.dec(item, "priceCzk"))
         val sellerName = J.str(item, "sellerName").ifEmpty { "#$sellerId" }
         view.findViewById<TextView>(R.id.qv_meta).text =
             "Stav: ${J.str(item, "condition")} · ${J.str(item, "city")} · Prodejce: $sellerName"

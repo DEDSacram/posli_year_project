@@ -7,6 +7,7 @@ import com.google.gson.JsonObject
 import cz.bazar.android.R
 import cz.bazar.android.api.BazarClient
 import cz.bazar.android.util.Catalog
+import cz.bazar.android.util.Czk
 import cz.bazar.android.util.J
 import retrofit2.Call
 import retrofit2.Callback
@@ -38,7 +39,7 @@ object ListingActions {
                     val message = activity.getString(
                         R.string.msg_reserve,
                         J.str(item, "title"),
-                        J.price(J.lng(item, "priceCzk")),
+                        J.price(J.dec(item, "priceCzk")),
                         txId,
                     )
                     client.api().message(mapOf("conversationId" to convId, "bodyText" to message))
@@ -112,8 +113,8 @@ object ListingActions {
 
     fun makeOffer(activity: Activity, client: BazarClient, item: JsonObject, rawPrice: String) {
         if (!requireLogin(activity, client)) return
-        val price = rawPrice.replace(Regex("\\s"), "").toLongOrNull()
-        if (price == null || price < 1) {
+        val price = Czk.parse(rawPrice)
+        if (price == null || price < Czk.MIN) {
             Toast.makeText(activity, R.string.offer_required, Toast.LENGTH_LONG).show()
             return
         }

@@ -18,9 +18,11 @@ import com.google.gson.JsonObject
 import cz.bazar.android.R
 import cz.bazar.android.api.BazarClient
 import cz.bazar.android.util.Catalog
+import cz.bazar.android.util.Czk
 import cz.bazar.android.util.Favorites
 import cz.bazar.android.util.J
 import cz.bazar.android.util.RecentStore
+import cz.bazar.android.util.Validate
 import retrofit2.Call
 import retrofit2.Callback
 import retrofit2.Response
@@ -163,13 +165,24 @@ class HomeFragment : Fragment() {
         val sortVal = Catalog.SORT_VALUES.getOrElse(sort.selectedItemPosition) { "relevance" }
         val min = minPrice.text.toString().trim()
         val max = maxPrice.text.toString().trim()
+        val priceError = Validate.optionalPrice(min).ifEmpty { Validate.optionalPrice(max) }
+        if (priceError.isNotEmpty()) {
+            Toast.makeText(requireContext(), priceError, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val minNorm = if (min.isNotEmpty()) Czk.normalize(min) else null
+        val maxNorm = if (max.isNotEmpty()) Czk.normalize(max) else null
+        if (minNorm != null && maxNorm != null && Czk.parse(minNorm)!! > Czk.parse(maxNorm)!!) {
+            Toast.makeText(requireContext(), "Cena od nesmí být vyšší než cena do.", Toast.LENGTH_SHORT).show()
+            return
+        }
         val rad = radius.text.toString().trim().ifEmpty { "25" }
         geoError.visibility = View.GONE
         applied = Criteria(
             q = qv,
             category = cat,
-            minPrice = min,
-            maxPrice = max,
+            minPrice = minNorm.orEmpty(),
+            maxPrice = maxNorm.orEmpty(),
             sort = sortVal,
             lat = geoLat,
             lon = geoLon,

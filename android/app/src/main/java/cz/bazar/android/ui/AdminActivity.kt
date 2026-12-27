@@ -744,7 +744,7 @@ class AdminActivity : AppCompatActivity() {
             "Rok" to J.integer(s, "year").toString(),
             "Prodejců" to J.integer(s, "sellerCount").toString(),
             "Nad prahem" to J.integer(s, "reportableSellerCount").toString(),
-            "Prodejů / obrat" to "${J.lng(s, "totalSales")} · ${J.price(J.lng(s, "totalAmountCzk"))}",
+            "Prodejů / obrat" to "${J.lng(s, "totalSales")} · ${J.price(J.dec(s, "totalAmountCzk"))}",
         )
         for (rowIdx in 0..1) {
             val row = LinearLayout(this).apply {

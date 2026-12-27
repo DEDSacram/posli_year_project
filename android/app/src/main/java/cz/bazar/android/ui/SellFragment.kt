@@ -32,6 +32,7 @@ import cz.bazar.android.R
 import cz.bazar.android.api.BazarClient
 import cz.bazar.android.util.AspectImageView
 import cz.bazar.android.util.Catalog
+import cz.bazar.android.util.Czk
 import cz.bazar.android.util.ImageLoader
 import cz.bazar.android.util.J
 import cz.bazar.android.util.ListingDraftStore
@@ -397,8 +398,10 @@ class SellFragment : Fragment() {
                     val baseTitle = J.str(item, "title")
                     title.setText(if (baseTitle.isNotEmpty()) "$baseTitle (kopie)" else "")
                     description.setText(J.str(item, "description"))
-                    val rawPrice = J.lng(item, "priceCzk")
-                    if (rawPrice > 0) price.setText(rawPrice.toString())
+                    val rawPrice = J.dec(item, "priceCzk")
+                    if (rawPrice != null && rawPrice.signum() > 0) {
+                        price.setText(Czk.formatInput(rawPrice))
+                    }
                     city.setText(J.str(item, "city"))
                     val catIdx = Catalog.CATEGORY_VALUES.indexOf(J.str(item, "category"))
                     if (catIdx >= 0) categorySpinner.setSelection(catIdx)
@@ -458,7 +461,7 @@ class SellFragment : Fragment() {
         val body = LinkedHashMap<String, Any>()
         body["title"] = title.text.toString().trim()
         body["description"] = description.text.toString().trim()
-        body["priceCzk"] = price.text.toString().trim().toInt()
+        body["priceCzk"] = Czk.parse(price.text.toString()) ?: return body
         body["category"] = selectedCategory()
         body["condition"] = selectedCondition()
         body["city"] = city.text.toString().trim()
@@ -507,7 +510,7 @@ class SellFragment : Fragment() {
         }
 
         previewContainer.findViewById<TextView>(R.id.preview_title).text = body["title"] as String
-        previewContainer.findViewById<TextView>(R.id.preview_price).text = J.price((body["priceCzk"] as Int).toLong())
+        previewContainer.findViewById<TextView>(R.id.preview_price).text = J.price(body["priceCzk"] as? java.math.BigDecimal)
         previewContainer.findViewById<TextView>(R.id.preview_facts).text = buildString {
             append("Stav: ").append(body["condition"]).append('\n')
             append("Kategorie: ").append(Catalog.catLabel(body["category"] as String)).append('\n')

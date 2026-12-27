@@ -219,7 +219,7 @@ class BazarApiTest {
                 mapOf(
                     "title" to "Kolo",
                     "description" to "Horské kolo",
-                    "priceCzk" to 1500,
+                    "priceCzk" to java.math.BigDecimal("1500.50"),
                     "category" to "sport",
                     "condition" to "Dobrý",
                     "city" to "Praha",
@@ -235,7 +235,7 @@ class BazarApiTest {
         assertEquals("/listings", request.path)
         val sent = JsonParser.parseString(request.body.readUtf8()).asJsonObject
         assertEquals("Kolo", sent.get("title").asString)
-        assertEquals(1500, sent.get("priceCzk").asInt)
+        assertEquals(java.math.BigDecimal("1500.50"), sent.get("priceCzk").asBigDecimal)
         assertEquals(50.0755, sent.get("lat").asDouble, 1e-9)
     }
 
@@ -243,13 +243,18 @@ class BazarApiTest {
     fun `update listing puts JSON body to listings id`() {
         enqueue("""{"id":42,"priceCzk":1200}""")
 
-        call { api.updateListing(42, mapOf("priceCzk" to 1200, "city" to "Brno")).execute() }
+        call {
+            api.updateListing(
+                42,
+                mapOf("priceCzk" to java.math.BigDecimal("1200.50"), "city" to "Brno"),
+            ).execute()
+        }
 
         val request = server.takeRequest()
         assertEquals("PUT", request.method)
         assertEquals("/listings/42", request.path)
         val sent = JsonParser.parseString(request.body.readUtf8()).asJsonObject
-        assertEquals(1200, sent.get("priceCzk").asInt)
+        assertEquals(java.math.BigDecimal("1200.50"), sent.get("priceCzk").asBigDecimal)
         assertEquals("Brno", sent.get("city").asString)
     }
 

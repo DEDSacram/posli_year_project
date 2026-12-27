@@ -205,7 +205,7 @@ class FavoritesFragment : Fragment() {
             "Nejste přihlášeni — srdíčka se drží jen v tomto prohlížeči. Po přihlášení se přesunou do profilu."
         }
 
-        val drops = items.count { J.lng(it, "priceDrop") > 0 }
+        val drops = items.count { (J.dec(it, "priceDrop")?.signum() ?: 0) > 0 }
         if (drops > 0) {
             bannerDrop.visibility = View.VISIBLE
             bannerDrop.text = "🏷️ U $drops uložených inzerátů klesla cena od uložení. Upozornění najdete také v menu profilu."
