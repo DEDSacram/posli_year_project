@@ -45,11 +45,18 @@ object Czk {
     fun formatInput(value: BigDecimal?): String =
         value?.setScale(2, RoundingMode.HALF_UP)?.toPlainString().orEmpty()
 
-    /** Zobrazení částky s 2 desetinnými místy a českým oddělovačem tisíců, např. `1 999,90 Kč`. */
+    /**
+     * Zobrazení částky s českým oddělovačem tisíců: celé číslo bez desetinné části
+     * (`1 500 Kč`), jinak vždy 2 desetinná místa (`1 999,90 Kč`, `0,50 Kč`).
+     */
     fun format(value: BigDecimal?): String {
         val amount = (value ?: BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP)
         val symbols = DecimalFormatSymbols(Locale.forLanguageTag("cs-CZ"))
-        val format = DecimalFormat("#,##0.00", symbols)
-        return format.format(amount) + " Kč"
+        val pattern = if (amount.remainder(BigDecimal.ONE).compareTo(BigDecimal.ZERO) == 0) {
+            "#,##0"
+        } else {
+            "#,##0.00"
+        }
+        return DecimalFormat(pattern, symbols).format(amount) + " Kč"
     }
 }

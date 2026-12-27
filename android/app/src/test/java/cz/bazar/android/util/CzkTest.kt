@@ -45,10 +45,15 @@ class CzkTest {
     }
 
     @Test
-    fun `format uses czech separators and two decimals`() {
+    fun `format shows integer without decimals and otherwise two decimals`() {
         fun normalize(s: String): String = s.replace('\u00A0', ' ').replace('\u202F', ' ')
+        assertEquals("1 500 Kč", normalize(Czk.format(BigDecimal("1500"))))
+        assertEquals("0 Kč", normalize(Czk.format(null)))
+        assertEquals("0 Kč", normalize(Czk.format(BigDecimal("0"))))
         assertEquals("1 999,90 Kč", normalize(Czk.format(BigDecimal("1999.9"))))
+        assertEquals("0,50 Kč", normalize(Czk.format(BigDecimal("0.5"))))
         assertEquals("0,01 Kč", normalize(Czk.format(BigDecimal("0.01"))))
-        assertEquals("0,00 Kč", normalize(Czk.format(null)))
+        assertEquals("0,05 Kč", normalize(Czk.format(BigDecimal("0.05"))))
+        assertEquals("1 999,95 Kč", normalize(Czk.format(BigDecimal("1999.95"))))
     }
 }

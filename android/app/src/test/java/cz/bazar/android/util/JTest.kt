@@ -133,10 +133,10 @@ class JTest {
         fun normalize(s: String): String =
             s.replace('\u00A0', ' ').replace('\u202F', ' ')
 
-        val thousand = "1" + ' ' + "234,00" + ' ' + "Kč"
+        val thousand = "1" + ' ' + "234" + ' ' + "Kč"
         assertEquals(thousand, normalize(J.price(BigDecimal("1234"))))
-        assertEquals("0,00" + ' ' + "Kč", normalize(J.price(null)))
+        assertEquals("0" + ' ' + "Kč", normalize(J.price(null)))
         assertEquals("1" + ' ' + "999,90 Kč", normalize(J.price(BigDecimal("1999.9"))))
-        assertTrue(J.price(BigDecimal("1234.50")).endsWith("Kč"))
+        assertEquals("1" + ' ' + "234,50" + ' ' + "Kč", normalize(J.price(BigDecimal("1234.50"))))
     }
 }
