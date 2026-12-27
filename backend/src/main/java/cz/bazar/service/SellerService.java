@@ -192,6 +192,27 @@ public class SellerService {
     return new Dac7Status(count, total, reportable);
   }
 
+  /** Vlastní daňový profil pro předvyplnění formuláře účtu (dešifrovaný jen vlastníkovi). */
+  public Map<String, Object> mySellerInfo() {
+    User me = current.require();
+    SellerTaxProfile p = profiles.findById(me.getId()).orElse(null);
+    Map<String, Object> m = new LinkedHashMap<>();
+    m.put("sellerType", me.getSellerType());
+    m.put("hasProfile", p != null);
+    m.put("fullName", p == null ? null : crypto.decrypt(p.getFullName()));
+    m.put("dateOfBirth", p == null ? null : crypto.decrypt(p.getDateOfBirth()));
+    m.put("street", p == null ? null : crypto.decrypt(p.getStreet()));
+    m.put("city", p == null ? null : crypto.decrypt(p.getCity()));
+    m.put("postalCode", p == null ? null : crypto.decrypt(p.getPostalCode()));
+    m.put("country", p == null ? null : crypto.decrypt(p.getCountry()));
+    m.put("taxId", p == null ? null : crypto.decrypt(p.getTaxId()));
+    m.put("ico", p == null ? null : crypto.decrypt(p.getIco()));
+    m.put("iban", p == null ? null : crypto.decrypt(p.getIban()));
+    m.put("selfCertification", p != null && p.isSelfCert());
+    m.put("hasIdDocument", p != null && p.getIdDoc() != null && p.getIdDoc().length > 0);
+    return m;
+  }
+
   /** Poloha z daňového profilu pro předvyplnění inzerátu (jen vlastní údaje). */
   public Map<String, Object> myLocation() {
     User me = current.require();

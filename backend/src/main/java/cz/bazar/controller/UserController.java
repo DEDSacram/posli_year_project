@@ -35,6 +35,9 @@ public class UserController {
     return reviews.visibleForUser(id, cursor, limit);
   }
 
+  @GetMapping("/users/me/seller-info")
+  public Map<String, Object> sellerInfo() { return sellers.mySellerInfo(); }
+
   @PatchMapping("/users/me/seller-info")
   public ResponseEntity<Map<String, String>> sellerInfo(@Valid @RequestBody SellerInfoRequest r) {
     sellers.saveSellerInfo(r);

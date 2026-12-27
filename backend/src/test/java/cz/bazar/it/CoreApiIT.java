@@ -291,6 +291,29 @@ class CoreApiIT extends AbstractIntegrationTest {
   }
 
   @Test
+  void sellerInfoReturnsOwnDecryptedProfile() {
+    Account acc = registerAccount("seller-info@t.cz", "private");
+    fillSellerProfile(acc.token(), "private");
+
+    ResponseEntity<String> res = exchange(HttpMethod.GET, "/users/me/seller-info", null, acc.token());
+    assertThat(res.getStatusCode().value()).isEqualTo(200);
+    JsonNode body = body(res);
+    assertThat(body.get("sellerType").asText()).isEqualTo("private");
+    assertThat(body.get("hasProfile").asBoolean()).isTrue();
+    assertThat(body.get("fullName").asText()).isEqualTo("Jan Novák");
+    assertThat(body.get("dateOfBirth").asText()).isEqualTo("1990-05-05");
+    assertThat(body.get("street").asText()).isEqualTo("Dlouhá 12");
+    assertThat(body.get("city").asText()).isEqualTo("Praha");
+    assertThat(body.get("postalCode").asText()).isEqualTo("110 00");
+    assertThat(body.get("country").asText()).isEqualTo("CZ");
+    assertThat(body.get("iban").asText()).isEqualTo("CZ6508000000192000145399");
+    assertThat(body.get("hasIdDocument").asBoolean()).isFalse();
+    // cizí ani host profil nevidí
+    assertThat(exchange(HttpMethod.GET, "/users/me/seller-info", null, null).getStatusCode().value())
+        .isEqualTo(401);
+  }
+
+  @Test
   void malformedInputsReturnValidationError() {
     ResponseEntity<String> typeMismatch = exchange(HttpMethod.GET, "/listings/abc", null, null);
     assertThat(typeMismatch.getStatusCode().value()).isEqualTo(400);
