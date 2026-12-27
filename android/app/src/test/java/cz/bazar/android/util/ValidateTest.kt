@@ -36,6 +36,27 @@ class ValidateTest {
     }
 
     @Test
+    fun `personName accepts letters and spaces and rejects symbols`() {
+        assertEquals("", Validate.personName("Jméno", "Jan"))
+        assertEquals("", Validate.personName("Příjmení", "Nováková-Černá"))
+        assertTrue(Validate.personName("Jméno", "").isNotEmpty())
+        assertTrue(Validate.personName("Jméno", "J").isNotEmpty())
+        assertTrue(Validate.personName("Jméno", "Jan 123").isNotEmpty())
+    }
+
+    @Test
+    fun `requiredChoice requires selected spinner value`() {
+        assertTrue(Validate.requiredChoice("Kategorie", "").isNotEmpty())
+        assertEquals("", Validate.requiredChoice("Kategorie", "sport"))
+    }
+
+    @Test
+    fun `price rejects unrealistically high value`() {
+        assertTrue(Validate.price("100000001").isNotEmpty())
+        assertEquals("", Validate.price("100000000"))
+    }
+
+    @Test
     fun `title requires at least three characters`() {
         assertTrue(Validate.title("ab").isNotEmpty())
         assertEquals("", Validate.title("Stole"))

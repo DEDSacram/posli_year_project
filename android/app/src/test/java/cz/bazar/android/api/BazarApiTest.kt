@@ -189,6 +189,28 @@ class BazarApiTest {
     }
 
     @Test
+    fun `my seller info uses dedicated endpoint`() {
+        enqueue("""{"sellerType":"private","hasProfile":true,"fullName":"Jan Prodejce"}""")
+
+        val body = call { api.mySellerInfo().execute() }
+
+        assertEquals("Jan Prodejce", body.get("fullName").asString)
+        assertEquals("/users/me/seller-info", server.takeRequest().path)
+    }
+
+    @Test
+    fun `my listings passes cursor and limit`() {
+        enqueue("""{"data":[],"nextCursor":null}""")
+
+        call { api.myListings("12", 50).execute() }
+
+        val url = server.takeRequest().requestUrl
+        assertEquals("/listings/mine", url?.encodedPath)
+        assertEquals("12", url?.queryParameter("cursor"))
+        assertEquals("50", url?.queryParameter("limit"))
+    }
+
+    @Test
     fun `create listing posts JSON body with location`() {
         enqueue("""{"id":42,"title":"Kolo"}""", code = 201)
 
