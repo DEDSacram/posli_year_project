@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactElement } from "react";
+import { useEffect, useState, type FormEvent, type ReactElement, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import type { Listing } from "../types";
@@ -40,7 +40,7 @@ const DEFAULT_CRITERIA: Criteria = {
 };
 
 /** Fulltextové vyhledávání, filtr kategorie, ceny a polohy a výsledky — součást úvodní stránky. */
-export default function Search(): ReactElement {
+export default function Search({ beforeResults }: { beforeResults?: ReactNode }): ReactElement {
   const [params, setParams] = useSearchParams();
   const [q, setQ] = useState(params.get("q") ?? "");
   const [category, setCategory] = useState(params.get("category") ?? "");
@@ -215,6 +215,8 @@ export default function Search(): ReactElement {
           </div>
         </div>
       </form>
+
+      {beforeResults}
 
       <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
         <h2 className="text-xl font-bold text-navydeep">
