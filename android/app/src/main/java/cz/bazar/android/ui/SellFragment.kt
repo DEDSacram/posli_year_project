@@ -1,7 +1,7 @@
 package cz.bazar.android.ui
 
 import android.app.Activity
-import android.app.AlertDialog
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -12,32 +12,48 @@ import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.AdapterView
 import android.widget.ArrayAdapter
-import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
-import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
+import com.google.android.material.button.MaterialButton
 import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import cz.bazar.android.R
 import cz.bazar.android.api.BazarClient
+import cz.bazar.android.util.AspectImageView
+import cz.bazar.android.util.Catalog
+import cz.bazar.android.util.ImageLoader
 import cz.bazar.android.util.J
 import cz.bazar.android.util.ListingDraftStore
-import cz.bazar.android.util.ListingHints
 import cz.bazar.android.util.Maps
 import cz.bazar.android.util.Photos
 import cz.bazar.android.util.Ui
 import cz.bazar.android.util.Validate
+import org.osmdroid.views.MapView
+import retrofit2.Call
+import retrofit2.Callback
+import retrofit2.Response
 
-/** Prodej: formulář, koncepty, duplikace (?copy=), čárový kód, odhad kategorie/ceny a náhled. */
+/**
+ * Prodat: formulář s konceptem, volitelnou polohou, fotkami a náhledem před
+ * publikací; rychlé doplnění je jen sbalitelná připomínka Google Lens (jako web).
+ */
 class SellFragment : Fragment() {
 
     private lateinit var client: BazarClient
+    private lateinit var scroll: ScrollView
+    private lateinit var formContainer: View
+    private lateinit var previewContainer: View
     private lateinit var title: EditText
     private lateinit var description: EditText
     private lateinit var price: EditText
@@ -45,66 +61,48 @@ class SellFragment : Fragment() {
     private lateinit var categorySpinner: Spinner
     private lateinit var conditionSpinner: Spinner
     private lateinit var location: LocationPicker
-    private lateinit var photosInfo: TextView
-    private lateinit var progress: ProgressBar
-    private lateinit var publishButton: Button
+    private lateinit var photoStrip: PhotoStrip
+    private lateinit var saveLocationPrompt: SaveLocationPrompt
+    private lateinit var errorBox: TextView
+    private lateinit var linkAccount: TextView
+    private lateinit var draftBanner: View
+    private lateinit var profileNote: TextView
+    private lateinit var smartPanel: View
+    private lateinit var smartArrow: TextView
+    private lateinit var previewMap: MapView
+    private lateinit var previewMapNote: TextView
+    private lateinit var previewMainImage: AspectImageView
+    private lateinit var previewNoImage: TextView
+    private lateinit var previewThumbsScroll: View
+    private lateinit var previewThumbs: LinearLayout
+    private lateinit var btnPublish: MaterialButton
+    private lateinit var btnBackEdit: MaterialButton
+    private lateinit var publishProgress: ProgressBar
 
-    private var barcodeField: EditText? = null
-    private var suggestBox: View? = null
-    private var suggestText: TextView? = null
-    private var applyCategoryButton: Button? = null
-    private var applyPriceButton: Button? = null
-    private var draftBanner: View? = null
-
-    private val photos = ArrayList<Uri>()
     private var copiedFromListingId: Long? = null
-    private var suggestedCategory: String? = null
-    private var suggestedPriceCzk: Long? = null
+    private var binding = false
+    private var draftRestored = false
+    private var profile: JsonObject? = null
+    private var createdId: Long? = null
+    private val uploadedUris = HashSet<Uri>()
+    private var publishing = false
+    private var hasLoadedInitialData = false
 
-    private val suggestHandler = Handler(Looper.getMainLooper())
-    private val suggestRunnable = Runnable { requestSuggestion() }
+    private val draftHandler = Handler(Looper.getMainLooper())
+    private val saveDraftRunnable = Runnable { saveDraftNow() }
 
-    private lateinit var pickPhoto: ActivityResultLauncher<Intent>
-    private lateinit var askLocation: ActivityResultLauncher<Array<String>>
-    private lateinit var scanBarcode: ActivityResultLauncher<Intent>
+    private val pickPhotos = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        if (::photoStrip.isInitialized && uris.isNotEmpty()) photoStrip.addUris(uris)
+    }
+
+    private val askLocation = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        if (::location.isInitialized) location.onPermissionResult(result.values.any { it })
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         copiedFromListingId = arguments?.getLong(ARG_COPY_ID, -1L)?.takeIf { it > 0L }
             ?: activity?.intent?.getLongExtra(EXTRA_COPY_ID, -1L)?.takeIf { it > 0L }
-
-        pickPhoto = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            val uri = result.data?.data
-            if (result.resultCode == Activity.RESULT_OK && uri != null) {
-                if (photos.size >= Photos.MAX_PHOTOS) {
-                    Toast.makeText(
-                        requireContext(),
-                        getString(R.string.photos_limit, Photos.MAX_PHOTOS),
-                        Toast.LENGTH_LONG,
-                    ).show()
-                    return@registerForActivityResult
-                }
-                photos.add(uri)
-                updatePhotosInfo()
-                offerTitleFromFileName(uri)
-                scheduleSuggestion()
-                saveDraftNow()
-            }
-        }
-
-        askLocation = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-            if (::location.isInitialized) location.onPermissionResult(result.values.any { it })
-        }
-
-        scanBarcode = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            if (result.resultCode == Activity.RESULT_OK) {
-                val code = result.data?.getStringExtra(BarcodeScanActivity.EXTRA_BARCODE).orEmpty().trim()
-                if (code.isNotEmpty()) {
-                    barcodeField?.setText(code)
-                    requestSuggestion(overrideBarcode = code)
-                }
-            }
-        }
     }
 
     override fun onCreateView(
@@ -116,476 +114,582 @@ class SellFragment : Fragment() {
         val view = inflater.inflate(R.layout.fragment_sell, container, false)
         client = BazarClient.get(requireContext())
 
+        scroll = view.findViewById(R.id.sell_scroll)
+        formContainer = view.findViewById(R.id.form_container)
+        previewContainer = view.findViewById(R.id.preview_container)
         title = view.findViewById(R.id.title)
         description = view.findViewById(R.id.desc)
         price = view.findViewById(R.id.price)
         city = view.findViewById(R.id.city)
         categorySpinner = view.findViewById(R.id.category)
         conditionSpinner = view.findViewById(R.id.condition)
-        photosInfo = view.findViewById(R.id.photos_info)
-        progress = view.findViewById(R.id.progress)
-        publishButton = view.findViewById(R.id.publish)
-
-        barcodeField = view.findViewById(R.id.et_barcode)
-        suggestBox = view.findViewById(R.id.suggest_box)
-        suggestText = view.findViewById(R.id.suggest_text)
-        applyCategoryButton = view.findViewById(R.id.btn_apply_category)
-        applyPriceButton = view.findViewById(R.id.btn_apply_price)
+        errorBox = view.findViewById(R.id.error_box)
+        linkAccount = view.findViewById(R.id.link_account)
         draftBanner = view.findViewById(R.id.draft_banner)
+        profileNote = view.findViewById(R.id.profile_note)
+        smartPanel = view.findViewById(R.id.smart_panel)
+        smartArrow = view.findViewById(R.id.smart_arrow)
+        previewMap = view.findViewById(R.id.preview_map)
+        previewMapNote = view.findViewById(R.id.preview_map_note)
+        previewMainImage = view.findViewById(R.id.preview_main_image)
+        previewNoImage = view.findViewById(R.id.preview_no_image)
+        previewThumbsScroll = view.findViewById(R.id.preview_thumbs_scroll)
+        previewThumbs = view.findViewById(R.id.preview_thumbs)
+        btnPublish = view.findViewById(R.id.btn_publish)
+        btnBackEdit = view.findViewById(R.id.btn_back_edit)
+        publishProgress = view.findViewById(R.id.publish_progress)
+
+        Maps.setup(previewMap)
+        categorySpinner.adapter = cz.bazar.android.util.Widgets.spinnerAdapter(requireContext(), Catalog.SELL_CATEGORY_LABELS)
+        conditionSpinner.adapter = cz.bazar.android.util.Widgets.spinnerAdapter(requireContext(), Catalog.CONDITION_LABELS)
 
         location = LocationPicker(
             activity = requireActivity(),
             root = view.findViewById(R.id.location_picker),
             client = { client },
             requestPermission = { askLocation.launch(LocationPicker.PERMISSIONS) },
-        ) { placeCity, _ ->
+        ) { placeCity, zip ->
             if (placeCity.isNotEmpty()) city.setText(placeCity)
-            saveDraftNow()
+            saveLocationPrompt.onPlacePicked(placeCity, zip)
+            scheduleDraftSave()
         }
 
-        categorySpinner.adapter = ArrayAdapter(
-            requireContext(), android.R.layout.simple_spinner_dropdown_item, SELL_CAT_LABELS,
+        saveLocationPrompt = SaveLocationPrompt(
+            activity = requireActivity() as AppCompatActivity,
+            container = view.findViewById(R.id.save_location_prompt),
+            client = { client },
+            onSaved = { refreshProfileLocation(applyPrefill = false) },
         )
-        conditionSpinner.adapter = ArrayAdapter(
-            requireContext(), android.R.layout.simple_spinner_dropdown_item, CONDITIONS,
+
+        photoStrip = PhotoStrip(
+            activity = requireActivity() as AppCompatActivity,
+            root = view.findViewById(R.id.photo_strip),
+            existingCount = { 0 },
+            onPickClick = { pickPhotos.launch("image/*") },
         )
 
-        view.findViewById<Button>(R.id.add_photo).setOnClickListener {
-            pickPhoto.launch(Photos.pickIntent(getString(R.string.pick_photo)))
+        // Rychlé doplnění — jen sbalitelná připomínka Google Lens, bez iframu (Google ho blokuje).
+        view.findViewById<View>(R.id.smart_toggle).setOnClickListener {
+            val open = smartPanel.visibility != View.VISIBLE
+            smartPanel.visibility = if (open) View.VISIBLE else View.GONE
+            smartArrow.text = if (open) "▾" else "▸"
         }
-        view.findViewById<View>(R.id.btn_scan_barcode)?.setOnClickListener {
-            scanBarcode.launch(Intent(requireContext(), BarcodeScanActivity::class.java))
-        }
-        view.findViewById<View>(R.id.btn_preview)?.setOnClickListener {
-            showPreviewDialog()
-        }
-        applyCategoryButton?.setOnClickListener { applySuggestedCategory() }
-        applyPriceButton?.setOnClickListener { applySuggestedPrice() }
-
-        view.findViewById<View>(R.id.btn_resume_draft)?.setOnClickListener {
-            ListingDraftStore.load(requireContext())?.let { applyDraft(it) }
-            draftBanner?.visibility = View.GONE
-        }
-        view.findViewById<View>(R.id.btn_discard_draft)?.setOnClickListener {
-            ListingDraftStore.clear(requireContext())
-            draftBanner?.visibility = View.GONE
-        }
-
-        publishButton.setOnClickListener { publish() }
-
-        setupFormWatchers()
-        updatePhotosInfo()
-
-        val copyId = copiedFromListingId
-        if (copyId != null) {
-            loadCopySource(copyId)
-        } else {
-            prefillLocation()
-            if (ListingDraftStore.load(requireContext()) != null) {
-                draftBanner?.visibility = View.VISIBLE
+        view.findViewById<View>(R.id.btn_lens).setOnClickListener {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://lens.google.com/upload")))
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(requireContext(), "Odkaz se nepodařilo otevřít.", Toast.LENGTH_LONG).show()
             }
         }
 
+        view.findViewById<View>(R.id.btn_continue).setOnClickListener {
+            if (validateForm()) showPreview() else scroll.smoothScrollTo(0, 0)
+        }
+        linkAccount.setOnClickListener {
+            startActivity(Intent(requireContext(), AccountActivity::class.java))
+        }
+        view.findViewById<View>(R.id.btn_start_over).setOnClickListener { startOver() }
+        btnBackEdit.setOnClickListener {
+            previewContainer.visibility = View.GONE
+            formContainer.visibility = View.VISIBLE
+            scroll.smoothScrollTo(0, 0)
+        }
+        btnPublish.setOnClickListener { publish() }
+
+        installWatchers()
+
+        if (copiedFromListingId != null) {
+            loadCopySource(copiedFromListingId!!)
+            refreshProfileLocation(applyPrefill = false)
+        } else {
+            restoreDraft()
+            refreshProfileLocation(applyPrefill = true)
+        }
+        hasLoadedInitialData = true
         return view
     }
 
     override fun onResume() {
         super.onResume()
-        location.onResume()
+        if (::location.isInitialized) {
+            client = BazarClient.get(requireContext())
+            location.onResume()
+            previewMap.onResume()
+            if (hasLoadedInitialData) refreshProfileLocation(applyPrefill = false)
+        }
     }
 
     override fun onPause() {
-        suggestHandler.removeCallbacks(suggestRunnable)
-        location.onPause()
-        saveDraftNow()
+        if (::location.isInitialized) {
+            draftHandler.removeCallbacks(saveDraftRunnable)
+            saveDraftNow()
+            location.onPause()
+            previewMap.onPause()
+        }
         super.onPause()
     }
 
-    private fun setupFormWatchers() {
+    override fun onDestroyView() {
+        draftHandler.removeCallbacks(saveDraftRunnable)
+        if (::previewMap.isInitialized) previewMap.onDetach()
+        super.onDestroyView()
+    }
+
+    // ---------- koncept a předvyplnění ----------
+
+    private fun restoreDraft() {
+        val draft = ListingDraftStore.load(requireContext(), client.userId()) ?: return
+        binding = true
+        if (draft.title.isNotBlank()) title.setText(draft.title)
+        if (draft.description.isNotBlank()) description.setText(draft.description)
+        if (draft.price.isNotBlank()) price.setText(draft.price)
+        if (draft.city.isNotBlank()) city.setText(draft.city)
+        if (draft.zip.isNotBlank()) location.setZipIfEmpty(draft.zip)
+        val catIdx = Catalog.CATEGORY_VALUES.indexOf(draft.category)
+        if (catIdx > 0) categorySpinner.setSelection(catIdx)
+        val condIdx = Catalog.CONDITION_VALUES.indexOf(draft.condition)
+        if (condIdx > 0) conditionSpinner.setSelection(condIdx)
+        if (draft.lat != null && draft.lon != null) {
+            location.setPosition(draft.lat, draft.lon, draft.city.ifEmpty { null })
+        }
+        binding = false
+        draftRestored = true
+        draftBanner.visibility = View.VISIBLE
+    }
+
+    private fun installWatchers() {
         val watcher = object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-            override fun afterTextChanged(s: Editable?) {
-                scheduleSuggestion()
-            }
+            override fun afterTextChanged(s: Editable?) = scheduleDraftSave()
         }
         title.addTextChangedListener(watcher)
         description.addTextChangedListener(watcher)
-        barcodeField?.addTextChangedListener(watcher)
+        price.addTextChangedListener(watcher)
+        city.addTextChangedListener(watcher)
+        val selection = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) = scheduleDraftSave()
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+        }
+        categorySpinner.onItemSelectedListener = selection
+        conditionSpinner.onItemSelectedListener = selection
     }
 
-    /** Nápověda názvu z vybraného souboru — pokud je název prázdný, rovnou nabídneme/vyplníme. */
-    private fun offerTitleFromFileName(uri: Uri) {
-        val hint = ListingHints.suggestTitleFromUri(requireContext().contentResolver, uri)
-        if (hint.isEmpty()) return
-        if (title.text.isNullOrBlank()) {
-            title.setText(hint)
-            Toast.makeText(requireContext(), "Předvyplněn název ze souboru: $hint", Toast.LENGTH_SHORT).show()
-        } else if (title.text.toString().trim() != hint) {
-            AlertDialog.Builder(requireContext())
-                .setTitle("Návrh z názvu souboru")
-                .setMessage("Použít název „$hint“?")
-                .setPositiveButton("Použít") { _, _ ->
-                    title.setText(hint)
-                    saveDraftNow()
+    private fun scheduleDraftSave() {
+        if (binding || publishing) return
+        draftHandler.removeCallbacks(saveDraftRunnable)
+        draftHandler.postDelayed(saveDraftRunnable, 500L)
+    }
+
+    private fun saveDraftNow() {
+        if (!isAdded || binding || publishing || !::title.isInitialized) return
+        val cat = Catalog.CATEGORY_VALUES.getOrElse(categorySpinner.selectedItemPosition) { "" }
+        val cond = Catalog.CONDITION_VALUES.getOrElse(conditionSpinner.selectedItemPosition) { "" }
+        val draft = ListingDraftStore.Draft(
+            title = title.text.toString(),
+            description = description.text.toString(),
+            price = price.text.toString(),
+            category = cat,
+            condition = cond,
+            city = city.text.toString(),
+            zip = location.zipText(),
+            lat = location.lat,
+            lon = location.lon,
+        )
+        ListingDraftStore.save(requireContext(), client.userId(), draft)
+    }
+
+    private fun startOver() {
+        binding = true
+        title.setText("")
+        description.setText("")
+        price.setText("")
+        city.setText("")
+        categorySpinner.setSelection(0)
+        conditionSpinner.setSelection(0)
+        location.clearPosition()
+        binding = false
+        photoStrip.clear()
+        profileNote.visibility = View.GONE
+        draftBanner.visibility = View.GONE
+        errorBox.visibility = View.GONE
+        linkAccount.visibility = View.GONE
+        draftRestored = false
+        createdId = null
+        uploadedUris.clear()
+        ListingDraftStore.clear(requireContext(), client.userId())
+        saveLocationPrompt.reset()
+    }
+
+    private fun refreshProfileLocation(applyPrefill: Boolean) {
+        if (!client.isLoggedIn()) return
+        client.api().location().enqueue(object : Callback<JsonObject> {
+            override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
+                val body = response.body()
+                if (!response.isSuccessful || body == null) return
+                activity?.runOnUiThread {
+                    if (!isAdded) return@runOnUiThread
+                    profile = body
+                    saveLocationPrompt.setProfile(body)
+                    if (applyPrefill) prefillFromProfile(body)
                 }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
+            }
+
+            override fun onFailure(call: Call<JsonObject>, t: Throwable) = Unit
+        })
+    }
+
+    private fun prefillFromProfile(p: JsonObject) {
+        if (!J.bool(p, "hasProfile")) return
+        val profileCity = J.str(p, "city")
+        val postal = J.str(p, "postalCode")
+        if (profileCity.isNotBlank() && city.text.isNullOrBlank()) city.setText(profileCity)
+        if (postal.isNotBlank()) {
+            location.setZipIfEmpty(postal)
+            val clean = postal.replace(Regex("\\s"), "")
+            val resolve = client.api().zip(clean)
+            resolve.enqueue(object : Callback<JsonObject> {
+                override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
+                    val g = response.body()
+                    activity?.runOnUiThread {
+                        if (!isAdded) return@runOnUiThread
+                        if (response.isSuccessful && g != null && location.lat == null && location.lon == null) {
+                            location.setPosition(J.dbl(g, "lat", 0.0), J.dbl(g, "lon", 0.0), profileCity)
+                            val resolvedCity = J.str(g, "city").ifEmpty { profileCity }
+                            showProfileNote("Poloha předvyplněna z vašeho profilu (PSČ $postal → $resolvedCity). Můžete ji upravit.")
+                            saveDraftNow()
+                        } else if (response.isSuccessful) {
+                            // Uživatel mezitím polohu vyplnil sám.
+                        } else if (profileCity.isNotBlank()) {
+                            showProfileNote("Město předvyplněno z vašeho profilu, přesnou polohu doplňte níže.")
+                        }
+                    }
+                }
+
+                override fun onFailure(call: Call<JsonObject>, t: Throwable) {
+                    activity?.runOnUiThread {
+                        if (isAdded && profileCity.isNotBlank()) {
+                            showProfileNote("Město předvyplněno z vašeho profilu, přesnou polohu doplňte níže.")
+                        }
+                    }
+                }
+            })
+        } else if (profileCity.isNotBlank()) {
+            showProfileNote("Město předvyplněno z vašeho profilu.")
         }
     }
 
-    /** Duplikace existujícího inzerátu (?copy=ID): načte data, ale vytváří nový inzerát bez starého ID. */
-    private fun loadCopySource(sourceId: Long) {
-        setBusy(true)
-        client.api().listing(sourceId).enqueue(
-            object : Ui<JsonObject>(requireActivity(), "Inzerát pro zkopírování se nenačtl") {
-                override fun settle() = setBusy(false)
+    private fun showProfileNote(text: String) {
+        profileNote.text = text
+        profileNote.visibility = View.VISIBLE
+    }
 
-                override fun ok(item: JsonObject) {
-                    if (!isAdded) return
+    private fun loadCopySource(sourceId: Long) {
+        client.api().listing(sourceId).enqueue(object : Callback<JsonObject> {
+            override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
+                val item = response.body()
+                if (!response.isSuccessful || item == null) return
+                activity?.runOnUiThread {
+                    if (!isAdded) return@runOnUiThread
+                    val me = client.userId()
+                    if (me == null || J.lng(item, "sellerId") != me) return@runOnUiThread
+                    binding = true
                     val baseTitle = J.str(item, "title")
                     title.setText(if (baseTitle.isNotEmpty()) "$baseTitle (kopie)" else "")
                     description.setText(J.str(item, "description"))
                     val rawPrice = J.lng(item, "priceCzk")
                     if (rawPrice > 0) price.setText(rawPrice.toString())
                     city.setText(J.str(item, "city"))
-
-                    val catIdx = SELL_CATS.indexOf(J.str(item, "category"))
+                    val catIdx = Catalog.CATEGORY_VALUES.indexOf(J.str(item, "category"))
                     if (catIdx >= 0) categorySpinner.setSelection(catIdx)
-
-                    val condIdx = CONDITIONS.indexOf(J.str(item, "condition"))
+                    val condIdx = Catalog.CONDITION_VALUES.indexOf(J.str(item, "condition"))
                     if (condIdx >= 0) conditionSpinner.setSelection(condIdx)
-
                     val lat = J.dbl(item, "lat", Double.NaN)
                     val lon = J.dbl(item, "lon", Double.NaN)
-                    if (!lat.isNaN() && !lon.isNaN()) {
-                        location.setPosition(lat, lon, J.str(item, "city"))
-                    } else {
-                        prefillLocation()
-                    }
-                    saveDraftNow()
+                    if (!lat.isNaN() && !lon.isNaN()) location.setPosition(lat, lon, J.str(item, "city"))
+                    binding = false
+                    showProfileNote("Předvyplněno z kopie inzerátu — upravte a publikujte.")
+                    draftRestored = false
+                    draftBanner.visibility = View.GONE
+                    scheduleDraftSave()
                 }
-            },
-        )
-    }
-
-    private fun applyDraft(draft: ListingDraftStore.Draft) {
-        copiedFromListingId = draft.copiedFromListingId
-        if (draft.title.isNotEmpty()) title.setText(draft.title)
-        if (draft.description.isNotEmpty()) description.setText(draft.description)
-        if (draft.price.isNotEmpty()) price.setText(draft.price)
-        if (draft.city.isNotEmpty()) city.setText(draft.city)
-        if (draft.zip.isNotEmpty()) location.setZipIfEmpty(draft.zip)
-
-        val catIdx = SELL_CATS.indexOf(draft.category)
-        if (catIdx >= 0) categorySpinner.setSelection(catIdx)
-
-        val condIdx = CONDITIONS.indexOf(draft.condition)
-        if (condIdx >= 0) conditionSpinner.setSelection(condIdx)
-
-        if (draft.lat != null && draft.lon != null) {
-            location.setPosition(draft.lat, draft.lon, draft.city.ifEmpty { null })
-        }
-
-        photos.clear()
-        draft.photoUris.take(Photos.MAX_PHOTOS).forEach { uriStr ->
-            try {
-                photos.add(Uri.parse(uriStr))
-            } catch (_: Exception) {
-                // neplatné URI přeskočíme
             }
-        }
-        updatePhotosInfo()
+
+            override fun onFailure(call: Call<JsonObject>, t: Throwable) = Unit
+        })
     }
 
-    private fun saveDraftNow() {
-        if (!isAdded || !::title.isInitialized) return
-        val draft = ListingDraftStore.Draft(
-            title = title.text.toString(),
-            description = description.text.toString(),
-            price = price.text.toString(),
-            category = SELL_CATS.getOrElse(categorySpinner.selectedItemPosition) { "" },
-            condition = CONDITIONS.getOrElse(conditionSpinner.selectedItemPosition) { "" },
-            city = city.text.toString(),
-            zip = location.zipText(),
-            lat = location.lat,
-            lon = location.lon,
-            photoUris = photos.map { it.toString() },
-            copiedFromListingId = copiedFromListingId,
-        )
-        ListingDraftStore.save(requireContext(), draft)
-    }
+    // ---------- validace a náhled ----------
 
-    // ---------- odhad kategorie a ceny (GET /listings/suggest) ----------
+    private fun selectedCategory(): String =
+        Catalog.CATEGORY_VALUES.getOrElse(categorySpinner.selectedItemPosition) { "" }
 
-    private fun scheduleSuggestion() {
-        suggestHandler.removeCallbacks(suggestRunnable)
-        suggestHandler.postDelayed(suggestRunnable, 500L)
-    }
+    private fun selectedCondition(): String =
+        Catalog.CONDITION_VALUES.getOrElse(conditionSpinner.selectedItemPosition) { "" }
 
-    private fun requestSuggestion(overrideBarcode: String? = null) {
-        if (!isAdded) return
-        val q = title.text.toString().trim().takeIf { it.length >= 2 }
-        val desc = description.text.toString().trim().takeIf { it.length >= 5 }
-        val code = (overrideBarcode ?: barcodeField?.text?.toString().orEmpty()).trim().ifEmpty { null }
-        val cat = SELL_CATS.getOrElse(categorySpinner.selectedItemPosition) { "" }.ifEmpty { null }
-        val cond = CONDITIONS.getOrElse(conditionSpinner.selectedItemPosition) { "" }.ifEmpty { null }
-
-        if (q == null && desc == null && code == null) {
-            suggestBox?.visibility = View.GONE
-            return
-        }
-
-        client.api().suggest(title = q, category = cat, description = desc, barcode = code,)
-            .enqueue(
-                object : retrofit2.Callback<JsonObject> {
-                    override fun onResponse(
-                        call: retrofit2.Call<JsonObject>,
-                        response: retrofit2.Response<JsonObject>,
-                    ) {
-                        if (!isAdded || !response.isSuccessful) return
-                        val raw = response.body() ?: return
-                        val payload = if (raw.has("data") && raw.get("data").isJsonObject) {
-                            raw.getAsJsonObject("data")
-                        } else {
-                            raw
-                        }
-                        renderSuggestion(payload)
-                    }
-
-                    override fun onFailure(call: retrofit2.Call<JsonObject>, t: Throwable) = Unit
-                },
-            )
-    }
-
-    private fun renderSuggestion(o: JsonObject) {
-        val cat = J.str(o, "category").ifEmpty { J.str(o, "suggestedCategory") }
-        val estPrice = J.lng(o, "suggestedPriceCzk").takeIf { it > 0 }
-            ?: J.lng(o, "priceCzk").takeIf { it > 0 }
-        val minP = J.lng(o, "minPriceCzk")
-        val maxP = J.lng(o, "maxPriceCzk")
-
-        suggestedCategory = cat.takeIf { it.isNotEmpty() }
-        suggestedPriceCzk = estPrice ?: if (minP > 0 && maxP > 0) (minP + maxP) / 2 else null
-
-        val catLabel = suggestedCategory?.let { code ->
-            val idx = SELL_CATS.indexOf(code)
-            if (idx >= 0) SELL_CAT_LABELS[idx] else code
-        }
-        val priceSummary = when {
-            estPrice != null && minP > 0 && maxP > 0 ->
-                "Odhad ceny: ${J.price(estPrice)} (rozpětí ${J.price(minP)} – ${J.price(maxP)})"
-            estPrice != null -> "Odhad ceny: ${J.price(estPrice)}"
-            minP > 0 && maxP > 0 -> "Cenové rozpětí: ${J.price(minP)} – ${J.price(maxP)}"
-            else -> null
-        }
-
-        val lines = listOfNotNull(
-            catLabel?.let { "Navrhovaná kategorie: $it" },
-            priceSummary,
-        )
-        if (lines.isEmpty()) {
-            suggestBox?.visibility = View.GONE
-            return
-        }
-        suggestText?.text = lines.joinToString(" · ")
-        applyCategoryButton?.visibility = if (suggestedCategory != null) View.VISIBLE else View.GONE
-        applyPriceButton?.visibility = if (suggestedPriceCzk != null) View.VISIBLE else View.GONE
-        suggestBox?.visibility = View.VISIBLE
-    }
-
-    private fun applySuggestedCategory() {
-        val cat = suggestedCategory ?: return
-        val idx = SELL_CAT_S_INDEX(cat)
-        if (idx >= 0) {
-            categorySpinner.setSelection(idx)
-            saveDraftNow()
-        }
-    }
-
-    private fun SELL_CAT_S_INDEX(code: String): Int = SELL_CAT_S.indexOf(code)
-
-    private fun applySuggestedPrice() {
-        val p = suggestedPriceCzk ?: return
-        price.setText(p.toString())
-        saveDraftNow()
-    }
-
-    // ---------- náhled před publikací ----------
-
-    private fun showPreviewDialog() {
-        val titleVal = title.text.toString().trim().ifEmpty { "(Bez názvu)" }
-        val priceVal = price.text.toString().trim().toLongOrNull()?.let { J.price(it) } ?: "Cena neuvedena"
-        val catLabel = SELL_CAT_LABELS.getOrElse(categorySpinner.selectedItemPosition) { "" }
-        val condLabel = CONDITIONS.getOrElse(conditionSpinner.selectedItemPosition) { "" }
-        val cityVal = city.text.toString().trim().ifEmpty { "Město neuvedeno" }
-        val descVal = description.text.toString().trim().ifEmpty { "(Bez popisu)" }
-
-        val message = buildString {
-            appendLine(priceVal)
-            appendLine("$condLabel · $catLabel · $cityVal")
-            appendLine("Počet fotek: ${photos.size} / ${Photos.MAX_PHOTOS}")
-            if (location.lat != null && location.lon != null) {
-                appendLine("Poloha na mapě: ${location.lat}, ${location.lon}")
-            }
-            appendLine()
-            append(descVal)
-        }
-
-        AlertDialog.Builder(requireContext())
-            .setTitle("Náhled: $titleVal")
-            .setMessage(message)
-            .setPositiveButton("Publikovat") { _, _ -> publish() }
-            .setNegativeButton("Zpět k úpravám", null)
-            .show()
-    }
-
-    // ---------- existující logika uložení + smazání konceptu po úspěchu ----------
-
-    private fun prefillLocation() {
-        if (!client.isLoggedIn()) return
-        client.api().location().enqueue(
-            object : Ui<JsonObject>(requireActivity(), "") {
-                override fun ok(body: JsonObject) {
-                    if (!J.bool(body, "hasProfile")) return
-                    if (city.text.isNullOrEmpty()) city.setText(J.str(body, "city"))
-                    location.setZipIfEmpty(J.str(body, "postalCode"))
-                }
-
-                override fun onFailure(call: retrofit2.Call<JsonObject>, t: Throwable) = Unit
-            },
-        )
-    }
-
-    private fun updatePhotosInfo() {
-        photosInfo.text = getString(R.string.photos_count, photos.size, Photos.MAX_PHOTOS)
-    }
-
-    private fun publish() {
-        if (!client.isLoggedIn()) {
-            Toast.makeText(requireContext(), R.string.login_required, Toast.LENGTH_LONG).show()
-            startActivity(Intent(requireContext(), AuthActivity::class.java))
-            return
-        }
-
-        val titleValue = title.text.toString().trim()
-        val descValue = description.text.toString().trim()
-        val priceValue = price.text.toString().trim()
-        val cityValue = city.text.toString().trim()
-        val error = listOf(
-            Validate.title(titleValue),
-            Validate.description(descValue),
-            Validate.price(priceValue),
-            Validate.city(cityValue),
+    private fun validateForm(): Boolean {
+        val firstError = listOf(
+            Validate.title(title.text.toString()),
+            Validate.description(description.text.toString()),
+            Validate.price(price.text.toString()),
+            Validate.requiredChoice("Kategorie", selectedCategory()),
+            Validate.requiredChoice("Stav", selectedCondition()),
+            Validate.city(city.text.toString()),
         ).firstOrNull { it.isNotEmpty() }
-        if (error != null) {
-            Toast.makeText(requireContext(), error, Toast.LENGTH_LONG).show()
-            return
+        if (firstError != null) {
+            showFormError("Zkontrolujte zvýrazněná pole: $firstError", accountLink = false)
+            return false
         }
+        errorBox.visibility = View.GONE
+        linkAccount.visibility = View.GONE
+        return true
+    }
 
+    private fun showFormError(message: String, accountLink: Boolean) {
+        formContainer.visibility = View.VISIBLE
+        previewContainer.visibility = View.GONE
+        errorBox.text = message
+        errorBox.visibility = View.VISIBLE
+        linkAccount.visibility = if (accountLink || message.contains("Daňový profil")) View.VISIBLE else View.GONE
+        scroll.post { scroll.smoothScrollTo(0, 0) }
+    }
+
+    private fun toPayload(): LinkedHashMap<String, Any> {
         val body = LinkedHashMap<String, Any>()
-        body["title"] = titleValue
-        body["description"] = descValue
-        body["priceCzk"] = priceValue.toInt()
-        body["category"] = SELL_CAT_S[categorySpinner.selectedItemPosition]
-        body["condition"] = CONDITIONS[conditionSpinner.selectedItemPosition]
-        body["city"] = cityValue
-        barcodeField?.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { body["barcode"] = it }
-
-        setBusy(true)
+        body["title"] = title.text.toString().trim()
+        body["description"] = description.text.toString().trim()
+        body["priceCzk"] = price.text.toString().trim().toInt()
+        body["category"] = selectedCategory()
+        body["condition"] = selectedCondition()
+        body["city"] = city.text.toString().trim()
         val lat = location.lat
         val lon = location.lon
-        val z = location.zipText()
         if (lat != null && lon != null) {
             body["lat"] = lat
             body["lon"] = lon
-            client.api().createListing(body).enqueue(publishCallback())
-        } else if (z.isEmpty()) {
-            client.api().createListing(body).enqueue(publishCallback())
-        } else {
-            client.api().zip(z).enqueue(
-                object : Ui<JsonObject>(requireActivity(), "PSČ nenalezeno") {
-                    override fun ok(place: JsonObject) {
-                        body["lat"] = J.dbl(place, "lat", 0.0)
-                        body["lon"] = J.dbl(place, "lon", 0.0)
-                        client.api().createListing(body).enqueue(publishCallback())
+        }
+        return body
+    }
+
+    private fun showPreview() {
+        val body = toPayload()
+        formContainer.visibility = View.GONE
+        previewContainer.visibility = View.VISIBLE
+        scroll.post { scroll.scrollTo(0, 0) }
+
+        previewMainImage.setImageDrawable(null)
+        previewThumbs.removeAllViews()
+        val uris = photoStrip.uris()
+        if (uris.isNotEmpty()) {
+            previewNoImage.visibility = View.GONE
+            previewMainImage.visibility = View.VISIBLE
+            ImageLoader.loadLocal(requireContext(), previewMainImage, uris[0])
+            val rest = uris.drop(1)
+            if (rest.isNotEmpty()) {
+                previewThumbsScroll.visibility = View.VISIBLE
+                for (uri in rest) {
+                    val iv = AspectImageView(requireContext()).apply {
+                        aspectRatio = 1f
+                        scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                        layoutParams = LinearLayout.LayoutParams(dp(64), dp(64)).apply {
+                            marginEnd = dp(4)
+                        }
+                        contentDescription = null
                     }
+                    ImageLoader.loadLocal(requireContext(), iv, uri)
+                    previewThumbs.addView(iv)
+                }
+            } else previewThumbsScroll.visibility = View.GONE
+        } else {
+            previewMainImage.visibility = View.GONE
+            previewNoImage.visibility = View.VISIBLE
+            previewThumbsScroll.visibility = View.GONE
+        }
 
-                    override fun httpError(response: retrofit2.Response<JsonObject>) = setBusy(false)
-                    override fun onFailure(call: retrofit2.Call<JsonObject>, t: Throwable) = setBusy(false)
-                },
-            )
+        previewContainer.findViewById<TextView>(R.id.preview_title).text = body["title"] as String
+        previewContainer.findViewById<TextView>(R.id.preview_price).text = J.price((body["priceCzk"] as Int).toLong())
+        previewContainer.findViewById<TextView>(R.id.preview_facts).text = buildString {
+            append("Stav: ").append(body["condition"]).append('\n')
+            append("Kategorie: ").append(Catalog.catLabel(body["category"] as String)).append('\n')
+            append("Lokalita: ").append(body["city"]).append('\n')
+            append("Prodejce: Vy")
+        }
+        previewContainer.findViewById<TextView>(R.id.preview_desc).text = body["description"] as String
+
+        val lat = location.lat
+        val lon = location.lon
+        if (lat != null && lon != null) {
+            previewMap.visibility = View.VISIBLE
+            previewMapNote.text = getString(R.string.listing_map_note)
+            Maps.clearPoint(previewMap)
+            Maps.showPoint(previewMap, lat, lon, body["title"] as String, recenter = true)
+        } else {
+            previewMap.visibility = View.GONE
+            previewMapNote.text = getString(R.string.listing_no_location)
         }
     }
 
-    private fun setBusy(busy: Boolean) {
+    // ---------- publikace (s obnovou po částečném selhání) ----------
+
+    private fun setPublishing(busy: Boolean) {
         if (!isAdded) return
-        progress.visibility = if (busy) View.VISIBLE else View.GONE
-        publishButton.isEnabled = !busy
+        publishing = busy
+        publishProgress.visibility = if (busy) View.VISIBLE else View.GONE
+        btnPublish.isEnabled = !busy
+        btnBackEdit.isEnabled = !busy
+        btnPublish.text = if (busy) "Publikuji…" else "Publikovat inzerát"
     }
 
-    private fun publishCallback(): Ui<JsonObject> =
-        object : Ui<JsonObject>(requireActivity(), "Publikace selhala") {
-            override fun ok(created: JsonObject) {
-                uploadPhotos(J.lng(created, "id"), 0)
-            }
+    private fun publish() {
+        if (publishing) return
+        if (!validateForm()) return
+        setPublishing(true)
+        val body = toPayload()
+        val target = createdId
+        if (target == null) {
+            client.api().createListing(body).enqueue(object : Callback<JsonObject> {
+                override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
+                    val created = response.body()
+                    activity?.runOnUiThread {
+                        if (!isAdded) return@runOnUiThread
+                        if (response.isSuccessful && created != null) {
+                            createdId = J.lng(created, "id")
+                            uploadNext(createdId!!)
+                        } else {
+                            val (code, msg) = parseError(response, "Publikace selhala")
+                            failPublish(code, msg)
+                        }
+                    }
+                }
 
-            override fun httpError(response: retrofit2.Response<JsonObject>) = setBusy(false)
-            override fun onFailure(call: retrofit2.Call<JsonObject>, t: Throwable) = setBusy(false)
+                override fun onFailure(call: Call<JsonObject>, t: Throwable) {
+                    activity?.runOnUiThread {
+                        if (isAdded) failPublish(null, "Síťová chyba: ${t.message}")
+                    }
+                }
+            })
+        } else {
+            client.api().updateListing(target, body).enqueue(object : Callback<JsonObject> {
+                override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
+                    activity?.runOnUiThread {
+                        if (!isAdded) return@runOnUiThread
+                        if (response.isSuccessful) uploadNext(target)
+                        else {
+                            val (code, msg) = parseError(response, "Publikace selhala")
+                            failPublish(code, msg)
+                        }
+                    }
+                }
+
+                override fun onFailure(call: Call<JsonObject>, t: Throwable) {
+                    activity?.runOnUiThread {
+                        if (isAdded) failPublish(null, "Síťová chyba: ${t.message}")
+                    }
+                }
+            })
         }
+    }
 
-    private fun uploadPhotos(listingId: Long, index: Int) {
-        if (!isAdded) return
-        if (index >= photos.size) {
-            setBusy(false)
-            copiedFromListingId = null
-            ListingDraftStore.clear(requireContext())
-            draftBanner?.visibility = View.GONE
-            Toast.makeText(requireContext(), R.string.published, Toast.LENGTH_SHORT).show()
-            DetailActivity.open(requireContext(), listingId)
-            title.setText("")
-            description.setText("")
-            price.setText("")
-            barcodeField?.setText("")
-            suggestBox?.visibility = View.GONE
-            photos.clear()
-            updatePhotosInfo()
+    private fun uploadNext(listingId: Long) {
+        val next = photoStrip.uris().firstOrNull { !uploadedUris.contains(it) }
+        if (next == null) {
+            finishPublish(listingId)
             return
         }
-        val uri = photos[index]
         val resolver = requireContext().contentResolver
         Thread {
-            val read = Photos.readPart(resolver, uri)
+            val read = Photos.readPart(resolver, next)
             activity?.runOnUiThread {
                 if (!isAdded) return@runOnUiThread
                 when (read) {
-                    is Photos.Read.Error -> onPhotoReadError(read)
-                    is Photos.Read.Ok -> client.api().addImage(listingId, read.part).enqueue(
-                        object : Ui<JsonObject>(requireActivity(), "Fotka se nenahrála") {
-                            override fun ok(body: JsonObject) = uploadPhotos(listingId, index + 1)
-                            override fun httpError(response: retrofit2.Response<JsonObject>) = setBusy(false)
-                            override fun onFailure(call: retrofit2.Call<JsonObject>, t: Throwable) = setBusy(false)
-                        },
-                    )
+                    is Photos.Read.Error -> {
+                        val message = getString(read.messageRes) + (read.detail?.let { ": $it" } ?: "")
+                        failPublish(null, message)
+                    }
+                    is Photos.Read.Ok -> client.api().addImage(listingId, read.part).enqueue(object : Callback<JsonObject> {
+                        override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
+                            activity?.runOnUiThread {
+                                if (!isAdded) return@runOnUiThread
+                                if (response.isSuccessful && response.body() != null) {
+                                    uploadedUris.add(next)
+                                    uploadNext(listingId)
+                                } else {
+                                    val (code, msg) = parseError(response, "Fotka se nenahrála")
+                                    failPublish(code, msg)
+                                }
+                            }
+                        }
+
+                        override fun onFailure(call: Call<JsonObject>, t: Throwable) {
+                            activity?.runOnUiThread {
+                                if (isAdded) failPublish(null, "Síťová chyba: ${t.message}")
+                            }
+                        }
+                    })
                 }
             }
         }.start()
     }
 
-    private fun onPhotoReadError(error: Photos.Read.Error) {
-        setBusy(false)
-        val message = getString(error.messageRes) + (error.detail?.let { ": $it" } ?: "")
-        Toast.makeText(requireContext(), message, Toast.LENGTH_LONG).show()
+    private fun parseError(response: Response<*>, fallback: String): Pair<String?, String> {
+        val tail = "$fallback (${response.code()})"
+        return try {
+            val raw = response.errorBody()?.string() ?: return null to tail
+            val json = JsonParser.parseString(raw)
+            if (!json.isJsonObject) return null to tail
+            val obj = json.asJsonObject
+            val code = obj.get("code")?.takeIf { !it.isJsonNull }?.asString
+            val msg = obj.get("messageCs")?.takeIf { !it.isJsonNull }?.asString ?: tail
+            code to msg
+        } catch (_: Exception) {
+            null to tail
+        }
     }
+
+    private fun failPublish(code: String?, message: String) {
+        setPublishing(false)
+        var text = if (code == "DAC7_PROFILE_REQUIRED") {
+            "$message Doplňte jej v sekci Můj účet → Daňový profil."
+        } else message
+        if (createdId != null) {
+            text += " Inzerát už byl vytvořen — dalším kliknutím na Publikovat nahrajete jen chybějící fotky."
+        }
+        showFormError(text, accountLink = code == "DAC7_PROFILE_REQUIRED")
+    }
+
+    private fun finishPublish(listingId: Long) {
+        setPublishing(false)
+        ListingDraftStore.clear(requireContext(), client.userId())
+        binding = true
+        title.setText("")
+        description.setText("")
+        price.setText("")
+        city.setText("")
+        categorySpinner.setSelection(0)
+        conditionSpinner.setSelection(0)
+        location.clearPosition()
+        binding = false
+        photoStrip.clear()
+        saveLocationPrompt.reset()
+        profileNote.visibility = View.GONE
+        draftBanner.visibility = View.GONE
+        errorBox.visibility = View.GONE
+        linkAccount.visibility = View.GONE
+        previewContainer.visibility = View.GONE
+        formContainer.visibility = View.VISIBLE
+        createdId = null
+        uploadedUris.clear()
+        draftRestored = false
+        scroll.post { scroll.scrollTo(0, 0) }
+        Toast.makeText(requireContext(), R.string.published, Toast.LENGTH_SHORT).show()
+        DetailActivity.open(requireContext(), listingId)
+    }
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     companion object {
         const val ARG_COPY_ID = "copy_from_listing_id"
         const val EXTRA_COPY_ID = "copy_from_listing_id"
-
-        val CONDITIONS = arrayOf("Nové", "Výborný", "Velmi dobrý", "Dobrý")
-        val SELL_CAT_S = SearchFragment.CATS.drop(1)
-        val SELL_CATS = SELL_CAT_S
-        val SELL_CAT_LABELS = SearchFragment.CAT_LABELS.drop(1)
 
         fun newCopyInstance(listingId: Long): SellFragment =
             SellFragment().apply {

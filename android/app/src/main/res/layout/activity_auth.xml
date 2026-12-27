@@ -1,119 +1,218 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@color/cream"
     android:orientation="vertical">
 
-    <!-- Společná horní navigace -->
     <include
         layout="@layout/upper_nav"
         android:layout_width="match_parent"
         android:layout_height="wrap_content" />
 
-    <!-- Obsah přihlášení a registrace -->
     <ScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1">
+
         <LinearLayout
-            android:orientation="vertical"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:padding="16dp">
+            android:orientation="vertical"
+            android:padding="@dimen/page_pad">
 
-            <!-- Přepínání mezi přihlášením a registrací -->
-            <RadioGroup
-                android:id="@+id/auth_mode"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:checkedButton="@id/tab_login">
-
-                <RadioButton
-                    android:id="@+id/tab_login"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:gravity="center"
-                    android:text="Přihlášení" />
-
-                <RadioButton
-                    android:id="@+id/tab_register"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:gravity="center"
-                    android:text="Registrace" />
-
-            </RadioGroup>
-
-            <!-- Společná pole -->
-            <EditText
-                android:id="@+id/email"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:hint="@string/email"
-                android:inputType="textEmailAddress" />
-
-            <EditText
-                android:id="@+id/password"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:hint="@string/password"
-                android:inputType="textPassword" />
-
-            <!-- Pole pouze pro registraci -->
             <LinearLayout
-                android:id="@+id/register_fields"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:background="@drawable/bg_card"
                 android:orientation="vertical"
-                android:visibility="gone">
+                android:padding="16dp">
+
+                <ImageView
+                    android:layout_width="match_parent"
+                    android:layout_height="120dp"
+                    android:src="@drawable/logo_full"
+                    android:scaleType="fitCenter"
+                    android:contentDescription="poslitodal – bazar jednoduše" />
+
+                <TextView
+                    android:id="@+id/auth_title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="Přihlášení"
+                    android:textColor="@color/navydeep"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
+
+                <com.google.android.material.button.MaterialButtonToggleGroup
+                    android:id="@+id/auth_mode"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    app:checkedButton="@id/tab_login"
+                    app:selectionRequired="true"
+                    app:singleSelection="true">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/tab_login"
+                        style="@style/Bazar.Button.Outline"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Přihlášení" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/tab_register"
+                        style="@style/Bazar.Button.Outline"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Registrace" />
+                </com.google.android.material.button.MaterialButtonToggleGroup>
+
+                <TextView
+                    android:id="@+id/error"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_box_red_bg"
+                    android:padding="10dp"
+                    android:textColor="@color/brand"
+                    android:textSize="13sp"
+                    android:visibility="gone" />
+
+                <TextView
+                    style="@style/Bazar.Label"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="E-mail *" />
 
                 <EditText
-                    android:id="@+id/confirm_password"
+                    android:id="@+id/email"
+                    style="@style/Bazar.Input"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:hint="Potvrzení hesla"
-                    android:inputType="textPassword" />
+                    android:hint="např. jan.novak@email.cz"
+                    android:inputType="textEmailAddress"
+                    android:autofillHints="email"
+                    android:maxLines="1" />
+
+                <TextView
+                    style="@style/Bazar.Label"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Heslo *" />
 
                 <EditText
-                    android:id="@+id/first_name"
+                    android:id="@+id/password"
+                    style="@style/Bazar.Input"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:hint="Jméno"
-                    android:inputType="textPersonName" />
+                    android:hint="Vaše heslo"
+                    android:inputType="textPassword"
+                    android:autofillHints="password"
+                    android:maxLines="1" />
 
-                <EditText
-                    android:id="@+id/last_name"
+                <TextView
+                    android:id="@+id/password_hint"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:hint="Příjmení"
-                    android:inputType="textPersonName" />
+                    android:layout_marginTop="3dp"
+                    android:text="Alespoň 8 znaků."
+                    android:textColor="@color/text_light"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
 
-                <CheckBox
-                    android:id="@+id/trader"
+                <LinearLayout
+                    android:id="@+id/register_fields"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="@string/i_am_trader" />
+                    android:orientation="vertical"
+                    android:visibility="gone">
 
+                    <TextView
+                        style="@style/Bazar.Label"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Jméno *" />
+
+                    <EditText
+                        android:id="@+id/first_name"
+                        style="@style/Bazar.Input"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:hint="např. Jan"
+                        android:inputType="textPersonName"
+                        android:autofillHints="givenName"
+                        android:maxLines="1" />
+
+                    <TextView
+                        style="@style/Bazar.Label"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Příjmení *" />
+
+                    <EditText
+                        android:id="@+id/last_name"
+                        style="@style/Bazar.Input"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:hint="např. Novák"
+                        android:inputType="textPersonName"
+                        android:autofillHints="familyName"
+                        android:maxLines="1" />
+
+                    <TextView
+                        style="@style/Bazar.Label"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Typ prodejce" />
+
+                    <Spinner
+                        android:id="@+id/seller_type"
+                        style="@style/Bazar.Spinner"
+                        android:layout_width="match_parent"
+                        android:layout_height="44dp" />
+
+                    <TextView
+                        android:id="@+id/consent_note"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:text="Registrací souhlasíte se zpracováním e-mailu a hesla pro účely účtu. Daňové údaje vyplníte až v sekci Můj účet."
+                        android:textColor="@color/text_muted"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_submit"
+                    style="@style/Bazar.Button.Primary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:text="Přihlásit" />
+
+                <ProgressBar
+                    android:id="@+id/progress"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:layout_marginTop="8dp"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/footer_switch"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:gravity="center"
+                    android:text="Nemáte účet? Zaregistrujte se"
+                    android:textColor="@color/navy"
+                    android:textSize="14sp"
+                    android:padding="6dp" />
             </LinearLayout>
-
-            <!-- Jedno tlačítko pro obě akce -->
-            <Button
-                android:id="@+id/btn_submit"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:text="@string/login" />
-
-            <ProgressBar
-                android:id="@+id/progress"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center"
-                android:visibility="gone" />
-
         </LinearLayout>
     </ScrollView>
 </LinearLayout>

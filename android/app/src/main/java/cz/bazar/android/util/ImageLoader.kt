@@ -1,7 +1,9 @@
 package cz.bazar.android.util
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.util.LruCache
@@ -87,6 +89,45 @@ object ImageLoader {
                             imageView.setImageBitmap(bitmap)
                         }
                     }
+                }
+            }
+        }
+    }
+
+    /** Lokální náhled vybrané fotky (content:// URI) před nahráním — se samplingem jako u URL. */
+    fun loadLocal(context: Context, view: ImageView, uri: Uri) {
+        val cacheKey = "local:" + uri + "@" + (view.width * 1000 + view.height)
+        view.tag = cacheKey
+        cache.get(cacheKey)?.let {
+            view.setImageBitmap(it)
+            return
+        }
+        view.setImageResource(android.R.color.darker_gray)
+        val appContext = context.applicationContext
+        pool.execute {
+            var bitmap: Bitmap? = null
+            try {
+                val bytes = appContext.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                if (bytes != null && bytes.size <= MAX_DOWNLOAD_BYTES) {
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                    var sample = 1
+                    while (
+                        bounds.outWidth / sample > MAX_IMAGE_SIZE * 2 ||
+                        bounds.outHeight / sample > MAX_IMAGE_SIZE * 2
+                    ) {
+                        sample *= 2
+                    }
+                    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+                    bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+                    if (bitmap != null) cache.put(cacheKey, bitmap)
+                }
+            } catch (_: Exception) {
+                // placeholder zůstane
+            }
+            if (bitmap != null) {
+                main.post {
+                    if (view.tag == cacheKey) view.setImageBitmap(bitmap)
                 }
             }
         }

@@ -1,0 +1,180 @@
+package cz.bazar.android.ui
+
+import android.app.Activity
+import android.content.Intent
+import android.widget.Toast
+import com.google.gson.JsonObject
+import cz.bazar.android.R
+import cz.bazar.android.api.BazarClient
+import cz.bazar.android.util.Catalog
+import cz.bazar.android.util.J
+import retrofit2.Call
+import retrofit2.Callback
+import retrofit2.Response
+
+/** Akce kupujícího u inzerátu — stejné pořadí API volání jako web `listingActions.tsx`. */
+object ListingActions {
+
+    fun requireLogin(activity: Activity, client: BazarClient): Boolean {
+        if (client.isLoggedIn()) return true
+        Toast.makeText(activity, R.string.login_required, Toast.LENGTH_LONG).show()
+        AuthActivity.open(activity)
+        return false
+    }
+
+    fun buy(activity: Activity, client: BazarClient, item: JsonObject, onFinished: () -> Unit = {}) {
+        if (!requireLogin(activity, client)) return
+        val id = J.lng(item, "id")
+        apiCall(activity, client.api().reserve(mapOf("listingId" to id)), "Rezervace selhala") { tx ->
+            val txId = J.lng(tx, "id")
+            client.api().conversation(mapOf("listingId" to id)).enqueue(object : Callback<JsonObject> {
+                override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
+                    val conv = response.body()
+                    if (!response.isSuccessful || conv == null) {
+                        toast(activity, J.errMsg(response, "Chat selhal"))
+                        return
+                    }
+                    val convId = J.lng(conv, "id")
+                    val message = activity.getString(
+                        R.string.msg_reserve,
+                        J.str(item, "title"),
+                        J.price(J.lng(item, "priceCzk")),
+                        txId,
+                    )
+                    client.api().message(mapOf("conversationId" to convId, "bodyText" to message))
+                        .enqueue(object : Callback<JsonObject> {
+                            override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
+                                activity.runOnUiThread {
+                                    if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                                    onFinished()
+                                    ChatActivity.openThread(activity, convId)
+                                }
+                            }
+
+                            override fun onFailure(call: Call<JsonObject>, t: Throwable) {
+                                activity.runOnUiThread {
+                                    if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                                    onFinished()
+                                    ChatActivity.openThread(activity, convId)
+                                }
+                            }
+                        })
+                }
+
+                override fun onFailure(call: Call<JsonObject>, t: Throwable) {
+                    activity.runOnUiThread {
+                        Toast.makeText(activity, "Síťová chyba: ${t.message}", Toast.LENGTH_LONG).show()
+                    }
+                }
+            })
+        }
+    }
+
+    /** Otevře konverzaci; při [sendInterest] pošle předvyplněnou zprávu zájmu (jako web). */
+    fun contact(activity: Activity, client: BazarClient, item: JsonObject, sendInterest: Boolean) {
+        if (!requireLogin(activity, client)) return
+        val id = J.lng(item, "id")
+        client.api().conversation(mapOf("listingId" to id)).enqueue(object : Callback<JsonObject> {
+            override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
+                val conv = response.body()
+                if (!response.isSuccessful || conv == null) {
+                    activity.runOnUiThread { Toast.makeText(activity, J.errMsg(response, "Chat selhal"), Toast.LENGTH_LONG).show() }
+                    return
+                }
+                val convId = J.lng(conv, "id")
+                if (!sendInterest) {
+                    activity.runOnUiThread {
+                        if (!activity.isFinishing && !activity.isDestroyed) ChatActivity.openThread(activity, convId)
+                    }
+                    return
+                }
+                client.api().message(mapOf("conversationId" to convId, "bodyText" to Catalog.INTEREST_TEMPLATE))
+                    .enqueue(object : Callback<JsonObject> {
+                        override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
+                            activity.runOnUiThread {
+                                if (!activity.isFinishing && !activity.isDestroyed) ChatActivity.openThread(activity, convId)
+                            }
+                        }
+
+                        override fun onFailure(call: Call<JsonObject>, t: Throwable) {
+                            activity.runOnUiThread {
+                                if (!activity.isFinishing && !activity.isDestroyed) ChatActivity.openThread(activity, convId)
+                            }
+                        }
+                    })
+            }
+
+            override fun onFailure(call: Call<JsonObject>, t: Throwable) {
+                activity.runOnUiThread { Toast.makeText(activity, "Síťová chyba: ${t.message}", Toast.LENGTH_LONG).show() }
+            }
+        })
+    }
+
+    fun makeOffer(activity: Activity, client: BazarClient, item: JsonObject, rawPrice: String) {
+        if (!requireLogin(activity, client)) return
+        val price = rawPrice.replace(Regex("\\s"), "").toLongOrNull()
+        if (price == null || price < 1) {
+            Toast.makeText(activity, R.string.offer_required, Toast.LENGTH_LONG).show()
+            return
+        }
+        val id = J.lng(item, "id")
+        client.api().conversation(mapOf("listingId" to id)).enqueue(object : Callback<JsonObject> {
+            override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
+                val conv = response.body()
+                if (!response.isSuccessful || conv == null) {
+                    activity.runOnUiThread { Toast.makeText(activity, J.errMsg(response, "Chat selhal"), Toast.LENGTH_LONG).show() }
+                    return
+                }
+                val convId = J.lng(conv, "id")
+                val message = activity.getString(R.string.msg_offer, J.price(price), J.str(item, "title"))
+                client.api().message(mapOf("conversationId" to convId, "bodyText" to message))
+                    .enqueue(object : Callback<JsonObject> {
+                        override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
+                            activity.runOnUiThread {
+                                if (!activity.isFinishing && !activity.isDestroyed) ChatActivity.openThread(activity, convId)
+                            }
+                        }
+
+                        override fun onFailure(call: Call<JsonObject>, t: Throwable) {
+                            activity.runOnUiThread {
+                                if (!activity.isFinishing && !activity.isDestroyed) ChatActivity.openThread(activity, convId)
+                            }
+                        }
+                    })
+            }
+
+            override fun onFailure(call: Call<JsonObject>, t: Throwable) {
+                activity.runOnUiThread { Toast.makeText(activity, "Síťová chyba: ${t.message}", Toast.LENGTH_LONG).show() }
+            }
+        })
+    }
+
+    private fun apiCall(
+        activity: Activity,
+        call: Call<JsonObject>,
+        fallback: String,
+        onOk: (JsonObject) -> Unit,
+    ) {
+        call.enqueue(object : Callback<JsonObject> {
+            override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
+                val body = response.body()
+                activity.runOnUiThread {
+                    if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                    if (response.isSuccessful && body != null) onOk(body)
+                    else Toast.makeText(activity, J.errMsg(response, fallback), Toast.LENGTH_LONG).show()
+                }
+            }
+
+            override fun onFailure(call: Call<JsonObject>, t: Throwable) {
+                activity.runOnUiThread {
+                    if (!activity.isFinishing && !activity.isDestroyed)
+                        Toast.makeText(activity, "Síťová chyba: ${t.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        })
+    }
+
+    private fun toast(activity: Activity, message: String) {
+        activity.runOnUiThread { Toast.makeText(activity, message, Toast.LENGTH_LONG).show() }
+    }
+}

@@ -33,6 +33,13 @@ object GuestFavorites {
         return nowFavorite
     }
 
+    /** Odebere jedno ID (např. „Odebrat nedostupné“). */
+    fun remove(context: Context, listingId: Long) {
+        val current = ids(context).filter { it != listingId }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString(KEY, current.joinToString(",")).apply()
+    }
+
     fun clear(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY).apply()
     }

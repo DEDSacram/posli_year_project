@@ -4,13 +4,15 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
-import android.widget.Button
-import android.widget.CheckBox
+import android.widget.ArrayAdapter
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ProgressBar
-import android.widget.RadioGroup
+import android.widget.Spinner
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.gson.JsonObject
 import cz.bazar.android.R
 import cz.bazar.android.api.BazarClient
@@ -18,127 +20,146 @@ import cz.bazar.android.util.J
 import cz.bazar.android.util.Ui
 import cz.bazar.android.util.Validate
 
-/**
- * Přihlášení a registrace.
- */
+/** Přihlášení a registrace — stejná pole a validace jako web (`Auth.tsx`). */
 class AuthActivity : AppCompatActivity() {
 
     private lateinit var client: BazarClient
     private lateinit var progress: ProgressBar
-    private lateinit var submitButtonRef: Button
+    private lateinit var submit: MaterialButton
+    private lateinit var authMode: MaterialButtonToggleGroup
+    private lateinit var registerFields: LinearLayout
+    private lateinit var passwordHint: TextView
+    private lateinit var authTitle: TextView
+    private lateinit var errorView: TextView
+    private lateinit var footerSwitch: TextView
+    private var tabLogin: MaterialButton? = null
+    private var tabRegister: MaterialButton? = null
+    private lateinit var email: EditText
+    private lateinit var password: EditText
+    private lateinit var firstName: EditText
+    private lateinit var lastName: EditText
+    private lateinit var sellerType: Spinner
+    private var registerMode = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_auth)
-
         client = BazarClient.get(this)
+        findViewById<View>(R.id.btn_back).setOnClickListener { finish() }
 
-        findViewById<View>(R.id.btn_back).setOnClickListener {
-            finish()
-        }
-        val email = findViewById<EditText>(R.id.email)
-        val password = findViewById<EditText>(R.id.password)
-        val confirmPassword = findViewById<EditText>(R.id.confirm_password)
-        val firstName = findViewById<EditText>(R.id.first_name)
-        val lastName = findViewById<EditText>(R.id.last_name)
-        val trader = findViewById<CheckBox>(R.id.trader)
-        val registerFields = findViewById<LinearLayout>(R.id.register_fields)
-        val authMode = findViewById<RadioGroup>(R.id.auth_mode)
-        val submit = findViewById<Button>(R.id.btn_submit)
-        submitButtonRef = submit
+        email = findViewById(R.id.email)
+        password = findViewById(R.id.password)
+        firstName = findViewById(R.id.first_name)
+        lastName = findViewById(R.id.last_name)
+        sellerType = findViewById(R.id.seller_type)
+        registerFields = findViewById(R.id.register_fields)
+        passwordHint = findViewById(R.id.password_hint)
+        authMode = findViewById(R.id.auth_mode)
+        authTitle = findViewById(R.id.auth_title)
+        errorView = findViewById(R.id.error)
+        footerSwitch = findViewById(R.id.footer_switch)
+        tabLogin = findViewById(R.id.tab_login)
+        tabRegister = findViewById(R.id.tab_register)
+        submit = findViewById(R.id.btn_submit)
         progress = findViewById(R.id.progress)
 
-        // Přepínání mezi přihlášením a registrací
-        authMode.setOnCheckedChangeListener { _, checkedId ->
-            val isRegister = checkedId == R.id.tab_register
-            registerFields.visibility =
-                if (isRegister) View.VISIBLE else View.GONE
-            submit.setText(
-                if (isRegister) R.string.register
-                else R.string.login
-            )
+        sellerType.adapter = cz.bazar.android.util.Widgets.spinnerAdapter(
+            this,
+            listOf("Soukromník", "Obchodník (IČO + doklad + čestné prohlášení)"),
+        )
+
+        authMode.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isChecked) setMode(checkedId == R.id.tab_register)
         }
-
-        // Odeslání formuláře
-        submit.setOnClickListener {
-            val emailValue = email.text.toString().trim()
-            val passwordValue = password.text.toString()
-            val isRegister =
-                authMode.checkedRadioButtonId == R.id.tab_register
-
-            // Společná validace
-            val commonError = listOf(
-                Validate.email(emailValue),
-                Validate.password(passwordValue),
-            ).firstOrNull { it.isNotEmpty() }
-
-            if (commonError != null) {
-                toast(commonError)
-                return@setOnClickListener
-            }
-
-            if (isRegister) {
-                val firstNameValue = firstName.text.toString().trim()
-                val lastNameValue = lastName.text.toString().trim()
-                val confirmPasswordValue = confirmPassword.text.toString()
-
-                if (confirmPasswordValue != passwordValue) {
-                    toast("Hesla se neshodují.")
-                    return@setOnClickListener
-                }
-
-                if (firstNameValue.isEmpty() || lastNameValue.isEmpty()) {
-                    toast("Vyplň jméno i příjmení.")
-                    return@setOnClickListener
-                }
-
-                val displayName = "$firstNameValue $lastNameValue"
-
-                val nameError = Validate.displayName(displayName)
-
-                if (nameError.isNotEmpty()) {
-                    toast(nameError)
-                    return@setOnClickListener
-                }
-
-                val body = mapOf(
-                    "email" to emailValue,
-                    "password" to passwordValue,
-                    "displayName" to displayName,
-                    "sellerType" to if (trader.isChecked) "trader" else "private",
-                )
-
-                busy(true)
-                client.api().register(body).enqueue(
-                    authCallback("Registrace selhala")
-                )
-
-            } else {
-
-                val body = mapOf(
-                    "email" to emailValue,
-                    "password" to passwordValue,
-                )
-
-                busy(true)
-                client.api().login(body).enqueue(
-                    authCallback("Přihlášení selhalo")
-                )
-            }
+        footerSwitch.setOnClickListener {
+            val target = if (registerMode) R.id.tab_login else R.id.tab_register
+            authMode.check(target)
         }
+        submit.setOnClickListener { submitForm() }
 
-        // Předvyplnění emailu, pokud byl předán
-        intent.getStringExtra("email")?.let {
-            email.setText(it)
+        val startRegister = intent.getBooleanExtra(EXTRA_REGISTER, false)
+        if (startRegister) authMode.check(R.id.tab_register) else setMode(false)
+        intent.getStringExtra("email")?.let { email.setText(it) }
+    }
+
+    private fun setMode(register: Boolean) {
+        registerMode = register
+        registerFields.visibility = if (register) View.VISIBLE else View.GONE
+        passwordHint.visibility = if (register) View.VISIBLE else View.GONE
+        authTitle.text = if (register) "Registrace" else "Přihlášení"
+        submit.setText(if (register) R.string.register else R.string.login)
+        footerSwitch.text = if (register) "Máte účet? Přihlaste se" else "Nemáte účet? Zaregistrujte se"
+        errorView.visibility = View.GONE
+        paintTabs()
+    }
+
+    private fun paintTabs() {
+        val selectedColor = android.content.res.ColorStateList.valueOf(
+            androidx.core.content.ContextCompat.getColor(this, R.color.navy),
+        )
+        val unselectedColor = android.content.res.ColorStateList.valueOf(
+            androidx.core.content.ContextCompat.getColor(this, R.color.white),
+        )
+        val white = android.content.res.ColorStateList.valueOf(androidx.core.content.ContextCompat.getColor(this, R.color.white))
+        val navy = android.content.res.ColorStateList.valueOf(androidx.core.content.ContextCompat.getColor(this, R.color.navy))
+        tabLogin?.let {
+            it.backgroundTintList = if (registerMode) unselectedColor else selectedColor
+            it.setTextColor(if (registerMode) navy else white)
+        }
+        tabRegister?.let {
+            it.backgroundTintList = if (registerMode) selectedColor else unselectedColor
+            it.setTextColor(if (registerMode) white else navy)
         }
     }
 
-    private fun authCallback(fallback: String): Ui<JsonObject> =
-        object : Ui<JsonObject>(this, fallback) {
-
-            override fun settle() {
-                busy(false)
+    private fun submitForm() {
+        errorView.visibility = View.GONE
+        val emailValue = email.text.toString().trim()
+        val passwordValue = password.text.toString()
+        val commonError = listOf(
+            Validate.email(emailValue),
+            Validate.password(passwordValue),
+        ).firstOrNull { it.isNotEmpty() }
+        if (commonError != null) {
+            showError(commonError)
+            return
+        }
+        if (registerMode) {
+            val first = firstName.text.toString().trim()
+            val last = lastName.text.toString().trim()
+            val nameError = listOf(
+                Validate.personName("Jméno", first),
+                Validate.personName("Příjmení", last),
+            ).firstOrNull { it.isNotEmpty() }
+            if (nameError != null) {
+                showError(nameError)
+                return
             }
+            val displayName = "$first $last"
+            val seller = if (sellerType.selectedItemPosition == 1) "trader" else "private"
+            val body = mapOf(
+                "email" to emailValue,
+                "password" to passwordValue,
+                "displayName" to displayName,
+                "sellerType" to seller,
+            )
+            busy(true, "Registruji…")
+            client.api().register(body).enqueue(authCallback("Registrace selhala", "Registruji…"))
+        } else {
+            val body = mapOf("email" to emailValue, "password" to passwordValue)
+            busy(true, "Přihlašuji…")
+            client.api().login(body).enqueue(authCallback("Přihlášení selhalo", "Přihlašuji…"))
+        }
+    }
+
+    private fun showError(message: String) {
+        errorView.text = message
+        errorView.visibility = View.VISIBLE
+    }
+
+    private fun authCallback(fallback: String, busyLabel: String): Ui<JsonObject> =
+        object : Ui<JsonObject>(this, fallback) {
+            override fun settle() = busy(false, busyLabel)
 
             override fun ok(body: JsonObject) {
                 client.saveAuth(
@@ -149,26 +170,27 @@ class AuthActivity : AppCompatActivity() {
                 setResult(RESULT_OK)
                 finish()
             }
+
+            override fun httpError(response: retrofit2.Response<JsonObject>) {
+                busy(false, busyLabel)
+                val msg = J.errMsg(response, fallback)
+                errorView.text = msg
+                errorView.visibility = View.VISIBLE
+            }
         }
 
-    private fun busy(value: Boolean) {
-        progress.visibility =
-            if (value) View.VISIBLE else View.GONE
-        if (::submitButtonRef.isInitialized) submitButtonRef.isEnabled = !value
-    }
-
-    private fun toast(message: String) {
-        android.widget.Toast.makeText(
-            this,
-            message,
-            android.widget.Toast.LENGTH_LONG
-        ).show()
+    private fun busy(value: Boolean, label: String) {
+        progress.visibility = if (value) View.VISIBLE else View.GONE
+        submit.isEnabled = !value
+        submit.text = if (value) label else getString(if (registerMode) R.string.register else R.string.login)
     }
 
     companion object {
-        fun open(ctx: Context) {
+        const val EXTRA_REGISTER = "register"
+
+        fun open(ctx: Context, register: Boolean = false) {
             ctx.startActivity(
-                Intent(ctx, AuthActivity::class.java)
+                Intent(ctx, AuthActivity::class.java).putExtra(EXTRA_REGISTER, register),
             )
         }
     }

@@ -23,6 +23,7 @@ import com.google.gson.JsonObject
 import cz.bazar.android.R
 import cz.bazar.android.api.BazarClient
 import cz.bazar.android.util.Alerts
+import cz.bazar.android.util.Catalog
 import cz.bazar.android.util.ChatTime
 import cz.bazar.android.util.J
 import cz.bazar.android.util.Ui
@@ -32,19 +33,12 @@ import retrofit2.Response
 
 /**
  * Chat: seznam konverzací a vlákno s bublinami zpráv (vlastní vpravo, cizí vlevo).
- *
- * Nové zprávy se načítají samy (polling), dokud je obrazovka v popředí:
- * otevřené vlákno každých [THREAD_POLL_MS], seznam konverzací každých [LIST_POLL_MS].
- * Seznam bere souhrnný endpoint `/chat/conversations/summary` (jako web) — jeden
- * dotaz místo dotazu na každý inzerát zvlášť.
- *
- * Otevřené vlákno se označí jako přečtené ([Alerts.markConversationSeen]) — podle
- * toho se počítá odznak nepřečtených zpráv a tečka u konverzace v seznamu.
+ * Rychlé odpovědi se řídí rolí (kupující × prodejce), načítají se i starší zprávy
+ * a nové zprávy se dotahují pollingem — stejné chování jako web `Chat.tsx`.
  */
 class ChatActivity : AppCompatActivity() {
 
-    /** Jedna zpráva připravená k zobrazení. */
-    private data class Line(val text: String, val mine: Boolean, val time: String)
+    private data class Line(val id: Long, val text: String, val mine: Boolean, val time: String)
 
     private lateinit var client: BazarClient
     private lateinit var list: ListView
@@ -54,14 +48,20 @@ class ChatActivity : AppCompatActivity() {
     private lateinit var title: TextView
     private lateinit var input: EditText
     private lateinit var sendButton: Button
+    private lateinit var btnOpenListing: View
+    private lateinit var btnLoadOlder: View
     private var openConv = -1L
 
-    /** ID nejnovější zobrazené zprávy — překreslujeme jen když přibude nová. */
     private var newestMessageId = -1L
     private var messagesInFlight = false
     private var listInFlight = false
+    private var rolesLoaded = false
+    private var rolesLoading = false
+    private var loadingOlder = false
+    private var hasOlder = false
 
     private val convs = ArrayList<JsonObject>()
+    private val buyerIds = HashMap<Long, Long>()
     private val lines = ArrayList<Line>()
     private val convAdapter = ConversationAdapter()
     private val msgAdapter = MessageAdapter()
@@ -78,10 +78,7 @@ class ChatActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_chat)
         client = BazarClient.get(this)
-        findViewById<View>(R.id.btn_back).setOnClickListener {
-            finish()
-        }
-        setTitle(R.string.chats)
+        findViewById<View>(R.id.btn_back).setOnClickListener { finish() }
 
         if (!client.isLoggedIn()) {
             Toast.makeText(this, R.string.login_required, Toast.LENGTH_LONG).show()
@@ -97,32 +94,33 @@ class ChatActivity : AppCompatActivity() {
         title = findViewById(R.id.conv_title)
         input = findViewById(R.id.input)
         sendButton = findViewById(R.id.send)
+        btnOpenListing = findViewById(R.id.btn_open_listing)
+        btnLoadOlder = findViewById(R.id.btn_load_older)
 
         list.adapter = convAdapter
         list.emptyView = findViewById(R.id.list_empty)
         messages.adapter = msgAdapter
         messages.emptyView = findViewById(R.id.msgs_empty)
-        // Nová zpráva posune vlákno dolů, pokud uživatel zrovna nečte starší zprávy výš.
-        messages.transcriptMode = ListView.TRANSCRIPT_MODE_NORMAL
+
         list.setOnItemClickListener { _, _, position, _ ->
             convs.getOrNull(position)?.let { openConversation(J.lng(it, "conversationId")) }
         }
-        // Klepnutí na nadpis vlákna otevře inzerát, o kterém se píše.
+        btnOpenListing.setOnClickListener {
+            val listingId = currentSummary()?.let { J.lng(it, "listingId") } ?: 0L
+            if (listingId > 0) DetailActivity.open(this, listingId)
+        }
         title.setOnClickListener {
             val listingId = currentSummary()?.let { J.lng(it, "listingId") } ?: 0L
             if (isThreadOpen() && listingId > 0) DetailActivity.open(this, listingId)
         }
+        btnLoadOlder.setOnClickListener { loadOlder() }
 
-        setupQuickReplies()
-
-        // Zpět: nejprve zavře vlákno, pak ukončí obrazovku.
         onBackPressedDispatcher.addCallback(
             this,
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
-                    if (isThreadOpen()) {
-                        closeConversation()
-                    } else {
+                    if (isThreadOpen()) closeConversation()
+                    else {
                         isEnabled = false
                         onBackPressedDispatcher.onBackPressed()
                     }
@@ -139,7 +137,6 @@ class ChatActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         if (!::list.isInitialized) return
-        // Po návratu do popředí hned načíst aktuální stav a pak pokračovat v pollingu.
         if (isThreadOpen()) loadMessages(silent = false) else loadList(silent = false)
         handler.removeCallbacks(poll)
         handler.postDelayed(poll, if (isThreadOpen()) THREAD_POLL_MS else LIST_POLL_MS)
@@ -167,8 +164,11 @@ class ChatActivity : AppCompatActivity() {
     private fun showList() {
         threadBox.visibility = View.GONE
         listBox.visibility = View.VISIBLE
-        title.setText(R.string.chats)
+        title.text = getString(R.string.chats)
         title.contentDescription = null
+        btnOpenListing.visibility = View.GONE
+        btnLoadOlder.visibility = View.GONE
+        renderQuickReplies()
     }
 
     private fun loadList(silent: Boolean) {
@@ -183,8 +183,37 @@ class ChatActivity : AppCompatActivity() {
             convs.clear()
             convs.addAll(J.data(body))
             convAdapter.notifyDataSetChanged()
-            if (isThreadOpen()) updateThreadTitle()
+            if (!rolesLoaded && !rolesLoading) loadConversationRoles()
+            if (isThreadOpen()) {
+                updateThreadTitle()
+                renderQuickReplies()
+            }
         }
+    }
+
+    /** Mapa conversationId → buyerId, aby šlo určit roli pro rychlé odpovědi. */
+    private fun loadConversationRoles() {
+        if (rolesLoading || rolesLoaded) return
+        rolesLoading = true
+        client.api().conversations().enqueue(object : Callback<JsonObject> {
+            override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
+                val body = response.body()
+                if (response.isSuccessful && body != null) {
+                    buyerIds.clear()
+                    for (c in J.data(body)) buyerIds[J.lng(c, "id")] = J.lng(c, "buyerId")
+                    rolesLoaded = true
+                }
+                rolesLoading = false
+                if (isThreadOpen()) {
+                    updateThreadTitle()
+                    renderQuickReplies()
+                }
+            }
+
+            override fun onFailure(call: Call<JsonObject>, t: Throwable) {
+                rolesLoading = false
+            }
+        })
     }
 
     // ---------- vlákno ----------
@@ -192,12 +221,16 @@ class ChatActivity : AppCompatActivity() {
     private fun openConversation(convId: Long) {
         openConv = convId
         newestMessageId = -1L
+        hasOlder = false
+        loadingOlder = false
         lines.clear()
         msgAdapter.notifyDataSetChanged()
         listBox.visibility = View.GONE
         threadBox.visibility = View.VISIBLE
+        btnLoadOlder.visibility = View.GONE
         updateThreadTitle()
-        // Název inzerátu a jméno protistrany bereme ze souhrnu; když ještě není, načteme ho.
+        renderQuickReplies()
+        if (!rolesLoaded) loadConversationRoles()
         if (convs.isEmpty()) loadList(silent = true)
         loadMessages(silent = false)
         handler.removeCallbacks(poll)
@@ -213,50 +246,39 @@ class ChatActivity : AppCompatActivity() {
     }
 
     private fun updateThreadTitle() {
+        btnOpenListing.visibility = if (isThreadOpen()) View.VISIBLE else View.GONE
         val summary = currentSummary()
         if (summary == null) {
             title.text = getString(R.string.conversation_title, openConv)
             return
         }
-        val other = J.str(summary, "otherDisplayName")
-        title.text = if (other.isEmpty()) listingTitle(summary) else "${listingTitle(summary)} · $other"
+        val myId = client.userId()
+        val buyerId = buyerIds[openConv]
+        val roleLabel = when {
+            myId != null && buyerId != null && myId == buyerId -> "Prodejce"
+            buyerId != null -> "Kupující"
+            else -> null
+        }
+        val other = J.str(summary, "otherDisplayName").ifEmpty { getString(R.string.chat_other) }
+        val listing = listingTitle(summary)
+        title.text = if (roleLabel != null) "$roleLabel: $other · $listing" else listing
         title.contentDescription = "${title.text}. ${getString(R.string.chat_open_listing)}"
     }
 
-    private fun loadMessages(silent: Boolean) {
-        if (messagesInFlight || !isThreadOpen()) return
-        messagesInFlight = true
-        val convId = openConv
-        request(
-            client.api().messages(convId, null, MESSAGE_PAGE),
-            silent = silent,
-            errFallback = "Zprávy nenačteny",
-            done = { messagesInFlight = false },
-        ) { page ->
-            // Uživatel mezitím přepnul konverzaci — starou odpověď zahodit.
-            if (convId != openConv) return@request
-            val items = J.data(page)
-            val newest = items.firstOrNull()?.let { J.lng(it, "id") } ?: -1L
-            Alerts.markConversationSeen(this, client.userId(), convId, newest)
-            if (newest == newestMessageId && lines.isNotEmpty()) return@request
-            val firstLoad = newestMessageId == -1L
-            newestMessageId = newest
-
-            lines.clear()
-            // API vrací nejnovější zprávu první — otočíme pro čtení.
-            items.asReversed().forEach { m ->
-                lines.add(Line(J.str(m, "bodyText"), isMine(m), ChatTime.format(J.str(m, "sentAt"))))
-            }
-            msgAdapter.notifyDataSetChanged()
-            if (firstLoad && lines.isNotEmpty()) messages.setSelection(lines.size - 1)
-        }
-    }
-
-    /** Rychlé odpovědi jako na webu — klepnutí text připíše do pole zprávy. */
-    private fun setupQuickReplies() {
+    /** Rychlé odpovědi podle role v konverzaci; prodejce nikdy nevidí otázky kupujícího. */
+    private fun renderQuickReplies() {
         val box = findViewById<LinearLayout>(R.id.quick_replies)
+        box.removeAllViews()
+        if (!isThreadOpen()) return
+        val myId = client.userId() ?: return
+        val buyerId = buyerIds[openConv]
+        if (buyerId == null) {
+            if (!rolesLoaded) loadConversationRoles()
+            return
+        }
+        val replies = if (myId == buyerId) Catalog.BUYER_QUICK_REPLIES else Catalog.SELLER_QUICK_REPLIES
         val pad = dp(12)
-        for (reply in resources.getStringArray(R.array.chat_quick_replies)) {
+        for (reply in replies) {
             val chip = TextView(this).apply {
                 text = reply
                 textSize = 13f
@@ -281,6 +303,94 @@ class ChatActivity : AppCompatActivity() {
         }
     }
 
+    private fun loadMessages(silent: Boolean) {
+        if (messagesInFlight || !isThreadOpen()) return
+        messagesInFlight = true
+        val convId = openConv
+        request(
+            client.api().messages(convId, null, MESSAGE_PAGE),
+            silent = silent,
+            errFallback = "Zprávy nenačteny",
+            done = { messagesInFlight = false },
+        ) { page ->
+            if (convId != openConv) return@request
+            val items = J.data(page)
+            val newest = items.firstOrNull()?.let { J.lng(it, "id") } ?: -1L
+            val myId = client.userId()
+            if (myId != null) Alerts.markConversationSeen(this, myId, convId, newest)
+            if (newest == newestMessageId && lines.isNotEmpty()) return@request
+            val firstLoad = newestMessageId == -1L
+            newestMessageId = newest
+
+            val incoming = items.asReversed().map { toLine(it) }
+            if (firstLoad) {
+                hasOlder = J.nextCursor(page) != null
+                btnLoadOlder.visibility = if (hasOlder) View.VISIBLE else View.GONE
+                lines.clear()
+                lines.addAll(incoming)
+            } else {
+                val byId = LinkedHashMap<Long, Line>()
+                for (l in lines) byId[l.id] = l
+                for (l in incoming) byId[l.id] = l
+                lines.clear()
+                lines.addAll(byId.values.sortedBy { it.id })
+            }
+            msgAdapter.notifyDataSetChanged()
+            if (firstLoad && lines.isNotEmpty()) messages.setSelection(lines.size - 1)
+        }
+    }
+
+    private fun loadOlder() {
+        if (!hasOlder || loadingOlder || !isThreadOpen()) return
+        val oldestId = lines.firstOrNull()?.id ?: return
+        loadingOlder = true
+        btnLoadOlder.isEnabled = false
+        findViewById<TextView>(R.id.btn_load_older).text = "Načítám…"
+        val convId = openConv
+        client.api().messages(convId, oldestId, MESSAGE_PAGE).enqueue(object : Callback<JsonObject> {
+            override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    loadingOlder = false
+                    val btn = findViewById<TextView>(R.id.btn_load_older)
+                    btn.isEnabled = true
+                    btn.text = "Načíst starší zprávy"
+                    if (convId != openConv) return@runOnUiThread
+                    val body = response.body()
+                    if (!response.isSuccessful || body == null) return@runOnUiThread
+                    val older = J.data(body).asReversed().map { toLine(it) }
+                    hasOlder = J.nextCursor(body) != null
+                    btnLoadOlder.visibility = if (hasOlder) View.VISIBLE else View.GONE
+                    val byId = LinkedHashMap<Long, Line>()
+                    for (l in older) byId[l.id] = l
+                    for (l in lines) byId[l.id] = l
+                    lines.clear()
+                    lines.addAll(byId.values.sortedBy { it.id })
+                    msgAdapter.notifyDataSetChanged()
+                    if (older.isNotEmpty()) messages.setSelection(older.size)
+                }
+            }
+
+            override fun onFailure(call: Call<JsonObject>, t: Throwable) {
+                runOnUiThread {
+                    loadingOlder = false
+                    if (!isFinishing && !isDestroyed) {
+                        val btn = findViewById<TextView>(R.id.btn_load_older)
+                        btn.isEnabled = true
+                        btn.text = "Načíst starší zprávy"
+                    }
+                }
+            }
+        })
+    }
+
+    private fun toLine(m: JsonObject): Line = Line(
+        id = J.lng(m, "id"),
+        text = J.str(m, "bodyText"),
+        mine = isMine(m),
+        time = ChatTime.format(J.str(m, "sentAt")),
+    )
+
     private fun send() {
         val text = input.text.toString().trim()
         if (text.isEmpty() || !isThreadOpen()) return
@@ -294,7 +404,6 @@ class ChatActivity : AppCompatActivity() {
                 override fun ok(body: JsonObject) {
                     input.setText("")
                     loadMessages(silent = false)
-                    // Po odeslání vždy na konec vlákna.
                     messages.post { if (lines.isNotEmpty()) messages.setSelection(lines.size - 1) }
                 }
             },
@@ -310,7 +419,6 @@ class ChatActivity : AppCompatActivity() {
 
     // ---------- adaptéry ----------
 
-    /** Karty konverzací: tečka nepřečtené, inzerát, protistrana, poslední zpráva a čas. */
     private inner class ConversationAdapter : BaseAdapter() {
         override fun getCount(): Int = convs.size
         override fun getItem(position: Int): JsonObject = convs[position]
@@ -324,7 +432,7 @@ class ChatActivity : AppCompatActivity() {
             val last = c.get("lastMessage")?.takeIf { it.isJsonObject }?.asJsonObject
             val myId = client.userId()
             val unread = myId != null &&
-                    Alerts.isUnread(c, myId) { conv -> Alerts.seenMessageId(this@ChatActivity, myId, conv) }
+                Alerts.isUnread(c, myId) { conv -> Alerts.seenMessageId(this@ChatActivity, myId, conv) }
 
             view.findViewById<View>(R.id.conv_unread).visibility = if (unread) View.VISIBLE else View.INVISIBLE
             view.findViewById<TextView>(R.id.conv_listing).apply {
@@ -344,13 +452,12 @@ class ChatActivity : AppCompatActivity() {
         }
     }
 
-    /** Bubliny zpráv: vlastní vpravo (tmavě modrá), protistrana vlevo (šedá). */
     private inner class MessageAdapter : BaseAdapter() {
         private val maxBubbleWidth get() = (resources.displayMetrics.widthPixels * 0.78).toInt()
 
         override fun getCount(): Int = lines.size
         override fun getItem(position: Int): Any = lines[position]
-        override fun getItemId(position: Int): Long = position.toLong()
+        override fun getItemId(position: Int): Long = lines[position].id
 
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
             val view = convertView
@@ -381,10 +488,6 @@ class ChatActivity : AppCompatActivity() {
 
     // ---------- síť ----------
 
-    /**
-     * Požadavek s výsledkem na UI vlákně. Při pollingu (`silent`) chyby jen tiše
-     * přeskočíme — jinak by výpadek sítě ukazoval toast každých pár sekund.
-     */
     private fun request(
         call: Call<JsonObject>,
         silent: Boolean,

@@ -1,15 +1,16 @@
 package cz.bazar.android.ui
 
-import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.view.Gravity
 import android.view.View
+import android.widget.AdapterView
 import android.widget.ArrayAdapter
-import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -18,103 +19,131 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import com.google.android.material.button.MaterialButton
 import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import cz.bazar.android.R
 import cz.bazar.android.api.BazarClient
+import cz.bazar.android.util.Catalog
 import cz.bazar.android.util.ImageLoader
 import cz.bazar.android.util.J
 import cz.bazar.android.util.Maps
 import cz.bazar.android.util.Photos
 import cz.bazar.android.util.Ui
 import cz.bazar.android.util.Validate
+import cz.bazar.android.util.Widgets
+import retrofit2.Call
+import retrofit2.Callback
+import retrofit2.Response
 
 /**
- * Úprava vlastního inzerátu: texty, cena, kategorie, stav, město, poloha i fotky.
- * Snížení ceny rozešle upozornění jeho sledujícím.
- *
- * Fotky mají na serveru vlastní endpointy, proto se jejich přidání a smazání uloží
- * hned (stejně jako na webu); ostatní pole se uloží tlačítkem Uložit.
+ * Úprava vlastního inzerátu — stejné pořadí polí a chování jako web
+ * `EditListing.tsx`: existující fotky se mažou hned, nové se přidají do
+ * fronty s náhledy a nahrají se až po uložení (s obnovou po chybě).
  */
 class EditActivity : AppCompatActivity() {
 
     private lateinit var client: BazarClient
     private var listingId = -1L
     private lateinit var location: LocationPicker
+    private lateinit var saveLocationPrompt: SaveLocationPrompt
+    private lateinit var photoStrip: PhotoStrip
     private lateinit var category: Spinner
     private lateinit var condition: Spinner
-    private lateinit var gallery: LinearLayout
-    private lateinit var photosInfo: TextView
-    private lateinit var addPhotoButton: Button
-    private lateinit var photoProgress: ProgressBar
-    private lateinit var saveButton: Button
+    private lateinit var existingBox: View
+    private lateinit var existingPhotos: LinearLayout
+    private lateinit var errorBox: TextView
+    private lateinit var saveButton: MaterialButton
+    private lateinit var progress: ProgressBar
+    private lateinit var btnProfileLocation: TextView
 
-    /** Hodnoty pro API ve stejném pořadí jako položky ve spinnerech. */
-    private val categoryValues = ArrayList(SellFragment.SELL_CATS)
-    private val categoryLabels = ArrayList(SellFragment.SELL_CAT_LABELS)
-    private val conditionValues = ArrayList(SellFragment.CONDITIONS.toList())
+    private val categoryValues = Catalog.CATEGORY_VALUES.toMutableList()
+    private val categoryLabels = Catalog.SELL_CATEGORY_LABELS.toMutableList()
+    private val conditionValues = Catalog.CONDITION_VALUES.toMutableList()
+    private val conditionLabels = Catalog.CONDITION_LABELS.toMutableList()
 
-    /** ID fotek inzerátu v pořadí, jak je vrací server. */
-    private val imageIds = ArrayList<Long>()
-    private var photoBusy = false
+    private val images = ArrayList<JsonObject>()
+    private val uploadedUris = HashSet<Uri>()
+    private var saving = false
+    private var profilePostal: String? = null
 
-    private val askLocation =
-        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-            location.onPermissionResult(result.values.any { it })
-        }
+    private val askLocation = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        if (::location.isInitialized) location.onPermissionResult(result.values.any { it })
+    }
 
-    private val pickPhoto =
-        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            val uri = result.data?.data
-            if (result.resultCode == Activity.RESULT_OK && uri != null) uploadPhoto(uri)
-        }
+    private val pickPhotos = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        if (::photoStrip.isInitialized && uris.isNotEmpty()) photoStrip.addUris(uris)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Maps.init(this)
         setContentView(R.layout.activity_edit)
         client = BazarClient.get(this)
-        findViewById<View>(R.id.btn_back).setOnClickListener {
-            finish()
-        }
+        findViewById<View>(R.id.btn_back).setOnClickListener { finish() }
         listingId = intent.getLongExtra("id", -1)
-        setTitle(R.string.edit_listing)
 
         category = findViewById(R.id.category)
         condition = findViewById(R.id.condition)
-        gallery = findViewById(R.id.edit_gallery)
-        photosInfo = findViewById(R.id.photos_info)
-        addPhotoButton = findViewById(R.id.add_photo)
-        photoProgress = findViewById(R.id.photo_progress)
+        existingBox = findViewById(R.id.existing_box)
+        existingPhotos = findViewById(R.id.existing_photos)
+        errorBox = findViewById(R.id.error_box)
         saveButton = findViewById(R.id.save)
+        progress = findViewById(R.id.edit_progress)
+        btnProfileLocation = findViewById(R.id.btn_profile_location)
 
-        // Server při úpravě polohu jen mění (lat/lon null = beze změny), odebrat ji neumí.
         location = LocationPicker(
             activity = this,
             root = findViewById(R.id.location_picker),
             client = { client },
             requestPermission = { askLocation.launch(LocationPicker.PERMISSIONS) },
             allowClear = false,
-        ) { placeCity, _ ->
+        ) { placeCity, zip ->
             if (placeCity.isNotEmpty()) field(R.id.city).setText(placeCity)
+            saveLocationPrompt.onPlacePicked(placeCity, zip)
+            updateProfileButton()
         }
+        saveLocationPrompt = SaveLocationPrompt(
+            activity = this,
+            container = findViewById(R.id.save_location_prompt),
+            client = { client },
+            onSaved = { refreshProfileLocation() },
+        )
+        photoStrip = PhotoStrip(
+            activity = this,
+            root = findViewById(R.id.photo_strip),
+            existingCount = { images.size },
+            onPickClick = { pickPhotos.launch("image/*") },
+        )
 
-        addPhotoButton.setOnClickListener {
-            if (imageIds.size >= Photos.MAX_PHOTOS) {
-                Toast.makeText(this, getString(R.string.photos_limit, Photos.MAX_PHOTOS), Toast.LENGTH_LONG).show()
-            } else {
-                pickPhoto.launch(Photos.pickIntent(getString(R.string.pick_photo)))
-            }
-        }
         saveButton.setOnClickListener { save() }
-        saveButton.isEnabled = false // až po načtení inzerátu
+        saveButton.isEnabled = false
+        btnProfileLocation.setOnClickListener { useProfileLocation() }
 
+        refreshProfileLocation()
         load()
     }
 
+    private fun field(id: Int): EditText = findViewById(id)
+
     private fun load() {
-        client.api().listing(listingId).enqueue(
-            object : Ui<JsonObject>(this, "Inzerát nenačten") {
-                override fun ok(item: JsonObject) {
+        client.api().listing(listingId).enqueue(object : Callback<JsonObject> {
+            override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    val item = response.body()
+                    if (!response.isSuccessful || item == null) {
+                        showError(J.errMsg(response, "Inzerát nenačten"))
+                        saveButton.isEnabled = false
+                        return@runOnUiThread
+                    }
+                    val me = client.userId()
+                    if (me == null || J.lng(item, "sellerId") != me) {
+                        Toast.makeText(this@EditActivity, "Nejste vlastníkem inzerátu.", Toast.LENGTH_LONG).show()
+                        finish()
+                        return@runOnUiThread
+                    }
                     field(R.id.title).setText(J.str(item, "title"))
                     field(R.id.desc).setText(J.str(item, "description"))
                     field(R.id.price).setText(J.lng(item, "priceCzk").toString())
@@ -125,19 +154,22 @@ class EditActivity : AppCompatActivity() {
                     if (!lat.isNaN() && !lon.isNaN()) {
                         location.setPosition(lat, lon, J.str(item, "city"))
                     }
-                    imageIds.clear()
-                    J.arr(item, "images").forEach { imageIds.add(J.lng(it, "id")) }
-                    renderPhotos()
+                    images.clear()
+                    images.addAll(J.arr(item, "images"))
+                    renderExisting()
+                    updateProfileButton()
                     saveButton.isEnabled = true
                 }
-            },
-        )
+            }
+
+            override fun onFailure(call: Call<JsonObject>, t: Throwable) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) showError("Síťová chyba: ${t.message}")
+                }
+            }
+        })
     }
 
-    /**
-     * Předvyplní kategorii a stav. Hodnotu, kterou seznam nezná (např. starší kategorie),
-     * přidáme na konec — jinak by uložení inzerátu kategorii potichu změnilo.
-     */
     private fun setupSpinners(currentCategory: String, currentCondition: String) {
         if (currentCategory.isNotEmpty() && currentCategory !in categoryValues) {
             categoryValues.add(currentCategory)
@@ -145,149 +177,244 @@ class EditActivity : AppCompatActivity() {
         }
         if (currentCondition.isNotEmpty() && currentCondition !in conditionValues) {
             conditionValues.add(currentCondition)
+            conditionLabels.add(currentCondition)
         }
-        category.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, categoryLabels)
-        condition.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, conditionValues)
+        category.adapter = Widgets.spinnerAdapter(this, categoryLabels)
+        condition.adapter = Widgets.spinnerAdapter(this, conditionLabels)
         category.setSelection(categoryValues.indexOf(currentCategory).coerceAtLeast(0))
         condition.setSelection(conditionValues.indexOf(currentCondition).coerceAtLeast(0))
     }
 
-    // ---------- fotky ----------
+    // ---------- profilová poloha ----------
 
-    private fun renderPhotos() {
-        gallery.removeAllViews()
-        photosInfo.text = getString(R.string.photos_edit_info, imageIds.size, Photos.MAX_PHOTOS)
-        if (imageIds.isEmpty()) {
-            gallery.addView(TextView(this).apply { setText(R.string.no_photos) })
-        }
-        for (imgId in imageIds) {
-            val box = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(0, 0, 12, 0)
+    private fun refreshProfileLocation() {
+        client.api().location().enqueue(object : Callback<JsonObject> {
+            override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
+                val body = response.body()
+                if (!response.isSuccessful || body == null) return
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    saveLocationPrompt.setProfile(body)
+                    profilePostal = if (J.bool(body, "hasProfile")) J.str(body, "postalCode").takeIf { it.isNotBlank() } else null
+                    updateProfileButton()
+                }
             }
-            val image = ImageView(this).apply {
-                contentDescription = getString(R.string.photo_description)
-                layoutParams = LinearLayout.LayoutParams(PHOTO_W, PHOTO_H)
-                scaleType = ImageView.ScaleType.CENTER_CROP
-            }
-            ImageLoader.load(image, ImageLoader.url(client.baseUrl(), listingId, imgId), client)
-            val delete = Button(this).apply {
-                setText(R.string.photo_delete)
-                isEnabled = !photoBusy
-                setOnClickListener { confirmDeletePhoto(imgId) }
-            }
-            box.addView(image)
-            box.addView(delete, LinearLayout.LayoutParams(PHOTO_W, LinearLayout.LayoutParams.WRAP_CONTENT))
-            gallery.addView(box)
-        }
-        addPhotoButton.isEnabled = !photoBusy
-        photoProgress.visibility = if (photoBusy) View.VISIBLE else View.GONE
+
+            override fun onFailure(call: Call<JsonObject>, t: Throwable) = Unit
+        })
     }
 
-    private fun setPhotoBusy(busy: Boolean) {
-        photoBusy = busy
-        renderPhotos()
+    private fun updateProfileButton() {
+        val postal = profilePostal
+        if (postal != null && !location.hasPosition) {
+            btnProfileLocation.text = "Použít polohu z profilu (PSČ $postal)"
+            btnProfileLocation.visibility = View.VISIBLE
+        } else {
+            btnProfileLocation.visibility = View.GONE
+        }
+    }
+
+    private fun useProfileLocation() {
+        val postal = profilePostal ?: return
+        val clean = postal.replace(Regex("\\s"), "")
+        client.api().zip(clean).enqueue(object : Ui<JsonObject>(this, "PSČ nenalezeno") {
+            override fun ok(body: JsonObject) {
+                location.setPosition(J.dbl(body, "lat", 0.0), J.dbl(body, "lon", 0.0), J.str(body, "city"))
+                updateProfileButton()
+            }
+        })
+    }
+
+    // ---------- existující fotky (mazání hned) ----------
+
+    private fun renderExisting() {
+        existingPhotos.removeAllViews()
+        existingBox.visibility = if (images.isEmpty()) View.GONE else View.VISIBLE
+        val dp = { v: Int -> Widgets.dp(this, v) }
+        for (img in images) {
+            val imgId = J.lng(img, "id")
+            val box = FrameLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(82), dp(82)).apply {
+                    marginEnd = dp(8)
+                }
+                background = ContextCompat.getDrawable(this@EditActivity, R.drawable.bg_thumb_normal)
+                clipToOutline = true
+            }
+            val iv = ImageView(this).apply {
+                layoutParams = FrameLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                contentDescription = getString(R.string.photo_description)
+            }
+            ImageLoader.load(iv, ImageLoader.url(client.baseUrl(), listingId, imgId), client)
+            box.addView(iv)
+            box.addView(TextView(this).apply {
+                text = "✕"
+                textSize = 11f
+                gravity = Gravity.CENTER
+                setTextColor(ContextCompat.getColor(this@EditActivity, R.color.white))
+                background = ContextCompat.getDrawable(this@EditActivity, R.drawable.bg_circle_dark)
+                layoutParams = FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP or Gravity.END).apply {
+                    setMargins(0, dp(3), dp(3), 0)
+                }
+                contentDescription = "Smazat fotku"
+                setOnClickListener { confirmDeletePhoto(imgId) }
+            })
+            existingPhotos.addView(box)
+        }
     }
 
     private fun confirmDeletePhoto(imgId: Long) {
-        AlertDialog.Builder(this)
-            .setMessage(R.string.confirm_delete_photo)
-            .setPositiveButton(R.string.photo_delete) { _, _ -> deletePhoto(imgId) }
-            .setNegativeButton(android.R.string.cancel, null)
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle("Smazat fotku?")
+            .setPositiveButton("Smazat fotku") { _, _ -> deletePhoto(imgId) }
+            .setNegativeButton("Zrušit", null)
             .show()
     }
 
     private fun deletePhoto(imgId: Long) {
-        setPhotoBusy(true)
-        client.api().deleteImage(listingId, imgId).enqueue(
-            object : Ui<JsonObject>(this, "Fotku se nepodařilo smazat") {
-                override fun settle() = setPhotoBusy(false)
-
-                override fun ok(body: JsonObject) {
-                    imageIds.remove(imgId)
-                    renderPhotos()
-                    Toast.makeText(this@EditActivity, R.string.photo_deleted, Toast.LENGTH_SHORT).show()
-                }
-            },
-        )
-    }
-
-    private fun uploadPhoto(uri: Uri) {
-        setPhotoBusy(true)
-        val resolver = contentResolver
-        Thread {
-            val read = Photos.readPart(resolver, uri)
-            runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
-                when (read) {
-                    is Photos.Read.Error -> {
-                        setPhotoBusy(false)
-                        val message = getString(read.messageRes) + (read.detail?.let { ": $it" } ?: "")
-                        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
-                    }
-                    is Photos.Read.Ok -> client.api().addImage(listingId, read.part).enqueue(
-                        object : Ui<JsonObject>(this, "Fotka se nenahrála") {
-                            override fun settle() = setPhotoBusy(false)
-
-                            override fun ok(body: JsonObject) {
-                                imageIds.add(J.lng(body, "id"))
-                                renderPhotos()
-                                Toast.makeText(this@EditActivity, R.string.photo_added, Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                    )
-                }
+        client.api().deleteImage(listingId, imgId).enqueue(object : Ui<JsonObject>(this, "Fotku se nepodařilo smazat") {
+            override fun ok(body: JsonObject) {
+                images.removeAll { J.lng(it, "id") == imgId }
+                renderExisting()
+                showError("")
+                Toast.makeText(this@EditActivity, R.string.photo_deleted, Toast.LENGTH_SHORT).show()
             }
-        }.start()
+        })
     }
 
-    // ---------- uložení ----------
+    // ---------- uložení změn + nahrání nových fotek ----------
 
     private fun save() {
-        val title = field(R.id.title).text.toString().trim()
-        val description = field(R.id.desc).text.toString().trim()
-        val city = field(R.id.city).text.toString().trim()
-        val price = field(R.id.price).text.toString().trim()
-
+        if (saving) return
+        val titleValue = field(R.id.title).text.toString().trim()
+        val descValue = field(R.id.desc).text.toString().trim()
+        val cityValue = field(R.id.city).text.toString().trim()
+        val priceValue = field(R.id.price).text.toString().trim()
+        val catValue = categoryValues.getOrElse(category.selectedItemPosition) { "" }
+        val condValue = conditionValues.getOrElse(condition.selectedItemPosition) { "" }
         val error = listOf(
-            Validate.title(title),
-            Validate.description(description),
-            Validate.price(price),
-            Validate.city(city),
+            Validate.title(titleValue),
+            Validate.description(descValue),
+            Validate.price(priceValue),
+            Validate.requiredChoice("Kategorie", catValue),
+            Validate.requiredChoice("Stav", condValue),
+            Validate.city(cityValue),
         ).firstOrNull { it.isNotEmpty() }
         if (error != null) {
-            Toast.makeText(this, error, Toast.LENGTH_LONG).show()
+            showError("Zkontrolujte zvýrazněná pole: $error")
             return
         }
-
+        showError("")
         val body = linkedMapOf<String, Any>(
-            "title" to title,
-            "description" to description,
-            "priceCzk" to price.toInt(),
-            "city" to city,
+            "title" to titleValue,
+            "description" to descValue,
+            "priceCzk" to priceValue.toInt(),
+            "category" to catValue,
+            "condition" to condValue,
+            "city" to cityValue,
         )
-        categoryValues.getOrNull(category.selectedItemPosition)?.let { body["category"] = it }
-        conditionValues.getOrNull(condition.selectedItemPosition)?.let { body["condition"] = it }
         val lat = location.lat
         val lon = location.lon
         if (lat != null && lon != null) {
             body["lat"] = lat
             body["lon"] = lon
         }
-
-        saveButton.isEnabled = false
-        client.api().updateListing(listingId, body).enqueue(
-            object : Ui<JsonObject>(this, "Uložení selhalo") {
-                override fun settle() {
-                    saveButton.isEnabled = true
+        setSaving(true)
+        client.api().updateListing(listingId, body).enqueue(object : Callback<JsonObject> {
+            override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (response.isSuccessful) {
+                        uploadNext()
+                    } else {
+                        setSaving(false)
+                        showError(parseError(response, "Uložení selhalo"))
+                    }
                 }
+            }
 
-                override fun ok(body: JsonObject) {
-                    Toast.makeText(this@EditActivity, R.string.saved, Toast.LENGTH_SHORT).show()
-                    finish()
+            override fun onFailure(call: Call<JsonObject>, t: Throwable) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    setSaving(false)
+                    showError("Síťová chyba: ${t.message}")
                 }
-            },
-        )
+            }
+        })
+    }
+
+    private fun uploadNext() {
+        val next = photoStrip.uris().firstOrNull { !uploadedUris.contains(it) }
+        if (next == null) {
+            setSaving(false)
+            Toast.makeText(this, R.string.saved, Toast.LENGTH_SHORT).show()
+            finish()
+            return
+        }
+        val resolver = contentResolver
+        Thread {
+            val read = Photos.readPart(resolver, next)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                when (read) {
+                    is Photos.Read.Error -> {
+                        setSaving(false)
+                        val msg = getString(read.messageRes) + (read.detail?.let { ": $it" } ?: "")
+                        showError(msg)
+                    }
+                    is Photos.Read.Ok -> client.api().addImage(listingId, read.part).enqueue(object : Callback<JsonObject> {
+                        override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
+                            runOnUiThread {
+                                if (isFinishing || isDestroyed) return@runOnUiThread
+                                if (response.isSuccessful && response.body() != null) {
+                                    uploadedUris.add(next)
+                                    uploadNext()
+                                } else {
+                                    setSaving(false)
+                                    showError(parseError(response, "Fotka se nenahrála"))
+                                }
+                            }
+                        }
+
+                        override fun onFailure(call: Call<JsonObject>, t: Throwable) {
+                            runOnUiThread {
+                                if (isFinishing || isDestroyed) return@runOnUiThread
+                                setSaving(false)
+                                showError("Síťová chyba: ${t.message}")
+                            }
+                        }
+                    })
+                }
+            }
+        }.start()
+    }
+
+    private fun setSaving(value: Boolean) {
+        saving = value
+        progress.visibility = if (value) View.VISIBLE else View.GONE
+        saveButton.isEnabled = !value
+        saveButton.text = if (value) "Ukládám…" else "Uložit změny"
+    }
+
+    private fun parseError(response: Response<*>, fallback: String): String {
+        val tail = "$fallback (${response.code()})"
+        return try {
+            val raw = response.errorBody()?.string() ?: return tail
+            val json = JsonParser.parseString(raw)
+            if (!json.isJsonObject) return tail
+            json.asJsonObject.get("messageCs")?.takeIf { !it.isJsonNull }?.asString ?: tail
+        } catch (_: Exception) {
+            tail
+        }
+    }
+
+    private fun showError(message: String) {
+        if (message.isBlank()) {
+            errorBox.visibility = View.GONE
+        } else {
+            errorBox.text = message
+            errorBox.visibility = View.VISIBLE
+        }
     }
 
     override fun onResume() {
@@ -300,12 +427,7 @@ class EditActivity : AppCompatActivity() {
         super.onPause()
     }
 
-    private fun field(id: Int): EditText = findViewById(id)
-
     companion object {
-        private const val PHOTO_W = 300
-        private const val PHOTO_H = 225
-
         fun open(ctx: Context, id: Long) {
             ctx.startActivity(Intent(ctx, EditActivity::class.java).putExtra("id", id))
         }

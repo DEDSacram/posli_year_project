@@ -1,34 +1,47 @@
 package cz.bazar.android.ui
 
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.res.ColorStateList
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.View
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import cz.bazar.android.R
 import cz.bazar.android.api.BazarClient
 import cz.bazar.android.util.AlertCounts
 import cz.bazar.android.util.Alerts
+import cz.bazar.android.util.Favorites
 
-/** Hlavní obrazovka se spodní navigací (domů / hledat / prodat / oblíbené / více). */
+/**
+ * Hlavní obrazovka se spodní navigací podle webu: Domů (feed + hledání),
+ * Prodat, Oblíbené a Více (profilový hub s upozorněními a účtem).
+ */
 class MainActivity : AppCompatActivity() {
 
     private lateinit var nav: BottomNavigationView
     private var pendingTabId: Int? = null
-
-    /** Poslední známé počty nepřečtených — čte je i [MoreFragment]. */
-    var alertCounts: AlertCounts = AlertCounts.NONE
-        private set
+    private var pendingCopyId: Long? = null
+    private var alertCounts: AlertCounts = AlertCounts.NONE
 
     private val handler = Handler(Looper.getMainLooper())
     private val pollAlerts = object : Runnable {
         override fun run() {
             refreshAlerts()
             handler.postDelayed(this, ALERTS_POLL_MS)
+        }
+    }
+
+    private val favReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            refreshFavoritesBadge()
         }
     }
 
@@ -40,6 +53,8 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             pendingTabId = null
+            refreshAlerts()
+            refreshFavoritesBadge()
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -47,52 +62,123 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         nav = findViewById(R.id.bottom_nav)
+        val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+        nav.itemIconTintList = ColorStateList(
+            states,
+            intArrayOf(ContextCompat.getColor(this, R.color.navy), ContextCompat.getColor(this, R.color.text_muted)),
+        )
+        nav.itemTextColor = ColorStateList(
+            states,
+            intArrayOf(ContextCompat.getColor(this, R.color.navy), ContextCompat.getColor(this, R.color.text_muted)),
+        )
+        nav.itemActiveIndicatorColor = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.navy_soft))
+        nav.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.white))
+        nav.elevation = 0f
+
+        pendingCopyId = intent.getLongExtra(SellFragment.EXTRA_COPY_ID, -1L).takeIf { it > 0L }
+        val requestedTab = intent.getIntExtra(EXTRA_TAB, 0).takeIf { it != 0 }
 
         findViewById<View>(R.id.brandbar).setOnClickListener {
             nav.selectedItemId = R.id.tab_home
         }
 
         nav.setOnItemSelectedListener { item ->
-            // Oblíbené fungují i hostovi (lokálně); prodej vyžaduje přihlášení.
+            // Prodej vyžaduje přihlášení; oblíbené fungují i hostovi (lokálně).
             val protectedTab = item.itemId == R.id.tab_sell
-
             if (protectedTab && !BazarClient.get(this).isLoggedIn()) {
                 pendingTabId = item.itemId
-
-                authLauncher.launch(
-                    Intent(this, AuthActivity::class.java)
-                )
+                authLauncher.launch(Intent(this, AuthActivity::class.java))
                 return@setOnItemSelectedListener false
             }
-
-            val fragment: Fragment = when (item.itemId) {
-                R.id.tab_search -> SearchFragment()
-                R.id.tab_sell -> SellFragment()
-                R.id.tab_fav -> FavoritesFragment()
-                R.id.tab_more -> MoreFragment()
-                else -> FeedFragment()
-            }
-            supportFragmentManager.beginTransaction()
-                .replace(R.id.container, fragment)
-                .commit()
+            openTab(item.itemId)
             true
         }
 
         if (savedInstanceState == null) {
-            nav.selectedItemId = R.id.tab_home
+            val start = when {
+                pendingCopyId != null -> R.id.tab_sell
+                requestedTab == R.id.tab_home || requestedTab == R.id.tab_sell ||
+                    requestedTab == R.id.tab_fav || requestedTab == R.id.tab_more -> requestedTab
+                else -> R.id.tab_home
+            }
+            if (start == R.id.tab_sell && !BazarClient.get(this).isLoggedIn()) {
+                pendingTabId = R.id.tab_sell
+                authLauncher.launch(Intent(this, AuthActivity::class.java))
+                nav.selectedItemId = R.id.tab_home
+            } else {
+                nav.selectedItemId = start
+            }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val copyId = intent.getLongExtra(SellFragment.EXTRA_COPY_ID, -1L)
+        if (copyId > 0L) {
+            pendingCopyId = copyId
+            selectTab(R.id.tab_sell)
+            return
+        }
+        val requested = intent.getIntExtra(EXTRA_TAB, 0)
+        if (requested != 0) selectTab(requested)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        ContextCompat.registerReceiver(
+            this,
+            favReceiver,
+            IntentFilter(Favorites.ACTION_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+    }
+
+    override fun onStop() {
+        try {
+            unregisterReceiver(favReceiver)
+        } catch (_: Exception) {
+            // nebyl zaregistrován
+        }
+        super.onStop()
     }
 
     override fun onResume() {
         super.onResume()
-        // Po návratu z chatu / upozornění / přihlášení hned přepočítat, pak průběžně.
         handler.removeCallbacks(pollAlerts)
         handler.post(pollAlerts)
+        refreshFavoritesBadge()
     }
 
     override fun onPause() {
         handler.removeCallbacks(pollAlerts)
         super.onPause()
+    }
+
+    private fun openTab(tabId: Int) {
+        val fragment: Fragment = when (tabId) {
+            R.id.tab_sell -> {
+                val copyId = pendingCopyId
+                pendingCopyId = null
+                if (copyId != null && copyId > 0L) SellFragment.newCopyInstance(copyId) else SellFragment()
+            }
+            R.id.tab_fav -> FavoritesFragment()
+            R.id.tab_more -> MoreFragment()
+            else -> HomeFragment()
+        }
+        supportFragmentManager.beginTransaction()
+            .replace(R.id.container, fragment)
+            .commit()
+    }
+
+    /** Přepne spodní záložku (např. z prázdného stavu Oblíbených nebo účtu). */
+    fun selectTab(tabId: Int) {
+        if (tabId == R.id.tab_sell && !BazarClient.get(this).isLoggedIn()) {
+            pendingTabId = tabId
+            authLauncher.launch(Intent(this, AuthActivity::class.java))
+            return
+        }
+        if (nav.selectedItemId == tabId) openTab(tabId) else nav.selectedItemId = tabId
     }
 
     /** Načte počty nepřečtených a aktualizuje odznak na záložce Více. */
@@ -106,6 +192,7 @@ class MainActivity : AppCompatActivity() {
             nav.getOrCreateBadge(R.id.tab_more).apply {
                 number = counts.total
                 isVisible = true
+                backgroundColor = ContextCompat.getColor(this@MainActivity, R.color.brand)
             }
         } else {
             nav.removeBadge(R.id.tab_more)
@@ -113,7 +200,42 @@ class MainActivity : AppCompatActivity() {
         (supportFragmentManager.findFragmentById(R.id.container) as? MoreFragment)?.showAlerts(counts)
     }
 
+    private fun refreshFavoritesBadge() {
+        val client = BazarClient.get(this)
+        Favorites.loadIds(this, client) { ids ->
+            if (isFinishing || isDestroyed) return@loadIds
+            if (ids.isNotEmpty()) {
+                nav.getOrCreateBadge(R.id.tab_fav).apply {
+                    number = ids.size
+                    isVisible = true
+                    backgroundColor = ContextCompat.getColor(this@MainActivity, R.color.brand)
+                }
+            } else {
+                nav.removeBadge(R.id.tab_fav)
+            }
+        }
+    }
+
     companion object {
         private const val ALERTS_POLL_MS = 20_000L
+        const val EXTRA_TAB = "tab_id"
+
+        /** Otevře hlavní obrazovku na zvolené záložce (např. z účtu / obchodů). */
+        fun openTab(context: Context, tabId: Int) {
+            val intent = Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(EXTRA_TAB, tabId)
+            context.startActivity(intent)
+        }
+
+        fun openHome(context: Context) = openTab(context, R.id.tab_home)
+
+        /** Otevře Prodat s předvyplněnou kopií existujícího inzerátu (`?copy=id` na webu). */
+        fun openSellCopy(context: Context, listingId: Long) {
+            val intent = Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(SellFragment.EXTRA_COPY_ID, listingId)
+            context.startActivity(intent)
+        }
     }
 }

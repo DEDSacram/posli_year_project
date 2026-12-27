@@ -19,7 +19,7 @@
     <string name="zip_hint">PSČ (např. 110 00)</string>
     <string name="radius_hint">Okruh km</string>
     <string name="buy_now">Koupit nyní</string>
-    <string name="interested">Mám zájem — napsat prodejci</string>
+    <string name="interested">💬 Mám zájem — napsat prodejci</string>
     <string name="add_fav">Přidat do oblíbených</string>
     <string name="in_fav">V oblíbených</string>
     <string name="write_seller">Napsat prodejci</string>
@@ -100,7 +100,7 @@
 
     <!-- Námitky proti hodnocení -->
     <string name="reply">Odpovědět</string>
-    <string name="reply_hint">Vaše odpověď (jednou)</string>
+    <string name="reply_hint">Vaše odpověď (1×)…</string>
     <string name="dispute">Ohradit se proti hodnocení</string>
     <string name="dispute_hint">Proč je hodnocení nespravedlivé? (min. 10 znaků)</string>
     <string name="dispute_explained">Námitku posoudí administrátor. Po jejím potvrzení se recenze odstraní.</string>
@@ -136,7 +136,7 @@
     <string name="offer_required">Zadejte nabízenou cenu v Kč.</string>
     <string name="msg_interest">Dobrý den, mám o vaši nabídku zájem. Je ještě dostupná?</string>
     <string name="msg_reserve">✅ Rezervuji „%1$s“ za %2$s (rezervace #%3$d). Domluvme si předání.</string>
-    <string name="msg_offer">💰 Nabízím %1$s Kč za „%2$s“. Platí?</string>
+    <string name="msg_offer">💰 Nabízím %1$s za „%2$s“. Platí?</string>
     <string name="report_reason_required">Napište důvod hlášení.</string>
     <string name="report_sent">Hlášení odesláno. Děkujeme.</string>
     <string name="confirm_delete_listing">Opravdu smazat inzerát?</string>

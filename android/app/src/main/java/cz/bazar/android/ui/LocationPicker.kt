@@ -136,6 +136,11 @@ class LocationPicker(
         if (resolve) resolvePlace(lat, lon)
     }
 
+    /** Veřejné vymazání polohy (např. „Začít znovu“ v prodejním formuláři). */
+    fun clearPosition() {
+        clear()
+    }
+
     private fun clear() {
         lat = null
         lon = null

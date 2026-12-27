@@ -41,7 +41,9 @@ object Photos {
             val bytes = resolver.openInputStream(uri)?.use { it.readBytes() }
                 ?: return Read.Error(R.string.photo_read_failed)
             if (bytes.size > MAX_BYTES) return Read.Error(R.string.photo_too_large)
-            val mime = resolver.getType(uri) ?: Files.sniffMime(bytes) ?: "image/jpeg"
+            val declared = resolver.getType(uri).orEmpty().lowercase()
+            val mime = if (declared == "image/jpeg" || declared == "image/png" || declared == "image/webp") declared
+            else Files.sniffMime(bytes) ?: declared.ifEmpty { "image/jpeg" }
             Read.Ok(
                 MultipartBody.Part.createFormData(
                     "file",

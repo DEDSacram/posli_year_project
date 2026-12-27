@@ -1,297 +1,871 @@
 package cz.bazar.android.ui
 
 import android.app.AlertDialog
+import android.graphics.Typeface
 import android.os.Bundle
+import android.text.Editable
+import android.text.InputType
+import android.text.TextWatcher
+import android.view.Gravity
 import android.view.View
-import android.widget.AdapterView
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.ArrayAdapter
-import android.widget.Button
 import android.widget.EditText
-import android.widget.ListView
+import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import com.google.android.material.button.MaterialButton
 import com.google.gson.JsonObject
 import cz.bazar.android.R
 import cz.bazar.android.api.BazarClient
+import cz.bazar.android.util.Dates
 import cz.bazar.android.util.J
-import cz.bazar.android.util.Ui
+import cz.bazar.android.util.Widgets
 import okhttp3.ResponseBody
+import retrofit2.Call
+import retrofit2.Callback
+import retrofit2.Response
 import java.util.Calendar
 
 /**
- * Administrace: moderační fronta, námitky na hodnocení, ověření obchodníků,
- * výpis uživatelů, audit log a daňové výkazy (DAC7).
+ * Administrace — šest sekcí podle webu (moderace, námitky, ověření, uživatelé,
+ * audit, DAC7) přepínaných vodorovnými záložkami; každá sekce má stejná data,
+ * filtry, poznámky a akce jako web `Admin.tsx`.
  */
 class AdminActivity : AppCompatActivity() {
 
-    private lateinit var client: BazarClient
-    private lateinit var list: ListView
-    private lateinit var dac7Box: View
-    private lateinit var adapter: ArrayAdapter<String>
+    private data class Section(val key: String, val title: String)
 
-    /** Aktuálně zobrazená sekce; zároveň určuje chování kliknutí na řádek. */
-    private var kind = KIND_QUEUE
-    private var sectionTitle = R.string.queue_title
-    private val rows = ArrayList<JsonObject>()
+    private val sections = listOf(
+        Section("moderation", "Moderační fronta"),
+        Section("disputes", "Námitky na hodnocení"),
+        Section("verifications", "Ověření obchodníků"),
+        Section("users", "Uživatelé"),
+        Section("audit", "Audit log"),
+        Section("dac7", "Daňové výkazy (DAC7)"),
+    )
+
+    private lateinit var client: BazarClient
+    private lateinit var tabsRow: LinearLayout
+    private lateinit var panel: LinearLayout
+    private lateinit var errorView: TextView
+    private lateinit var progress: ProgressBar
+    private val tabViews = LinkedHashMap<String, TextView>()
+
+    private var current = "moderation"
+    private var seq = 0
+    private var firstResume = true
+    private var userQuery = ""
+    private var auditAction = ""
+    private var year = Calendar.getInstance().get(Calendar.YEAR).toString()
+    private var format = "csv"
+
+    private var pendingDownloadBytes: ByteArray? = null
+    private var pendingDownloadName: String? = null
+
+    private val createExport = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        val bytes = pendingDownloadBytes
+        val name = pendingDownloadName
+        pendingDownloadBytes = null
+        pendingDownloadName = null
+        if (uri != null && bytes != null) {
+            try {
+                contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                Toast.makeText(this, "Staženo: ${name ?: "export"}", Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                showError("Export se nepodařilo uložit: ${e.message}")
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_admin)
         client = BazarClient.get(this)
-        findViewById<View>(R.id.btn_back).setOnClickListener {
-            finish()
-        }
-        setTitle(R.string.admin)
+        findViewById<View>(R.id.btn_back).setOnClickListener { finish() }
+        tabsRow = findViewById(R.id.tabs)
+        panel = findViewById(R.id.panel)
+        errorView = findViewById(R.id.error)
+        progress = findViewById(R.id.progress)
 
         if (!client.isLoggedIn()) {
             Toast.makeText(this, R.string.login_required, Toast.LENGTH_LONG).show()
+            AuthActivity.open(this)
             finish()
             return
         }
-
-        list = findViewById(R.id.list)
-        dac7Box = findViewById(R.id.dac7_box)
-        adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, ArrayList())
-        list.adapter = adapter
-        list.setOnItemClickListener { _, _, position, _ -> onRowClick(position) }
-
-        findViewById<Spinner>(R.id.section).apply {
-            adapter = ArrayAdapter(
-                this@AdminActivity,
-                android.R.layout.simple_spinner_dropdown_item,
-                SECTIONS.map { getString(it) },
-            )
-            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-                override fun onItemSelected(
-                    parent: AdapterView<*>?,
-                    view: View?,
-                    position: Int,
-                    id: Long,
-                ) = show(KINDS[position], SECTIONS[position])
-
-                override fun onNothingSelected(parent: AdapterView<*>?) = Unit
-            }
-        }
-
-        setUpDac7()
-    }
-
-    private fun setUpDac7() {
-        val year = findViewById<EditText>(R.id.year)
-        year.setText(Calendar.getInstance().get(Calendar.YEAR).toString())
-        findViewById<Spinner>(R.id.format).adapter = ArrayAdapter(
-            this, android.R.layout.simple_spinner_dropdown_item, arrayOf("csv", "xml"),
-        )
-        findViewById<Button>(R.id.btn_summary_export).setOnClickListener { export(false) }
-        findViewById<Button>(R.id.btn_detail_export).setOnClickListener { export(true) }
-    }
-
-    /** Sekce `dac7` má vlastní panel, ostatní jsou prostý seznam s akcemi na řádek. */
-    private fun show(nextKind: String, nextTitle: Int) {
-        kind = nextKind
-        sectionTitle = nextTitle
-        title = getString(nextTitle)
-
-        if (kind == KIND_DAC7) {
-            dac7Box.visibility = View.VISIBLE
-            list.visibility = View.GONE
-            loadDac7Summary()
+        if (!client.isAdmin()) {
+            findViewById<View>(R.id.tabs_scroll).visibility = View.GONE
+            panel.addView(Widgets.tv(this, "Administrace je dostupná jen administrátorům.", 15f, R.color.text_primary))
             return
         }
-        dac7Box.visibility = View.GONE
-        list.visibility = View.VISIBLE
-        loadList()
+        buildTabs()
+        select("moderation")
     }
 
-    private fun loadList() {
-        rows.clear()
-        adapter.clear()
-        val call = when (kind) {
-            KIND_DISPUTES -> client.api().disputes(50)
-            KIND_VERIFICATIONS -> client.api().verifications()
-            KIND_USERS -> client.api().users("", 50)
-            KIND_AUDIT -> client.api().audit(50, null)
-            else -> client.api().queue(50)
+    override fun onResume() {
+        super.onResume()
+        if (firstResume) {
+            firstResume = false
+            return
         }
-        call.enqueue(
-            object : Ui<JsonObject>(this, getString(sectionTitle) + " — načtení selhalo") {
-                override fun ok(body: JsonObject) {
-                    rows.clear()
-                    rows.addAll(J.data(body))
-                    refreshAdapter()
+        if (::client.isInitialized && client.isAdmin() && ::panel.isInitialized) {
+            reloadSection()
+        }
+    }
+
+    private fun buildTabs() {
+        tabsRow.removeAllViews()
+        tabViews.clear()
+        val dp = { v: Int -> Widgets.dp(this, v) }
+        for (section in sections) {
+            val tab = TextView(this).apply {
+                text = section.title
+                textSize = 13f
+                setTypeface(typeface, Typeface.BOLD)
+                setPadding(dp(11), dp(6), dp(11), dp(6))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { marginEnd = dp(6) }
+                setOnClickListener { select(section.key) }
+            }
+            tabViews[section.key] = tab
+            tabsRow.addView(tab)
+        }
+        updateTabStyles()
+    }
+
+    private fun updateTabStyles() {
+        for ((key, view) in tabViews) {
+            val selected = key == current
+            view.background = ContextCompat.getDrawable(
+                this,
+                if (selected) R.drawable.bg_tab_selected else R.drawable.bg_tab_unselected,
+            )
+            view.setTextColor(ContextCompat.getColor(this, if (selected) R.color.white else R.color.text_primary))
+        }
+    }
+
+    private fun select(key: String) {
+        current = key
+        updateTabStyles()
+        reloadSection()
+    }
+
+    private fun reloadSection() {
+        if (!client.isAdmin()) return
+        val mySeq = ++seq
+        errorView.visibility = View.GONE
+        panel.removeAllViews()
+        progress.visibility = View.VISIBLE
+        when (current) {
+            "moderation" -> loadModeration(mySeq)
+            "disputes" -> loadDisputes(mySeq)
+            "verifications" -> loadVerifications(mySeq)
+            "users" -> loadUsers(mySeq)
+            "audit" -> loadAudit(mySeq)
+            "dac7" -> renderDac7(mySeq)
+        }
+    }
+
+    private fun active(mySeq: Int): Boolean = mySeq == seq && !isFinishing && !isDestroyed
+
+    private fun showError(message: String) {
+        errorView.text = message
+        errorView.visibility = View.VISIBLE
+    }
+
+    private fun callApi(call: Call<JsonObject>, fallback: String, mySeq: Int, onOk: (JsonObject) -> Unit) {
+        call.enqueue(object : Callback<JsonObject> {
+            override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
+                runOnUiThread {
+                    if (!active(mySeq)) return@runOnUiThread
+                    progress.visibility = View.GONE
+                    val body = response.body()
+                    if (response.isSuccessful && body != null) onOk(body)
+                    else showError(J.errMsg(response, fallback))
                 }
-            },
-        )
+            }
+
+            override fun onFailure(call: Call<JsonObject>, t: Throwable) {
+                runOnUiThread {
+                    if (!active(mySeq)) return@runOnUiThread
+                    progress.visibility = View.GONE
+                    showError("Síťová chyba: ${t.message}")
+                }
+            }
+        })
     }
 
-    private fun refreshAdapter() {
-        adapter.clear()
-        rows.forEach { adapter.add(label(it)) }
-        adapter.notifyDataSetChanged()
+    private fun sectionHeader(title: String) {
+        panel.addView(Widgets.tv(this, title, 18f, R.color.navydeep, true).apply {
+            setPadding(0, 0, 0, Widgets.dp(this@AdminActivity, 8))
+        })
     }
 
-    private fun label(r: JsonObject): String = when (kind) {
-        KIND_DISPUTES -> "#${J.lng(r, "id")} · recenze #${J.lng(r, "reviewId")} · ${J.str(r, "reason")}"
-        KIND_VERIFICATIONS -> "#${J.lng(r, "userId")} ${J.str(r, "displayName")}" +
-            " · IČo: ${yesNo(J.bool(r, "hasIco"))}" +
-            " · prohlášení: ${yesNo(J.bool(r, "selfCert"))}"
-        KIND_USERS -> "${J.str(r, "displayName")} · ${J.str(r, "email")} · ${J.str(r, "sellerType")}" +
-            if (J.bool(r, "blocked")) " · ZABLOKOVÁN" else "" +
-                if (J.bool(r, "isAdmin")) " · admin" else ""
-        KIND_AUDIT -> "${J.str(r, "createdAt")} · ${J.str(r, "action")}"
-        else -> "#${J.lng(r, "id")} · ${J.str(r, "targetType")}:${J.lng(r, "targetId")}" +
-            " · ${J.str(r, "reason")}" + if (J.bool(r, "trustedFlagger")) " (důvěryhodný hlásič)" else ""
+    private fun emptyText(text: String) {
+        panel.addView(Widgets.tv(this, text, 14f, R.color.text_muted).apply {
+            setPadding(0, Widgets.dp(this@AdminActivity, 4), 0, Widgets.dp(this@AdminActivity, 4))
+        })
     }
 
-    private fun yesNo(value: Boolean): String = if (value) "ano" else "ne"
-
-    private fun onRowClick(position: Int) {
-        val r = rows.getOrNull(position) ?: return
-        when (kind) {
-            KIND_DISPUTES -> decideDispute(r)
-            KIND_VERIFICATIONS -> decideVerification(r)
-            KIND_USERS -> toggleBlock(r)
-            else -> decideReport(r)
+    private fun rowCard(): LinearLayout {
+        val dp = { v: Int -> Widgets.dp(this, v) }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = ContextCompat.getDrawable(this@AdminActivity, R.drawable.bg_card)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { bottomMargin = dp(8) }
         }
     }
 
-    private fun decideReport(r: JsonObject) {
-        val id = J.lng(r, "id")
-        AlertDialog.Builder(this)
-            .setTitle("${getString(R.string.queue_title)} #$id")
-            .setMessage(J.str(r, "reason"))
-            .setPositiveButton(R.string.keep) { _, _ ->
-                client.api().approve(id).enqueue(refreshAfter())
+    private fun actionsRow(vararg buttons: MaterialButton) {
+        val dp = { v: Int -> Widgets.dp(this, v) }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(6) }
+        }
+        buttons.forEachIndexed { idx, b ->
+            b.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                if (idx > 0) marginStart = dp(6)
             }
-            .setNegativeButton(R.string.remove) { _, _ ->
-                client.api().remove(id).enqueue(refreshAfter())
-            }
-            .setNeutralButton(android.R.string.cancel, null)
-            .show()
+            row.addView(b)
+        }
+        panel.addView(row)
     }
 
-    /** Potvrzení námitky recenzi odstraní, zamítnutí ji ponechá v platnosti. */
-    private fun decideDispute(r: JsonObject) {
-        val id = J.lng(r, "id")
-        val note = EditText(this).apply { hint = getString(R.string.decision_note) }
-        AlertDialog.Builder(this)
-            .setTitle("${getString(R.string.disputes_title)} #$id")
-            .setMessage(J.str(r, "reason"))
-            .setView(note)
-            .setPositiveButton(R.string.uphold) { _, _ -> resolveDispute(id, "uphold", note.text.toString()) }
-            .setNegativeButton(R.string.reject) { _, _ -> resolveDispute(id, "reject", note.text.toString()) }
-            .setNeutralButton(android.R.string.cancel, null)
-            .show()
+    // ---------- moderační fronta ----------
+
+    private fun loadModeration(mySeq: Int) {
+        callApi(client.api().queue(50), "Moderační fronta se nenačetla", mySeq) { body ->
+            sectionHeader("Moderační fronta")
+            val rows = J.data(body)
+            if (rows.isEmpty()) {
+                emptyText("Fronta je prázdná.")
+                return@callApi
+            }
+            val dp = { v: Int -> Widgets.dp(this, v) }
+            for (r in rows) {
+                val id = J.lng(r, "id")
+                val card = rowCard()
+                val trusted = if (J.bool(r, "trustedFlagger")) " (důvěryhodný hlásič)" else ""
+                card.addView(Widgets.tv(
+                    this,
+                    "#$id · ${J.str(r, "targetType")}:${J.lng(r, "targetId")} · ${ellipsis(J.str(r, "reason"), 70)}$trusted",
+                    14f, R.color.text_primary,
+                ))
+                card.addView(Widgets.tv(this, Dates.dateTime(J.str(r, "createdAt")), 11f, R.color.text_light).apply {
+                    setPadding(0, dp(2), 0, dp(4))
+                })
+                val keep = Widgets.button(this, "Ponechat", Widgets.Btn.OUTLINE, small = true)
+                val remove = Widgets.button(this, "Odstranit", Widgets.Btn.PRIMARY, small = true)
+                keep.setOnClickListener {
+                    decideReport(id, "approve")
+                }
+                remove.setOnClickListener {
+                    decideReport(id, "remove")
+                }
+                val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                keep.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = dp(6)
+                }
+                remove.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                buttons.addView(keep)
+                buttons.addView(remove)
+                card.addView(buttons)
+                panel.addView(card)
+            }
+        }
+    }
+
+    private fun decideReport(id: Long, decision: String) {
+        val call = if (decision == "remove") client.api().remove(id) else client.api().approve(id)
+        runAction(call, "Rozhodnutí selhalo")
+    }
+
+    // ---------- námitky ----------
+
+    private fun loadDisputes(mySeq: Int) {
+        callApi(client.api().disputes(50), "Námitky se nenačetly", mySeq) { body ->
+            val rows = J.data(body)
+            sectionHeader("Námitky na hodnocení" + if (rows.isNotEmpty()) " (${rows.size} otevřených)" else "")
+            if (rows.isEmpty()) {
+                emptyText("Žádné otevřené námitky.")
+                return@callApi
+            }
+            val dp = { v: Int -> Widgets.dp(this, v) }
+            for (d in rows) {
+                val id = J.lng(d, "id")
+                val card = rowCard()
+                card.addView(Widgets.tv(
+                    this,
+                    "#$id · recenze #${J.lng(d, "reviewId")} · prodejce #${J.lng(d, "disputerId")} · ${Dates.dateTime(J.str(d, "createdAt"))}",
+                    12f, R.color.text_muted,
+                ))
+                card.addView(Widgets.tv(this, J.str(d, "reason"), 14f, R.color.text_primary).apply {
+                    setPadding(0, dp(4), 0, dp(4))
+                })
+                val note = input("Poznámka k rozhodnutí (volitelné, uloží se do auditu)…")
+                card.addView(note)
+                val uphold = Widgets.button(this, "Potvrdit námitku", Widgets.Btn.PRIMARY, small = true)
+                val reject = Widgets.button(this, "Zamítnout", Widgets.Btn.OUTLINE, small = true)
+                uphold.setOnClickListener {
+                    resolveDispute(id, "uphold", note.text.toString().trim())
+                }
+                reject.setOnClickListener {
+                    resolveDispute(id, "reject", note.text.toString().trim())
+                }
+                val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                uphold.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = dp(6)
+                }
+                reject.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                buttons.addView(uphold)
+                buttons.addView(reject)
+                card.addView(buttons)
+                panel.addView(card)
+            }
+            panel.addView(Widgets.tv(
+                this,
+                "Potvrzení námitky recenzi odstraní a nepočítá se do hodnocení prodejce; zamítnutí ji ponechá v platnosti.",
+                11f, R.color.text_muted,
+            ))
+        }
     }
 
     private fun resolveDispute(id: Long, decision: String, note: String) {
-        client.api().resolveDispute(id, mapOf("decision" to decision, "note" to note))
-            .enqueue(refreshAfter())
+        val body = mutableMapOf("decision" to decision)
+        if (note.isNotBlank()) body["note"] = note
+        runAction(client.api().resolveDispute(id, body), "Rozhodnutí selhalo")
     }
 
-    private fun decideVerification(r: JsonObject) {
-        val userId = J.lng(r, "userId")
-        val note = EditText(this).apply { hint = getString(R.string.decision_note) }
-        AlertDialog.Builder(this)
-            .setTitle("${getString(R.string.verifications_title)} #$userId")
-            .setMessage(J.str(r, "displayName"))
-            .setView(note)
-            .setPositiveButton(R.string.approve_verification) { _, _ ->
-                client.api().approveVerification(userId, mapOf("note" to note.text.toString()))
-                    .enqueue(refreshAfter())
+    // ---------- ověření obchodníků ----------
+
+    private fun loadVerifications(mySeq: Int) {
+        callApi(client.api().verifications(), "Ověření se nenačetla", mySeq) { body ->
+            val rows = J.data(body)
+            sectionHeader("Ověření obchodníků")
+            if (rows.isEmpty()) {
+                emptyText("Žádný obchodník nečeká na posouzení dokladu.")
+                return@callApi
             }
-            .setNegativeButton(R.string.reject_verification) { _, _ ->
-                client.api().rejectVerification(userId, mapOf("note" to note.text.toString()))
-                    .enqueue(refreshAfter())
+            val dp = { v: Int -> Widgets.dp(this, v) }
+            for (v in rows) {
+                val userId = J.lng(v, "userId")
+                val card = rowCard()
+                val ico = if (J.bool(v, "hasIco")) "IČo má" else "IČo chybí"
+                val cert = if (J.bool(v, "selfCert")) "čestné prohlášení ano" else "čestné prohlášení ne"
+                val name = J.str(v, "displayName").ifEmpty { "#$userId" }
+                card.addView(Widgets.tv(
+                    this,
+                    "$name · #$userId · $ico · $cert · ${Dates.dateTime(J.str(v, "submittedAt"))}",
+                    13f, R.color.text_primary,
+                ))
+                val note = input("Poznámka pro prodejce (zobrazí se v jeho účtu)…")
+                card.addView(note)
+                val approve = Widgets.button(this, "Potvrdit", Widgets.Btn.NAVY, small = true)
+                val reject = Widgets.button(this, "Odmítnout", Widgets.Btn.PRIMARY, small = true)
+                approve.setOnClickListener {
+                    decideVerification(userId, true, note.text.toString().trim())
+                }
+                reject.setOnClickListener {
+                    decideVerification(userId, false, note.text.toString().trim())
+                }
+                val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                approve.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = dp(6)
+                }
+                reject.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                buttons.addView(approve)
+                buttons.addView(reject)
+                card.addView(buttons)
+                panel.addView(card)
             }
-            .setNeutralButton(android.R.string.cancel, null)
-            .show()
+            panel.addView(Widgets.tv(
+                this,
+                "Po potvrzení se u prodejce objeví odznak „Ověřený obchodník“. Obsah dokladu se nikdy nezobrazuje — ukládá se šifrovaně a je dostupný jen pro rozhodnutí.",
+                11f, R.color.text_muted,
+            ))
+        }
     }
 
-    private fun toggleBlock(r: JsonObject) {
-        val id = J.lng(r, "id")
-        if (J.bool(r, "isAdmin")) {
-            Toast.makeText(this, R.string.cannot_block_admin, Toast.LENGTH_LONG).show()
-            return
-        }
-        if (J.bool(r, "blocked")) {
-            client.api().unblockUser(id).enqueue(refreshAfter())
-            return
-        }
-        val reason = EditText(this).apply { hint = getString(R.string.block_reason) }
-        AlertDialog.Builder(this)
-            .setTitle("${getString(R.string.block_user)} #$id")
-            .setView(reason)
-            .setPositiveButton(R.string.block_user) { _, _ ->
-                client.api().blockUser(id, mapOf("reason" to reason.text.toString()))
-                    .enqueue(refreshAfter())
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+    private fun decideVerification(userId: Long, approve: Boolean, note: String) {
+        val body = mapOf("note" to note)
+        val call = if (approve) client.api().approveVerification(userId, body) else client.api().rejectVerification(userId, body)
+        runAction(call, "Rozhodnutí selhalo")
     }
 
-    private fun refreshAfter(): Ui<JsonObject> =
-        object : Ui<JsonObject>(this, "Rozhodnutí selhalo") {
-            override fun ok(body: JsonObject) = show(kind, sectionTitle)
-        }
+    // ---------- uživatelé ----------
 
-    private fun loadDac7Summary() {
-        val year = yearOrCurrent()
-        client.api().dac7Summary(year).enqueue(
-            object : Ui<JsonObject>(this, "Souhrn se nenačetl") {
-                override fun ok(body: JsonObject) {
-                    findViewById<TextView>(R.id.summary).text = buildString {
-                        append(getString(R.string.dac7_summary_title)).append(' ').append(year).append('\n')
-                        append(getString(R.string.users_title)).append(": ")
-                        append(J.lng(body, "sellerCount")).append(" · nad prahem ")
-                        append(J.integer(body, "reportableSellerCount")).append('\n')
-                        append(J.lng(body, "totalSales")).append(" prodejů · ")
-                        append(J.price(J.lng(body, "totalAmountCzk")))
+    private fun loadUsers(mySeq: Int) {
+        val dp = { v: Int -> Widgets.dp(this, v) }
+        panel.addView(Widgets.tv(this, "Uživatelé", 18f, R.color.navydeep, true))
+        val searchRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(4); bottomMargin = dp(8) }
+        }
+        val queryInput = input("Hledat podle e-mailu nebo jména…")
+        queryInput.setText(userQuery)
+        queryInput.inputType = InputType.TYPE_CLASS_TEXT
+        queryInput.imeOptions = EditorInfo.IME_ACTION_SEARCH
+        val searchBtn = Widgets.button(this, "Hledat", Widgets.Btn.OUTLINE, small = true)
+        fun doSearch() {
+            userQuery = queryInput.text.toString().trim()
+            hideKeyboard()
+            reloadSection()
+        }
+        searchBtn.setOnClickListener { doSearch() }
+        queryInput.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEARCH) { doSearch(); true } else false
+        }
+        searchRow.addView(queryInput, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+            marginEnd = dp(6)
+        })
+        searchRow.addView(searchBtn)
+        panel.addView(searchRow)
+
+        callApi(client.api().users(userQuery, 50), "Uživatelé se nenačetli", mySeq) { body ->
+            progress.visibility = View.GONE
+            val rows = J.data(body)
+            if (rows.isEmpty()) {
+                emptyText("Žádní uživatelé.")
+                return@callApi
+            }
+            for (u in rows) {
+                val id = J.lng(u, "id")
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = ContextCompat.getDrawable(this@AdminActivity, R.drawable.bg_card)
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                    ).apply { bottomMargin = dp(8) }
+                }
+                val text = buildString {
+                    append(J.str(u, "displayName")).append(" · ").append(J.str(u, "email"))
+                    append(" · ").append(J.str(u, "sellerType"))
+                    if (J.bool(u, "isAdmin")) append(" · admin")
+                    if (J.bool(u, "deleted")) append(" · smazaný účet")
+                    if (J.bool(u, "blocked")) {
+                        append(" · zablokován")
+                        val reason = J.str(u, "blockReason")
+                        if (reason.isNotBlank()) append(": $reason")
                     }
                 }
-            },
-        )
-    }
-
-    private fun export(detail: Boolean) {
-        val year = yearOrCurrent()
-        val format = findViewById<Spinner>(R.id.format).selectedItem.toString()
-        client.api().dac7Export(year, format, detail).enqueue(
-            object : Ui<ResponseBody>(this, "Export selhal") {
-                override fun ok(body: ResponseBody) {
-                    val text = body.string()
-                    findViewById<TextView>(R.id.export_out).text =
-                        if (text.length > 4000) "${text.substring(0, 4000)}…" else text
+                card.addView(Widgets.tv(this, text, 13f, R.color.text_primary), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = dp(8)
+                })
+                if (!J.bool(u, "isAdmin")) {
+                    if (J.bool(u, "blocked")) {
+                        val unblock = Widgets.button(this, "Odblokovat", Widgets.Btn.OUTLINE, small = true)
+                        unblock.setOnClickListener {
+                            runAction(client.api().unblockUser(id), "Odblokování selhalo")
+                        }
+                        card.addView(unblock)
+                    } else {
+                        val block = Widgets.button(this, "Blokovat", Widgets.Btn.OUTLINE_BRAND, small = true)
+                        block.setOnClickListener { showBlockDialog(id, J.str(u, "email")) }
+                        card.addView(block)
+                    }
                 }
-            },
-        )
+                panel.addView(card)
+            }
+        }
     }
 
-    private fun yearOrCurrent(): Int =
-        findViewById<EditText>(R.id.year).text.toString().trim().toIntOrNull()
-            ?: Calendar.getInstance().get(Calendar.YEAR)
+    private fun showBlockDialog(userId: Long, email: String) {
+        val dp = { v: Int -> Widgets.dp(this, v) }
+        val wrapper = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+        }
+        wrapper.addView(Widgets.tv(this, "Důvod se zapíše do audit logu. Uživatel se nebude moci přihlásit ani obnovit token.", 13f, R.color.text_muted))
+        wrapper.addView(Widgets.label(this, "Důvod blokace"))
+        val reason = input("např. opakované podvádění")
+        reason.inputType = InputType.TYPE_CLASS_TEXT
+        wrapper.addView(reason)
 
-    companion object {
-        private const val KIND_QUEUE = "queue"
-        private const val KIND_DISPUTES = "disputes"
-        private const val KIND_VERIFICATIONS = "verifications"
-        private const val KIND_USERS = "users"
-        private const val KIND_AUDIT = "audit"
-        private const val KIND_DAC7 = "dac7"
+        val dialog = com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle("Blokovat účet $email?")
+            .setView(wrapper)
+            .setPositiveButton("Blokovat", null)
+            .setNegativeButton("Zrušit", null)
+            .create()
+        dialog.setOnShowListener {
+            val positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            positive.isEnabled = false
+            reason.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                override fun afterTextChanged(s: Editable?) {
+                    positive.isEnabled = s?.toString()?.trim()?.isNotEmpty() == true
+                }
+            })
+            positive.setOnClickListener {
+                val text = reason.text.toString().trim()
+                if (text.isEmpty()) return@setOnClickListener
+                dialog.dismiss()
+                runAction(client.api().blockUser(userId, mapOf("reason" to text)), "Blokace selhala")
+            }
+        }
+        dialog.show()
+    }
 
-        private val KINDS = arrayOf(
-            KIND_QUEUE, KIND_DISPUTES, KIND_VERIFICATIONS, KIND_USERS, KIND_AUDIT, KIND_DAC7,
+    // ---------- audit log ----------
+
+    private fun loadAudit(mySeq: Int) {
+        val dp = { v: Int -> Widgets.dp(this, v) }
+        panel.addView(Widgets.tv(this, "Audit log", 18f, R.color.navydeep, true))
+        val filterRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(4); bottomMargin = dp(8) }
+        }
+        val filterInput = input("Filtrovat podle akce (např. TRADER_VERIFICATION_APPROVED)…")
+        filterInput.setText(auditAction)
+        filterInput.typeface = Typeface.MONOSPACE
+        filterInput.inputType = InputType.TYPE_CLASS_TEXT
+        filterInput.imeOptions = EditorInfo.IME_ACTION_SEARCH
+        val filterBtn = Widgets.button(this, "Filtrovat", Widgets.Btn.OUTLINE, small = true)
+        fun doFilter() {
+            auditAction = filterInput.text.toString().trim()
+            hideKeyboard()
+            reloadSection()
+        }
+        filterBtn.setOnClickListener { doFilter() }
+        filterInput.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEARCH) { doFilter(); true } else false
+        }
+        filterRow.addView(filterInput, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+            marginEnd = dp(6)
+        })
+        filterRow.addView(filterBtn)
+        panel.addView(filterRow)
+
+        callApi(client.api().audit(50, auditAction.takeIf { it.isNotBlank() }), "Audit se nenačetl", mySeq) { body ->
+            progress.visibility = View.GONE
+            val rows = J.data(body)
+            if (rows.isEmpty()) {
+                emptyText("Záznamy nejsou.")
+                return@callApi
+            }
+            for (a in rows) {
+                val leftText = buildString {
+                    append(Dates.dateTime(J.str(a, "createdAt"))).append(" · ").append(J.str(a, "action"))
+                    val targetType = J.str(a, "targetType")
+                    if (targetType.isNotBlank()) {
+                        append(" · ").append(targetType)
+                        val targetId = J.lng(a, "targetId")
+                        if (targetId > 0) append(":$targetId")
+                    }
+                }
+                val actorId = J.lng(a, "actorId")
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.TOP
+                    setPadding(0, dp(7), 0, dp(7))
+                }
+                val left = Widgets.tv(this, leftText, 11f, R.color.text_primary).apply {
+                    typeface = Typeface.MONOSPACE
+                }
+                val right = Widgets.tv(this, "aktor #${if (actorId > 0) actorId else "—"}", 11f, R.color.text_light).apply {
+                    typeface = Typeface.MONOSPACE
+                }
+                row.addView(left, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = dp(8)
+                })
+                row.addView(right)
+                panel.addView(row)
+                panel.addView(View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1))
+                    setBackgroundColor(ContextCompat.getColor(this@AdminActivity, R.color.border_light))
+                })
+            }
+        }
+    }
+
+    // ---------- DAC7 ----------
+
+    private fun renderDac7(mySeq: Int) {
+        val dp = { v: Int -> Widgets.dp(this, v) }
+        panel.addView(Widgets.tv(this, "Daňové výkazy (DAC7)", 18f, R.color.navydeep, true))
+
+        val summaryBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { bottomMargin = dp(8) }
+        }
+        panel.addView(summaryBox)
+        summaryBox.addView(Widgets.tv(this, "Načítám souhrn…", 13f, R.color.text_muted))
+
+        val yearInput = input("Rok")
+        yearInput.setText(year)
+        yearInput.inputType = InputType.TYPE_CLASS_NUMBER
+        yearInput.imeOptions = EditorInfo.IME_ACTION_DONE
+        yearInput.layoutParams = LinearLayout.LayoutParams(dp(88), LinearLayout.LayoutParams.WRAP_CONTENT)
+
+        val formatSpinner = Spinner(this).apply {
+            adapter = Widgets.spinnerAdapter(this@AdminActivity, listOf("csv", "xml"))
+            setSelection(if (format == "xml") 1 else 0)
+            background = ContextCompat.getDrawable(this@AdminActivity, R.drawable.bg_input)
+            setPadding(dp(10), 0, dp(24), 0)
+            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+                marginStart = dp(8)
+            }
+        }
+
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        controls.addView(yearInput)
+        controls.addView(formatSpinner)
+        panel.addView(controls)
+
+        // Změna roku / formátu
+        formatSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                format = if (position == 1) "xml" else "csv"
+            }
+
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+        }
+        fun commitYear() {
+            val parsed = yearInput.text.toString().trim().toIntOrNull() ?: Calendar.getInstance().get(Calendar.YEAR)
+            val y = parsed.toString()
+            if (y != year) {
+                year = y
+                loadDac7Summary(summaryBox, parsed)
+            }
+        }
+        yearInput.setOnFocusChangeListener { _, hasFocus -> if (!hasFocus) commitYear() }
+        yearInput.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                commitYear()
+                hideKeyboard()
+                true
+            } else false
+        }
+
+        val buttons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(8) }
+        }
+        val summaryBtn = Widgets.button(this, "Souhrn prodejců", Widgets.Btn.NAVY, small = true)
+        val detailBtn = Widgets.button(this, "Detail prodejů", Widgets.Btn.OUTLINE, small = true)
+        summaryBtn.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+            marginEnd = dp(6)
+        }
+        detailBtn.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        summaryBtn.setOnClickListener {
+            commitYear()
+            downloadDac7(false, summaryBtn)
+        }
+        detailBtn.setOnClickListener {
+            commitYear()
+            downloadDac7(true, detailBtn)
+        }
+        buttons.addView(summaryBtn)
+        buttons.addView(detailBtn)
+        panel.addView(buttons)
+
+        val note = Widgets.tv(
+            this,
+            "Výkaz obsahuje prodejce nad prahem 30 prodejů nebo 50 000 Kč obratu ročně. Výkaz se generuje automaticky každý 5. ledna a jeho vyhotovení je v auditu.",
+            11f, R.color.text_muted,
+        ).apply {
+            setPadding(0, dp(6), 0, 0)
+        }
+        panel.addView(note)
+
+        progress.visibility = View.GONE
+        loadDac7Summary(summaryBox, year.toIntOrNull() ?: Calendar.getInstance().get(Calendar.YEAR))
+    }
+
+    private fun loadDac7Summary(box: LinearLayout, summaryYear: Int) {
+        val dp = { v: Int -> Widgets.dp(this, v) }
+        client.api().dac7Summary(summaryYear).enqueue(object : Callback<JsonObject> {
+            override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    val body = response.body()
+                    if (!response.isSuccessful || body == null) {
+                        box.removeAllViews()
+                        box.addView(Widgets.tv(this@AdminActivity, J.errMsg(response, "Souhrn se nenačetl"), 13f, R.color.brand))
+                        return@runOnUiThread
+                    }
+                    paintDac7Summary(box, body)
+                }
+            }
+
+            override fun onFailure(call: Call<JsonObject>, t: Throwable) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    box.removeAllViews()
+                    box.addView(Widgets.tv(this@AdminActivity, "Síťová chyba: ${t.message}", 13f, R.color.brand))
+                }
+            }
+        })
+    }
+
+    private fun paintDac7Summary(box: LinearLayout, s: JsonObject) {
+        val dp = { v: Int -> Widgets.dp(this, v) }
+        box.removeAllViews()
+        val countThreshold = J.lng(s, "countThreshold").takeIf { it > 0 } ?: 30
+        val amountThreshold = J.lng(s, "amountThresholdCzk").takeIf { it > 0 } ?: 50000
+        val stats = listOf(
+            "Rok" to J.integer(s, "year").toString(),
+            "Prodejců" to J.integer(s, "sellerCount").toString(),
+            "Nad prahem" to J.integer(s, "reportableSellerCount").toString(),
+            "Prodejů / obrat" to "${J.lng(s, "totalSales")} · ${J.price(J.lng(s, "totalAmountCzk"))}",
         )
+        for (rowIdx in 0..1) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { if (rowIdx > 0) topMargin = dp(8) }
+            }
+            for (col in 0..1) {
+                val (label, value) = stats[rowIdx * 2 + col]
+                val cell = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        if (col > 0) marginStart = dp(8)
+                    }
+                }
+                cell.addView(Widgets.tv(this, label, 11f, R.color.text_muted))
+                val valueColor = if (rowIdx == 1 && col == 0 && J.integer(s, "reportableSellerCount") > 0) R.color.brand else R.color.navydeep
+                cell.addView(Widgets.tv(this, value, 16f, valueColor, true))
+                row.addView(cell)
+            }
+            box.addView(row)
+        }
 
-        private val SECTIONS = intArrayOf(
-            R.string.queue_title,
-            R.string.disputes_title,
-            R.string.verifications_title,
-            R.string.users_title,
-            R.string.audit_title,
-            R.string.dac7_title,
-        )
+    }
+
+    private fun downloadDac7(detail: Boolean, button: MaterialButton) {
+        val yearInt = year.toIntOrNull() ?: Calendar.getInstance().get(Calendar.YEAR)
+        val fmt = if (format == "xml") "xml" else "csv"
+        val ext = fmt
+        val filename = "dac7-$yearInt${if (detail) "-sales" else ""}.$ext"
+        button.isEnabled = false
+        errorView.visibility = View.GONE
+        client.api().dac7Export(yearInt, fmt, detail).enqueue(object : Callback<ResponseBody> {
+            override fun onResponse(call: Call<ResponseBody>, response: Response<ResponseBody>) {
+                val body = response.body()
+                if (!response.isSuccessful || body == null) {
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        button.isEnabled = true
+                        showError(J.errMsg(response, "Export selhal"))
+                    }
+                    return
+                }
+                Thread {
+                    try {
+                        val bytes = body.bytes()
+                        runOnUiThread {
+                            if (isFinishing || isDestroyed) return@runOnUiThread
+                            button.isEnabled = true
+                            pendingDownloadBytes = bytes
+                            pendingDownloadName = filename
+                            try {
+                                createExport.launch(filename)
+                            } catch (e: Exception) {
+                                pendingDownloadBytes = null
+                                pendingDownloadName = null
+                                showError("Export se nepodařilo spustit: ${e.message}")
+                            }
+                        }
+                    } catch (e: Exception) {
+                        runOnUiThread {
+                            if (isFinishing || isDestroyed) return@runOnUiThread
+                            button.isEnabled = true
+                            showError("Export se nepodařilo stáhnout: ${e.message}")
+                        }
+                    }
+                }.start()
+            }
+
+            override fun onFailure(call: Call<ResponseBody>, t: Throwable) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    button.isEnabled = true
+                    showError("Síťová chyba: ${t.message}")
+                }
+            }
+        })
+    }
+
+    // ---------- pomocné ----------
+
+    private fun input(hintText: String): EditText = EditText(this).apply {
+        hint = hintText
+        textSize = 13f
+        background = ContextCompat.getDrawable(this@AdminActivity, R.drawable.bg_input)
+        setPadding(Widgets.dp(this@AdminActivity, 10), Widgets.dp(this@AdminActivity, 7), Widgets.dp(this@AdminActivity, 10), Widgets.dp(this@AdminActivity, 7))
+        minHeight = Widgets.dp(this@AdminActivity, 42)
+        maxLines = 1
+        layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+        ).apply { topMargin = Widgets.dp(this@AdminActivity, 4) }
+    }
+
+    private fun runAction(call: Call<JsonObject>, fallback: String) {
+        errorView.visibility = View.GONE
+        call.enqueue(object : Callback<JsonObject> {
+            override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    val body = response.body()
+                    if (response.isSuccessful && body != null) reloadSection()
+                    else showError(J.errMsg(response, fallback))
+                }
+            }
+
+            override fun onFailure(call: Call<JsonObject>, t: Throwable) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) showError("Síťová chyba: ${t.message}")
+                }
+            }
+        })
+    }
+
+    private fun ellipsis(s: String, max: Int): String =
+        if (s.length > max) s.take(max) + "…" else s
+
+    private fun hideKeyboard() {
+        val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
+        imm?.hideSoftInputFromWindow(currentFocus?.windowToken, 0)
     }
 }

@@ -59,6 +59,9 @@ interface BazarApi {
         @Query("limit") limit: Int?,
     ): Call<JsonObject>
 
+    @GET("users/me/seller-info")
+    fun mySellerInfo(): Call<JsonObject>
+
     @PATCH("users/me/seller-info")
     fun sellerInfo(@Body body: Map<String, Any?>): Call<JsonObject>
 
@@ -95,6 +98,10 @@ interface BazarApi {
     @GET("listings/{id}")
     fun listing(@Path("id") id: Long): Call<JsonObject>
 
+    /** Vlastní inzeráty přihlášeného (stránkované kurzorem). */
+    @GET("listings/mine")
+    fun myListings(@Query("cursor") cursor: String?, @Query("limit") limit: Int): Call<JsonObject>
+
     @PUT("listings/{id}")
     fun updateListing(@Path("id") id: Long, @Body body: Map<String, Any>): Call<JsonObject>
 
@@ -116,9 +123,6 @@ interface BazarApi {
 
     @GET("listings/feed")
     fun feed(@Query("cursor") cursor: Long?, @Query("limit") limit: Int?): Call<JsonObject>
-
-    @GET("listings/suggest")
-    fun suggest(@Query("title") title: String?, @Query("category") category: String?, @Query("description") description: String? = null, @Query("barcode") barcode: String? = null, ): Call<JsonObject>
 
     // ---------- oblíbené ----------
     @GET("favorites/ids")

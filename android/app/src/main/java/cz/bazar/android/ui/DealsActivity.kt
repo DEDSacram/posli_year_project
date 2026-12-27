@@ -3,44 +3,72 @@ package cz.bazar.android.ui
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
+import android.graphics.Typeface
 import android.os.Bundle
+import android.text.InputType
+import android.view.Gravity
 import android.view.View
-import android.widget.ArrayAdapter
-import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.ProgressBar
-import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import com.google.android.material.button.MaterialButton
 import com.google.gson.JsonObject
 import cz.bazar.android.R
 import cz.bazar.android.api.BazarClient
+import cz.bazar.android.util.Dates
 import cz.bazar.android.util.J
+import cz.bazar.android.util.SellerInfoCache
 import cz.bazar.android.util.Ui
+import cz.bazar.android.util.Widgets
+import retrofit2.Call
+import retrofit2.Callback
+import retrofit2.Response
 
 /**
- * Přehled obchodů: souhrn prodejů včetně získaného hodnocení, stav rezervací
- * a nákupů, potvrzení obchodu, hodnocení prodejce a právo spotřebitele
- * na odstoupení od smlouvy (§ 1829 OZ).
+ * Přehled obchodů — souhrn prodejů/nákupů, filtr role, rezervace, hodnocení
+ * prodejce, odstoupení od smlouvy (§ 1829 OZ) — jako web `Deals.tsx`.
  */
 class DealsActivity : AppCompatActivity() {
 
     private lateinit var client: BazarClient
     private lateinit var list: LinearLayout
-    private lateinit var empty: TextView
-    private lateinit var progress: ProgressBar
+    private lateinit var emptyBox: View
+    private lateinit var progress: TextView
+    private lateinit var msg: TextView
+    private lateinit var err: TextView
+    private lateinit var roleRow: LinearLayout
+
     private var role = "all"
+    private var items: List<JsonObject> = emptyList()
+    private var overview: JsonObject? = null
+    private val rights = HashMap<Long, JsonObject>()
+    private var loadSeq = 0
+    private var loadedOnce = false
+    private var firstResume = true
+
+    private var reviewFor: Long? = null
+    private var reviewStars = 5
+
+    private val roleButtons = LinkedHashMap<String, MaterialButton>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_deals)
         client = BazarClient.get(this)
-        findViewById<View>(R.id.btn_back).setOnClickListener {
-            finish()
+        findViewById<View>(R.id.btn_back).setOnClickListener { finish() }
+        list = findViewById(R.id.list)
+        emptyBox = findViewById(R.id.empty_box)
+        progress = findViewById(R.id.progress)
+        msg = findViewById(R.id.msg)
+        err = findViewById(R.id.err)
+        roleRow = findViewById(R.id.role_row)
+
+        findViewById<View>(R.id.btn_browse).setOnClickListener {
+            MainActivity.openHome(this)
         }
-        setTitle(R.string.deals)
 
         if (!client.isLoggedIn()) {
             Toast.makeText(this, R.string.login_required, Toast.LENGTH_LONG).show()
@@ -49,235 +77,496 @@ class DealsActivity : AppCompatActivity() {
             return
         }
 
-        list = findViewById(R.id.list)
-        empty = findViewById(R.id.empty)
-        progress = findViewById(R.id.progress)
-
-        findViewById<Spinner>(R.id.role).adapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_dropdown_item,
-            listOf(getString(R.string.all), getString(R.string.buys), getString(R.string.sells)),
-        )
-        findViewById<Spinner>(R.id.role).onItemSelectedListener =
-            object : android.widget.AdapterView.OnItemSelectedListener {
-                override fun onItemSelected(
-                    parent: android.widget.AdapterView<*>?,
-                    view: View?,
-                    position: Int,
-                    id: Long,
-                ) {
-                    role = ROLES[position]
-                    load()
-                }
-
-                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
-            }
-
+        buildRoleButtons()
         load()
     }
 
-    private fun load() {
-        progress.visibility = View.VISIBLE
-        client.api().myTransactions(role).enqueue(
-            object : Ui<JsonObject>(this, "Načtení obchodů selhalo") {
-                override fun settle() {
-                    progress.visibility = View.GONE
-                }
-
-                override fun ok(body: JsonObject) {
-                    render(J.data(body))
-                    loadOverview()
-                }
-            },
-        )
-    }
-
-    /** Souhrn prodejů a získaného hodnocení — stejně jako čísla na webu. */
-    private fun loadOverview() {
-        client.api().dealOverview().enqueue(
-            object : Ui<JsonObject>(this, "") {
-                override fun ok(body: JsonObject) {
-                    val seller = J.obj(body, "asSeller")
-                    findViewById<TextView>(R.id.summary).text = buildString {
-                        append(getString(R.string.summary_sales))
-                        append(" ${J.lng(seller, "completed")}")
-                        append(" · ${getString(R.string.turnover)} ${J.price(J.lng(seller, "revenueCzk"))}\n")
-                        val ratingCount = J.lng(seller, "ratingCount")
-                        append(getString(R.string.earned_rating))
-                        append(if (ratingCount > 0) {
-                            " ${J.num1(seller, "ratingAverage")} ★ ($ratingCount×)"
-                        } else {
-                            " —"
-                        })
-                        val waiting = J.lng(seller, "reserved")
-                        if (waiting > 0) append("\n${getString(R.string.pending_sales)} $waiting")
-                    }
-                }
-
-                override fun onFailure(call: retrofit2.Call<JsonObject>, t: Throwable) = Unit
-            },
-        )
-    }
-
-    private fun render(items: List<JsonObject>) {
-        list.removeAllViews()
-        empty.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
-        if (items.isEmpty()) {
-            empty.text = getString(R.string.no_deals)
+    override fun onResume() {
+        super.onResume()
+        if (firstResume) {
+            firstResume = false
             return
         }
+        if (!client.isLoggedIn()) {
+            finish()
+            return
+        }
+        if (loadedOnce) load()
+    }
 
+    private fun buildRoleButtons() {
+        roleRow.removeAllViews()
+        roleButtons.clear()
+        val options = listOf("all" to "Vše", "buyer" to "Nákupy", "seller" to "Prodeje")
+        options.forEachIndexed { idx, (key, label) ->
+            val button = Widgets.button(this, label, if (role == key) Widgets.Btn.NAVY else Widgets.Btn.OUTLINE_GRAY, small = true)
+            button.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                if (idx > 0) marginStart = Widgets.dp(this@DealsActivity, 6)
+            }
+            button.setOnClickListener {
+                if (role == key) return@setOnClickListener
+                role = key
+                reviewFor = null
+                buildRoleButtons()
+                load()
+            }
+            roleButtons[key] = button
+            roleRow.addView(button)
+        }
+    }
+
+    private fun load() {
+        val seq = ++loadSeq
+        rights.clear()
+        val showProgress = !loadedOnce
+        if (showProgress) progress.visibility = View.VISIBLE
+        var txDone = false
+        var ovDone = false
+        var pendingTx: List<JsonObject>? = null
+        var pendingOv: JsonObject? = null
+        var rightsDone = false
+
+        fun finishIfReady() {
+            if (seq != loadSeq) return
+            if (!txDone || !ovDone) return
+            val txList = pendingTx ?: emptyList()
+            val ov = pendingOv
+            val candidates = txList.filter {
+                J.str(it, "status") == "completed" &&
+                    J.str(it, "role") == "buyer" &&
+                    J.str(it, "sellerType") == "trader"
+            }
+            if (!rightsDone) {
+                if (candidates.isEmpty()) {
+                    rightsDone = true
+                    finishIfReady()
+                    return
+                }
+                var remaining = candidates.size
+                rights.clear()
+                for (t in candidates) {
+                    val txId = J.lng(t, "id")
+                    client.api().withdrawalRights(txId).enqueue(object : Callback<JsonObject> {
+                        override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
+                            val body = response.body()
+                            if (response.isSuccessful && body != null) rights[txId] = body
+                            if (--remaining == 0) {
+                                rightsDone = true
+                                runOnUiThread { finishIfReady() }
+                            }
+                        }
+
+                        override fun onFailure(call: Call<JsonObject>, t: Throwable) {
+                            if (--remaining == 0) {
+                                rightsDone = true
+                                runOnUiThread { finishIfReady() }
+                            }
+                        }
+                    })
+                }
+                return
+            }
+            if (seq != loadSeq) return
+            items = txList
+            overview = ov
+            loadedOnce = true
+            progress.visibility = View.GONE
+            renderOverview(ov)
+            renderList()
+        }
+
+        client.api().myTransactions(role).enqueue(object : Callback<JsonObject> {
+            override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
+                val body = response.body()
+                if (!response.isSuccessful || body == null) {
+                    if (seq == loadSeq) {
+                        txDone = true
+                        pendingTx = emptyList()
+                        showError(J.errMsg(response, "Načtení obchodů selhalo"))
+                        finishIfReady()
+                    }
+                    return
+                }
+                txDone = true
+                pendingTx = J.data(body)
+                finishIfReady()
+            }
+
+            override fun onFailure(call: Call<JsonObject>, t: Throwable) {
+                if (seq == loadSeq) {
+                    txDone = true
+                    pendingTx = emptyList()
+                    showError("Síťová chyba: ${t.message}")
+                    finishIfReady()
+                }
+            }
+        })
+        client.api().dealOverview().enqueue(object : Callback<JsonObject> {
+            override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
+                val body = response.body()
+                if (response.isSuccessful && body != null) pendingOv = body
+                ovDone = true
+                finishIfReady()
+            }
+
+            override fun onFailure(call: Call<JsonObject>, t: Throwable) {
+                ovDone = true
+                finishIfReady()
+            }
+        })
+    }
+
+    private fun renderOverview(ov: JsonObject?) {
+        val seller = J.obj(ov, "asSeller")
+        val buyer = J.obj(ov, "asBuyer")
+        val sellerCompleted = J.lng(seller, "completed")
+        val ratingCount = J.lng(seller, "ratingCount")
+        val ratingAvg = J.dbl(seller, "ratingAverage", 0.0)
+        val reservedSeller = J.lng(seller, "reserved")
+        val buyerCompleted = J.lng(buyer, "completed")
+        val buyerReserved = J.lng(buyer, "reserved")
+
+        findViewById<TextView>(R.id.stat_sales_value).text = sellerCompleted.toString()
+        findViewById<TextView>(R.id.stat_sales_hint).text = "obrat ${J.price(J.lng(seller, "revenueCzk"))}"
+
+        findViewById<TextView>(R.id.stat_rating_value).text =
+            if (ratingCount > 0) String.format(java.util.Locale("cs", "CZ"), "%.1f ★", ratingAvg) else "—"
+        findViewById<TextView>(R.id.stat_rating_hint).text =
+            if (ratingCount > 0) "${ratingCount}× hodnocení" else "zatím bez hodnocení"
+
+        findViewById<TextView>(R.id.stat_pending_value).text = reservedSeller.toString()
+        findViewById<TextView>(R.id.stat_buyer_value).text = buyerCompleted.toString()
+        findViewById<TextView>(R.id.stat_buyer_hint).text = "$buyerReserved v rezervaci"
+
+        val line = findViewById<TextView>(R.id.seller_rating_line)
+        if (sellerCompleted > 0 || ratingCount > 0) {
+            val text = StringBuilder()
+            text.append("Vaše hodnocení prodejce: ")
+                .append(SellerInfoCache.stars(ratingAvg))
+                .append(" (${ratingCount}×)")
+            val withdrawn = J.lng(seller, "withdrawn")
+            if (withdrawn > 0) text.append(" · ${withdrawn}× odstoupeno spotřebitelem")
+            line.text = text.toString()
+            line.visibility = View.VISIBLE
+        } else line.visibility = View.GONE
+    }
+
+    private fun renderList() {
+        list.removeAllViews()
+        if (items.isEmpty()) {
+            emptyBox.visibility = if (loadedOnce && progress.visibility != View.VISIBLE) View.VISIBLE else View.GONE
+            return
+        }
+        emptyBox.visibility = View.GONE
         for (tx in items) {
-            val box = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(0, 12, 0, 12)
-            }
-            val title = J.str(tx, "listingTitle").ifEmpty { getString(R.string.listing_fallback, J.lng(tx, "listingId")) }
-            box.addView(
-                TextView(this).apply {
-                    text = title
-                    textSize = 15f
-                    setTypeface(typeface, android.graphics.Typeface.BOLD)
-                    setOnClickListener { DetailActivity.open(this@DealsActivity, J.lng(tx, "listingId")) }
-                },
-            )
-            box.addView(
-                TextView(this).apply {
-                    val side = if (J.str(tx, "role") == "buyer") getString(R.string.buy) else getString(R.string.sell)
-                    text = "$side · ${J.price(J.lng(tx, "priceCzk"))} · ${statusLabel(tx)}"
-                    textSize = 13f
-                },
-            )
-
-            val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            when {
-                J.str(tx, "status") == "reserved" -> {
-                    actions.addView(
-                        action(R.string.confirm_deal) {
-                            act(client.api().complete(J.lng(tx, "id")), getString(R.string.deal_done))
-                        },
-                    )
-                    actions.addView(
-                        action(R.string.cancel_reservation) {
-                            act(client.api().cancel(J.lng(tx, "id")), getString(R.string.reservation_cancelled))
-                        },
-                    )
-                }
-                J.str(tx, "status") == "completed" && J.str(tx, "role") == "buyer" && !J.bool(tx, "hasReview") -> {
-                    actions.addView(action(R.string.review_seller) { askForReview(J.lng(tx, "id")) })
-                }
-            }
-            // Právo odstoupení kupujícího u obchodníka do 14 dnů od dokončení.
-            if (J.str(tx, "status") == "completed" && J.str(tx, "role") == "buyer" && J.str(tx, "sellerType") == "trader") {
-                actions.addView(action(R.string.withdraw) { confirmWithdrawal(J.lng(tx, "id")) })
-            }
-            if (actions.childCount > 0) box.addView(actions)
-            list.addView(box)
+            list.addView(transactionCard(tx))
         }
     }
 
-    private fun statusLabel(tx: JsonObject): String {
+    private fun transactionCard(tx: JsonObject): View {
+        val dp = { v: Int -> Widgets.dp(this, v) }
+        val txId = J.lng(tx, "id")
         val status = J.str(tx, "status")
-        return getString(
-            when (status) {
-                "reserved" -> R.string.st_reserved
-                "completed" -> R.string.st_completed
-                "cancelled" -> R.string.st_cancelled
-                "withdrawn" -> R.string.st_withdrawn
-                else -> R.string.st_reserved
-            },
-        )
-    }
-
-    private fun action(label: Int, onClick: () -> Unit): Button =
-        Button(this).apply {
-            text = getString(label)
-            setOnClickListener { onClick() }
+        val txRole = J.str(tx, "role")
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = ContextCompat.getDrawable(this@DealsActivity, R.drawable.bg_card)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { bottomMargin = dp(10) }
         }
 
-    private fun act(call: retrofit2.Call<JsonObject>, success: String) {
-        call.enqueue(
-            object : Ui<JsonObject>(this, "Akce selhala") {
-                override fun ok(body: JsonObject) {
-                    Toast.makeText(this@DealsActivity, success, Toast.LENGTH_SHORT).show()
-                    load()
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.TOP
+        }
+        val left = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val title = Widgets.tv(
+            this,
+            J.str(tx, "listingTitle").ifEmpty { getString(R.string.listing_fallback, J.lng(tx, "listingId")) },
+            15f, R.color.text_primary, true,
+        )
+        title.setOnClickListener { DetailActivity.open(this, J.lng(tx, "listingId")) }
+        left.addView(title)
+        val meta = buildString {
+            append(if (txRole == "buyer") "Nákup" else "Prodej")
+            append(" · ").append(J.price(J.lng(tx, "priceCzk")))
+            val completed = J.str(tx, "completedAt")
+            if (completed.isNotBlank()) append(" · dokončeno ${Dates.day(completed)}")
+        }
+        left.addView(Widgets.tv(this, meta, 12f, R.color.text_muted).apply {
+            setPadding(0, dp(2), 0, 0)
+        })
+        top.addView(left, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+            marginEnd = dp(8)
+        })
+
+        val statusLabel = when (status) {
+            "reserved" -> "Rezervováno"
+            "completed" -> "Dokončeno"
+            "cancelled" -> "Zrušeno"
+            "withdrawn" -> "Odstoupeno od smlouvy"
+            else -> status
+        }
+        val (bgRes, fgRes) = Widgets.statusTone(status)
+        val statusBadge = Widgets.badge(this, statusLabel, bgRes, fgRes)
+        top.addView(statusBadge)
+        card.addView(top)
+
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(8) }
+        }
+
+        fun addActionRow(vararg buttons: MaterialButton) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = dp(6) }
+            }
+            buttons.forEachIndexed { index, button ->
+                button.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (index > 0) marginStart = dp(6)
                 }
-            },
-        )
+                row.addView(button)
+            }
+            actions.addView(row)
+        }
+
+        if (status == "reserved") {
+            val confirm = Widgets.button(
+                this,
+                if (txRole == "seller") "Potvrdit prodej" else "Potvrdit předání",
+                Widgets.Btn.PRIMARY, small = true,
+            )
+            confirm.setOnClickListener {
+                act(client.api().complete(txId), "Obchod dokončen.")
+            }
+            val cancel = Widgets.button(this, "Zrušit rezervaci", Widgets.Btn.OUTLINE_GRAY, small = true)
+            cancel.setOnClickListener {
+                act(client.api().cancel(txId), "Rezervace zrušena.")
+            }
+            addActionRow(confirm, cancel)
+        }
+
+        val hasReview = J.bool(tx, "hasReview")
+        if (txRole == "buyer" && status == "completed" && !hasReview) {
+            val review = Widgets.button(this, "⭐ Ohodnotit prodejce", Widgets.Btn.OUTLINE, small = true)
+            review.setOnClickListener {
+                reviewFor = if (reviewFor == txId) null else txId
+                reviewStars = 5
+                renderList()
+            }
+            addActionRow(review)
+        }
+
+        if (hasReview) {
+            val done = Widgets.tv(this, "✓ obchod ohodnocen", 12f, R.color.green)
+            done.layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(6) }
+            actions.addView(done)
+        }
+
+        val right = rights[txId]
+        if (right != null && J.bool(right, "eligible")) {
+            val deadline = Dates.day(J.str(right, "deadline"))
+            val withdrawBtn = Widgets.button(this, "Odstoupit od smlouvy (do $deadline)", Widgets.Btn.OUTLINE_AMBER, small = true)
+            withdrawBtn.layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(6) }
+            withdrawBtn.setOnClickListener { confirmWithdraw(txId) }
+            actions.addView(withdrawBtn)
+        }
+        if (right != null && J.bool(right, "applies") && !J.bool(right, "eligible") && status == "completed") {
+            val note = Widgets.tv(this, J.str(right, "explanationCs"), 12f, R.color.text_muted)
+            note.layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(6) }
+            actions.addView(note)
+        }
+        card.addView(actions)
+
+        if (reviewFor == txId) {
+            card.addView(reviewPanel(tx))
+        }
+        return card
     }
 
-    private fun askForReview(txId: Long) {
-        val input = EditText(this).apply {
-            hint = getString(R.string.review_hint)
-            minLines = 3
-        }
-        val stars = EditText(this).apply {
-            hint = getString(R.string.stars_hint)
-            inputType = android.text.InputType.TYPE_CLASS_NUMBER
-        }
+    private fun reviewPanel(tx: JsonObject): View {
+        val dp = { v: Int -> Widgets.dp(this, v) }
+        val txId = J.lng(tx, "id")
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(32, 0, 32, 0)
-            addView(stars)
-            addView(input)
+            background = ContextCompat.getDrawable(this@DealsActivity, R.drawable.bg_box_gray_bg)
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(8) }
         }
-        AlertDialog.Builder(this)
-            .setTitle(R.string.review_seller)
-            .setView(box)
-            .setPositiveButton(R.string.send) { _, _ ->
-                val rating = stars.text.toString().trim().toIntOrNull()
-                val text = input.text.toString().trim()
-                when {
-                    rating == null || rating !in 1..5 ->
-                        Toast.makeText(this, R.string.stars_invalid, Toast.LENGTH_LONG).show()
-                    text.isEmpty() ->
-                        Toast.makeText(this, R.string.review_text_required, Toast.LENGTH_LONG).show()
-                    else -> act(
-                        client.api().review(txId, mapOf("rating" to rating, "text" to text)),
-                        getString(R.string.review_sent),
-                    )
+        box.addView(Widgets.tv(this, "Ohodnotit prodejce", 14f, R.color.text_primary, true))
+
+        val starsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(4), 0, 0)
+        }
+        val starViews = ArrayList<TextView>()
+        fun paintStars() {
+            starViews.forEachIndexed { idx, star ->
+                star.setTextColor(ContextCompat.getColor(this, if (idx + 1 <= reviewStars) R.color.amber else R.color.border))
+            }
+        }
+        for (n in 1..5) {
+            val star = TextView(this).apply {
+                text = "★"
+                textSize = 28f
+                setPadding(0, 0, dp(6), 0)
+                contentDescription = "$n hvězdiček"
+                setOnClickListener {
+                    reviewStars = n
+                    paintStars()
                 }
             }
-            .setNegativeButton(android.R.string.cancel, null)
+            starViews.add(star)
+            starsRow.addView(star)
+        }
+        paintStars()
+        box.addView(starsRow)
+
+        val input = EditText(this).apply {
+            hint = "Jaký byl obchod? (rychlost, férovost, stav zboží)"
+            textSize = 13f
+            minLines = 3
+            gravity = Gravity.TOP
+            background = ContextCompat.getDrawable(this@DealsActivity, R.drawable.bg_input)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(6) }
+        }
+        box.addView(input)
+
+        val buttons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(8) }
+        }
+        val send = Widgets.button(this, "Odeslat recenzi", Widgets.Btn.NAVY, small = true)
+        val cancel = Widgets.button(this, "Zrušit", Widgets.Btn.OUTLINE_GRAY, small = true)
+        send.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+            marginEnd = dp(6)
+        }
+        cancel.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        send.setOnClickListener {
+            val text = input.text.toString().trim()
+            if (text.isEmpty()) {
+                showError("Text recenze je povinný.")
+                return@setOnClickListener
+            }
+            send.isEnabled = false
+            client.api().review(txId, mapOf("rating" to reviewStars, "text" to text)).enqueue(
+                object : Ui<JsonObject>(this, "Recenze se nepodařila odeslat") {
+                    override fun settle() {
+                        send.isEnabled = true
+                    }
+
+                    override fun ok(body: JsonObject) {
+                        msg.text = "Recenze odeslána."
+                        msg.visibility = View.VISIBLE
+                        err.visibility = View.GONE
+                        val sellerId = J.lng(tx, "sellerId")
+                        if (sellerId > 0) SellerInfoCache.bust(sellerId)
+                        reviewFor = null
+                        load()
+                    }
+
+                    override fun httpError(response: Response<JsonObject>) {
+                        showError(J.errMsg(response, "Recenze se nepodařila odeslat"))
+                    }
+                },
+            )
+        }
+        cancel.setOnClickListener {
+            reviewFor = null
+            renderList()
+        }
+        buttons.addView(send)
+        buttons.addView(cancel)
+        box.addView(buttons)
+        return box
+    }
+
+    private fun act(call: Call<JsonObject>, success: String) {
+        err.visibility = View.GONE
+        msg.visibility = View.GONE
+        call.enqueue(object : Ui<JsonObject>(this, "Akce selhala") {
+            override fun ok(body: JsonObject) {
+                msg.text = success
+                msg.visibility = View.VISIBLE
+                load()
+            }
+
+            override fun httpError(response: Response<JsonObject>) {
+                showError(J.errMsg(response, "Akce selhala"))
+            }
+        })
+    }
+
+    private fun confirmWithdraw(txId: Long) {
+        val dp = { v: Int -> Widgets.dp(this, v) }
+        val input = EditText(this).apply {
+            hint = "Důvod (nepovinné)"
+            textSize = 14f
+            minLines = 3
+            gravity = Gravity.TOP
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            background = ContextCompat.getDrawable(this@DealsActivity, R.drawable.bg_input)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            maxLines = 6
+        }
+        val wrapper = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(Widgets.label(this@DealsActivity, "Důvod (nepovinné)"))
+            addView(input)
+        }
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle("Odstoupit od smlouvy?")
+            .setMessage("Obchod bude označen jako odstoupený a inzerát se vrátí do nabídky. Důvod je nepovinný.")
+            .setView(wrapper)
+            .setPositiveButton("Odstoupit od smlouvy") { _, _ ->
+                val body = LinkedHashMap<String, String>()
+                val reason = input.text.toString().trim()
+                if (reason.isNotEmpty()) body["reason"] = reason
+                act(client.api().withdraw(txId, body), "Odstoupení zaznamenáno. Prodejce byl informován.")
+            }
+            .setNegativeButton("Zrušit", null)
             .show()
     }
 
-    /** Nejdřív ověříme, zda je právo skutečně uplatnitelné, pak se zeptáme na důvod. */
-    private fun confirmWithdrawal(txId: Long) {
-        client.api().withdrawalRights(txId).enqueue(
-            object : Ui<JsonObject>(this, "Právo na odstoupení se nepodařilo ověřit") {
-                override fun ok(body: JsonObject) {
-                    if (!J.bool(body, "eligible")) {
-                        Toast.makeText(
-                            this@DealsActivity,
-                            J.str(body, "explanationCs").ifEmpty { getString(R.string.withdrawal_not_applies) },
-                            Toast.LENGTH_LONG,
-                        ).show()
-                        return
-                    }
-                    val reason = EditText(this@DealsActivity).apply {
-                        hint = getString(R.string.withdrawal_reason_hint)
-                    }
-                    AlertDialog.Builder(this@DealsActivity)
-                        .setTitle(getString(R.string.withdraw))
-                        .setMessage(J.str(body, "explanationCs"))
-                        .setView(reason)
-                        .setPositiveButton(R.string.confirm_withdrawal) { _, _ ->
-                            act(
-                                client.api().withdraw(txId, mapOf("reason" to reason.text.toString())),
-                                getString(R.string.withdrawn_done),
-                            )
-                        }
-                        .setNegativeButton(android.R.string.cancel, null)
-                        .show()
-                }
-            },
-        )
+    private fun showError(message: String) {
+        err.text = message
+        err.visibility = View.VISIBLE
+        msg.visibility = View.GONE
     }
 
     companion object {
-        private val ROLES = arrayOf("all", "buyer", "seller")
-
         fun open(ctx: Context) {
             ctx.startActivity(Intent(ctx, DealsActivity::class.java))
         }

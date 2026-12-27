@@ -119,7 +119,34 @@ class GalleryLightboxDialog : DialogFragment() {
 
         counter.text = if (imageUrls.isNotEmpty()) "${startIndex + 1} / ${imageUrls.size}" else "0 / 0"
 
+        fun arrow(symbol: String, description: String, gravityValue: Int, onClick: () -> Unit): TextView =
+            TextView(requireContext()).apply {
+                text = symbol
+                textSize = 34f
+                gravity = Gravity.CENTER
+                setTextColor(0xFFFFFFFF.toInt())
+                setBackgroundColor(0x55000000)
+                contentDescription = description
+                layoutParams = FrameLayout.LayoutParams(96, 140, gravityValue).apply {
+                    setMargins(12, 0, 12, 0)
+                }
+                setOnClickListener { onClick() }
+            }
+
+        val prev = arrow("‹", "Předchozí", Gravity.CENTER_VERTICAL or Gravity.START) {
+            if (imageUrls.isNotEmpty()) pager.setCurrentItem((pager.currentItem - 1 + imageUrls.size) % imageUrls.size, true)
+        }
+        val next = arrow("›", "Další", Gravity.CENTER_VERTICAL or Gravity.END) {
+            if (imageUrls.isNotEmpty()) pager.setCurrentItem((pager.currentItem + 1) % imageUrls.size, true)
+        }
+        if (imageUrls.size <= 1) {
+            prev.visibility = View.GONE
+            next.visibility = View.GONE
+        }
+
         root.addView(pager)
+        root.addView(prev)
+        root.addView(next)
         root.addView(counter)
         root.addView(closeBtn)
         return root

@@ -25,6 +25,17 @@ object Validate {
         }
     }
 
+    /** Jméno a příjmení — stejné pravidlo jako web `vPersonName`. */
+    fun personName(label: String, value: String): String {
+        val v = value.trim()
+        return when {
+            v.isEmpty() -> "$label je povinné."
+            v.length < 2 -> "$label je příliš krátké."
+            !PERSON_NAME.matches(v) -> "$label smí obsahovat jen písmena, mezery a pomlčky."
+            else -> ""
+        }
+    }
+
     fun title(value: String): String {
         val v = value.trim()
         return when {
@@ -46,9 +57,14 @@ object Validate {
     fun price(value: String): String {
         if (value.isBlank()) return "Cena je povinná."
         val n = value.trim().toIntOrNull() ?: return "Cena musí být celé číslo v Kč."
-        if (n < 1) return "Cena musí být alespoň 1 Kč."
+        if (n <= 0) return "Cena musí být celé kladné číslo v Kč."
+        if (n > 100_000_000) return "Cena je nereálně vysoká."
         return ""
     }
+
+    /** Kategorie / stav musí být vybrané (první položka spinneru je prázdná). */
+    fun requiredChoice(label: String, value: String): String =
+        if (value.isBlank()) "$label je povinné." else ""
 
     fun city(value: String): String =
         if (value.trim().length < 2) "Zadejte město." else ""
@@ -110,6 +126,7 @@ object Validate {
     }
 
     private val EMAIL = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$")
+    private val PERSON_NAME = Regex("^[A-Za-zÁČĎÉĚÍŇÓŘŠŤÚŮÝŽáčďéěíňóřšťúůýž'’\\- ]+$")
     private val POSTAL = Regex("^\\d{3} ?\\d{2}$")
     private val IBAN_FORMAT = Regex("^[A-Z]{2}\\d{2}[A-Z0-9]{11,30}$")
 }
