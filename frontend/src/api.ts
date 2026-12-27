@@ -1,3 +1,4 @@
+import { formatCzk } from "./money";
 import type {
   AdminUser, ApiErrorBody, AuditEntry, AuthResponse, Badges, ChatMessage, Conversation,
   ConversationSummary,
@@ -370,7 +371,7 @@ export async function fetchListingImageUrl(
   return URL.createObjectURL(await res.blob());
 }
 
-export const fmtPrice = (n: number): string => `${Number(n).toLocaleString("cs-CZ")} Kč`;
+export const fmtPrice = (n: number): string => formatCzk(n);
 
 export const fmtDate = (iso: string | null | undefined): string =>
   iso ? new Date(iso).toLocaleString("cs-CZ") : "—";

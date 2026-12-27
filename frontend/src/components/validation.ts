@@ -1,4 +1,5 @@
 /** Validace formulářů s českými hláškami. Každý validátor: (hodnota) => textChyby | "". */
+import { normalizeCzkInput, PRICE_MAX, PRICE_MIN } from "../money";
 
 /** Vyžaduje vyplněnou hodnotu. */
 export const vRequired = (label = "Pole") => (v: unknown): string =>
@@ -23,12 +24,21 @@ export const vPersonName = (label: string) => (v: unknown): string => {
 };
 
 export const vPrice = (v: unknown): string => {
-  if (String(v ?? "").trim() === "") return "Cena je povinná.";
-  const n = Number(v);
-  if (!Number.isInteger(n) || n <= 0) return "Cena musí být celé kladné číslo v Kč.";
-  if (n > 100_000_000) return "Cena je nereálně vysoká.";
+  const raw = String(v ?? "").trim();
+  if (raw === "") return "Cena je povinná.";
+  if (raw.startsWith("-")) return "Cena musí být alespoň 0,01 Kč.";
+  const normalized = normalizeCzkInput(raw);
+  if (normalized == null)
+    return "Cena musí být číslo s nejvýš 2 desetinnými místy (např. 1999,90).";
+  const n = Number(normalized);
+  if (!Number.isFinite(n) || n < PRICE_MIN) return "Cena musí být alespoň 0,01 Kč.";
+  if (n > PRICE_MAX) return "Cena může být nejvýš 100 000 000 Kč.";
   return "";
 };
+
+/** Volitelná cena (filtr vyhledávání): prázdná hodnota je platná. */
+export const vOptionalPrice = (v: unknown): string =>
+  String(v ?? "").trim() === "" ? "" : vPrice(v);
 
 /** IBAN: obecný formát + kontrolní součet mod-97. český IBAN = CZ + 22 číslic. */
 export function ibanCompact(s: unknown): string {

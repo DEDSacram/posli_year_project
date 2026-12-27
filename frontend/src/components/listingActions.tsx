@@ -1,6 +1,6 @@
 import { useCallback, useState, type ReactElement } from "react";
 import { useNavigate } from "react-router-dom";
-import { api } from "../api";
+import { api, fmtPrice } from "../api";
 import { useAuth } from "../auth";
 import type { Listing } from "../types";
 import QuickView from "./QuickView";
@@ -11,11 +11,11 @@ export const INTEREST_TEMPLATE =
   "Dobrý den, mám o vaši nabídku zájem. Je ještě dostupná?";
 
 export const reserveMessage = (item: Listing, txId: number): string =>
-  `✅ Rezervuji „${item.title}“ za ${Number(item.priceCzk).toLocaleString("cs-CZ")} Kč ` +
+  `✅ Rezervuji „${item.title}“ za ${fmtPrice(item.priceCzk)} ` +
   `(rezervace #${txId}). Domluvme si předání.`;
 
 export const offerMessage = (item: Listing, price: number): string =>
-  `💰 Nabízím ${Number(price).toLocaleString("cs-CZ")} Kč za „${item.title}“. Platí?`;
+  `💰 Nabízím ${fmtPrice(price)} za „${item.title}“. Platí?`;
 
 /**
  * „Koupit nyní“ — rezervuje inzerát a otevře chat s předvyplněnou zprávou,

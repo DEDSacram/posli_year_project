@@ -19,6 +19,9 @@ interface FieldProps {
   rows?: number;
   autoComplete?: string;
   min?: number;
+  max?: number;
+  step?: number | string;
+  inputMode?: "text" | "decimal" | "numeric";
   maxLength?: number;
   disabled?: boolean;
 }
@@ -30,7 +33,7 @@ interface FieldProps {
 export default function Field({
   label, value, onChange, validate, placeholder, type = "text",
   required = false, hint = "", textarea = false, rows = 3,
-  autoComplete, min, maxLength, disabled,
+  autoComplete, min, max, step, inputMode, maxLength, disabled,
 }: FieldProps): ReactElement {
   const [touched, setTouched] = useState(false);
   const uid = useId();
@@ -75,6 +78,9 @@ export default function Field({
       placeholder={placeholder}
       autoComplete={autoComplete}
       min={min}
+      max={max}
+      step={step}
+      inputMode={inputMode}
       maxLength={maxLength}
       disabled={disabled}
       onChange={(e) => onChange(e.target.value)}

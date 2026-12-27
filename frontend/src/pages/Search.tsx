@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent, type ReactElement, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../api";
+import { normalizeCzkInput, parseCzkInput } from "../money";
+import { vOptionalPrice } from "../components/validation";
 import type { Listing } from "../types";
 import ListingCard from "../components/ListingCard";
 import { DistanceFilter } from "../components/widgets";
@@ -76,8 +78,10 @@ export default function Search({ beforeResults }: { beforeResults?: ReactNode })
       const qv = f.q.trim();
       if (qv) p.set("q", qv);
       if (f.category) p.set("category", f.category);
-      if (f.minPrice) p.set("minPrice", f.minPrice);
-      if (f.maxPrice) p.set("maxPrice", f.maxPrice);
+      const min = f.minPrice.trim() ? normalizeCzkInput(f.minPrice) : null;
+      const max = f.maxPrice.trim() ? normalizeCzkInput(f.maxPrice) : null;
+      if (min) p.set("minPrice", min);
+      if (max) p.set("maxPrice", max);
       if (f.sort) p.set("sort", f.sort);
       if (f.geo.lat && f.geo.lon) {
         p.set("lat", f.geo.lat);
@@ -111,6 +115,22 @@ export default function Search({ beforeResults }: { beforeResults?: ReactNode })
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    const minErr = vOptionalPrice(minPrice);
+    if (minErr) {
+      setError(`Cena od: ${minErr}`);
+      return;
+    }
+    const maxErr = vOptionalPrice(maxPrice);
+    if (maxErr) {
+      setError(`Cena do: ${maxErr}`);
+      return;
+    }
+    const minN = parseCzkInput(minPrice);
+    const maxN = parseCzkInput(maxPrice);
+    if (minN != null && maxN != null && minN > maxN) {
+      setError("Cena od nesmí být vyšší než cena do.");
+      return;
+    }
     const next: Record<string, string> = {};
     if (q.trim()) next.q = q.trim();
     if (category) next.category = category;
@@ -188,20 +208,24 @@ export default function Search({ beforeResults }: { beforeResults?: ReactNode })
           <label className="text-sm flex flex-col gap-1">
             <span className="h-5 leading-5">Cena od</span>
             <input
-              type="number"
+              type="text"
+              inputMode="decimal"
               value={minPrice}
               onChange={(e) => setMinPrice(e.target.value)}
-              className="w-24 h-9 border border-gray-300 rounded px-2 text-sm"
+              placeholder="např. 100,50"
+              className="w-28 h-9 border border-gray-300 rounded px-2 text-sm"
             />
             <span className="h-4" aria-hidden="true" />
           </label>
           <label className="text-sm flex flex-col gap-1">
             <span className="h-5 leading-5">Cena do</span>
             <input
-              type="number"
+              type="text"
+              inputMode="decimal"
               value={maxPrice}
               onChange={(e) => setMaxPrice(e.target.value)}
-              className="w-24 h-9 border border-gray-300 rounded px-2 text-sm"
+              placeholder="např. 2500"
+              className="w-28 h-9 border border-gray-300 rounded px-2 text-sm"
             />
             <span className="h-4" aria-hidden="true" />
           </label>

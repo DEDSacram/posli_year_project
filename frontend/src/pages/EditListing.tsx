@@ -3,6 +3,7 @@ import {
 } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
+import { formatCzkInput, parseCzkInput } from "../money";
 import { ConfirmDialog } from "../components/Dialogs";
 import { useAuth } from "../auth";
 import { useAlerts } from "../alerts";
@@ -75,7 +76,7 @@ export default function EditListing(): ReactElement {
         setForm({
           title: d.title,
           description: d.description,
-          priceCzk: String(d.priceCzk ?? ""),
+          priceCzk: formatCzkInput(d.priceCzk),
           category: d.category,
           condition: d.condition,
           city: d.city,
@@ -114,7 +115,7 @@ export default function EditListing(): ReactElement {
       const body: ListingPayload = {
         title: form.title.trim(),
         description: form.description.trim(),
-        priceCzk: Number(form.priceCzk),
+        priceCzk: parseCzkInput(form.priceCzk) ?? 0,
         category: form.category.trim(),
         condition: form.condition.trim(),
         city: form.city.trim(),
@@ -182,12 +183,13 @@ export default function EditListing(): ReactElement {
           <Field
             label="Cena (Kč)"
             required
-            type="number"
-            min={1}
+            type="text"
+            inputMode="decimal"
             value={form.priceCzk}
             onChange={(v) => set("priceCzk", v)}
             validate={rules.priceCzk}
-            placeholder="např. 3500"
+            placeholder="např. 1999,90"
+            hint="Až 2 desetinná místa (haléře), např. 1999,90."
           />
           <SelectField
             label="Kategorie"

@@ -3,6 +3,7 @@ import {
 } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, fmtPrice, type ApiError } from "../api";
+import { formatCzkInput, parseCzkInput } from "../money";
 import { useAuth } from "../auth";
 import type { ListingPayload } from "../types";
 import Field, { SelectField, validateForm } from "../components/Field";
@@ -72,7 +73,7 @@ function toPayload(form: SellForm): ListingPayload {
   const body: ListingPayload = {
     title: form.title.trim(),
     description: form.description.trim(),
-    priceCzk: Number(form.priceCzk),
+    priceCzk: parseCzkInput(form.priceCzk) ?? 0,
     category: form.category.trim(),
     condition: form.condition.trim(),
     city: form.city.trim(),
@@ -119,7 +120,7 @@ export default function Sell(): ReactElement {
         setForm({
           title: `${d.title} (kopie)`,
           description: d.description,
-          priceCzk: String(d.priceCzk ?? ""),
+          priceCzk: formatCzkInput(d.priceCzk),
           category: d.category,
           condition: d.condition,
           city: d.city,
@@ -381,12 +382,13 @@ export default function Sell(): ReactElement {
           <Field
             label="Cena (Kč)"
             required
-            type="number"
-            min={1}
+            type="text"
+            inputMode="decimal"
             value={form.priceCzk}
             onChange={(v) => set("priceCzk", v)}
             validate={rules.priceCzk}
-            placeholder="např. 3500"
+            placeholder="např. 1999,90"
+            hint="Až 2 desetinná místa (haléře), např. 1999,90."
           />
           <SelectField
             label="Kategorie"

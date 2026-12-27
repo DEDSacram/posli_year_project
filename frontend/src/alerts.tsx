@@ -2,7 +2,7 @@ import {
   createContext, useCallback, useContext, useEffect, useRef, useState,
   type ReactNode,
 } from "react";
-import { api } from "./api";
+import { api, fmtPrice } from "./api";
 import type { ConversationSummary, Notification } from "./types";
 
 /** Nepřečtená upozornění (zlevnění uložených inzerátů) a nepřečtené chaty. */
@@ -159,7 +159,7 @@ export function AlertsProvider({
       title: n.title,
       subtitle:
         n.oldPriceCzk != null && n.newPriceCzk != null
-          ? `Cena klesla z ${n.oldPriceCzk} Kč na ${n.newPriceCzk} Kč`
+          ? `Cena klesla z ${fmtPrice(n.oldPriceCzk)} na ${fmtPrice(n.newPriceCzk)}`
           : undefined,
       href: `/inzerat/${n.listingId}`,
     })),

@@ -4,6 +4,7 @@ import {
 import { useFocusTrap } from "../components/useFocusTrap";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, fmtPrice, imageUrl } from "../api";
+import { parseCzkInput, PRICE_MIN } from "../money";
 import { toast, toastError } from "../components/toast";
 import { ConfirmDialog } from "../components/Dialogs";
 import { useAuth } from "../auth";
@@ -180,9 +181,9 @@ export default function ListingDetail(): ReactElement {
   /** Nabídnout cenu: konverzace + zpráva s nabízenou částkou. */
   const makeOffer = async () => {
     if (!guard()) return;
-    const price = Math.round(Number(offerPrice.replace(/\s/g, "")));
-    if (!Number.isFinite(price) || price < 1) {
-      toast("Zadejte nabízenou cenu v Kč.", "error");
+    const price = parseCzkInput(offerPrice);
+    if (price == null || price < PRICE_MIN) {
+      toast("Zadejte nabízenou cenu v Kč (např. 1999,90).", "error");
       return;
     }
     setOfferBusy(true);
@@ -369,9 +370,9 @@ export default function ListingDetail(): ReactElement {
                         void makeOffer();
                       }
                     }}
-                    type="number"
-                    min={1}
-                    placeholder="Vaše nabídka (Kč)"
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="Vaše nabídka (Kč), např. 1999,90"
                     className="flex-1 min-w-0 border border-gray-300 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-navy"
                   />
                   <button

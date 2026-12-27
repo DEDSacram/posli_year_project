@@ -33,12 +33,25 @@ describe("vDob", () => {
 });
 
 describe("vPrice / vEmail", () => {
-  it("cena musí být celé kladné číslo do 100M", () => {
+  it("cena v Kč s až 2 desetinnými místy v rozsahu 0,01–100 000 000", () => {
     expect(vPrice(100)).toBe("");
+    expect(vPrice("1999,90")).toBe("");
+    expect(vPrice("1999.9")).toBe("");
+    expect(vPrice("0.01")).toBe("");
+    expect(vPrice("100000000")).toBe("");
+    expect(vPrice("100 000 000,00")).toBe("");
+    expect(vPrice("")).not.toBe("");
     expect(vPrice(0)).not.toBe("");
+    expect(vPrice("0.00")).not.toBe("");
     expect(vPrice(-5)).not.toBe("");
-    expect(vPrice(100.5)).not.toBe("");
+    expect(vPrice("100.5")).toBe("");
+    expect(vPrice("100.50")).toBe("");
+    expect(vPrice("100.501")).not.toBe("");
+    expect(vPrice("1.234")).not.toBe("");
+    expect(vPrice("0,001")).not.toBe("");
+    expect(vPrice("abc")).not.toBe("");
     expect(vPrice(100_000_001)).not.toBe("");
+    expect(vPrice("100000000.01")).not.toBe("");
   });
 
   it("e-mail musí mít platný tvar", () => {
