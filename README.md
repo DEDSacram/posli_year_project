@@ -422,6 +422,7 @@ smazání účtu ho zneplatní okamžitě (viz kapitola Architektura, tabulka Be
 | GET | `/users/{id}/badges` | Odznaky prodejce — viz níže |
 | GET | `/users/{id}/rating` | `{average, count}` průměrné hodnocení |
 | GET | `/users/{id}/reviews` | Viditelné recenze (kurzor, limit) |
+| GET | `/users/me/seller-info` | Vlastní daňový profil pro předvyplnění formuláře (AES-GCM) |
 | PATCH | `/users/me/seller-info` | Uloží daňový profil (AES-GCM) |
 | POST | `/users/me/id-document` | multipart `file` — doklad obchodníka (max 5 MB) |
 | GET | `/seller/me/dac7-status` | `{salesCount, totalAmountCzk, isReportable}` |
@@ -1242,9 +1243,11 @@ vrátí se ta samá.
 
 #### Komunikace
 
-V chatu můžete použít **rychlé odpovědi** (tlačítka nad polem): *Je to ještě
-dostupné?*, *Šla by sleva?*, *Kdy by bylo možné předání?*, *Pošlete prosím více
-fotek.*
+V chatu můžete použít **rychlé odpovědi** (tlačítka nad polem). Kupující vidí
+*Je to ještě dostupné?*, *Šla by sleva?*, *Kdy by bylo možné předání?*,
+*Pošlete prosím více fotek.*; prodejce dostane odpovídající odpovědi na běžné
+dotazy kupujících (*Ano, je stále k dispozici.*, *Děkuji za zájem, domluvme se.*
+atd.).
 
 Na kartě inzerátu vidíte počet zájemců (🔥 n× má zájem).
 
