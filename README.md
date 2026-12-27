@@ -379,7 +379,7 @@ Klienty zobrazují `messageCs` přímo.
 | 409 | `EMAIL_EXISTS` | E-mail už existuje |
 | 409 | `REVIEW_EXISTS` | Transakce už byla hodnocena |
 | 409 | `DISPUTE_OPEN` | K recenzi už je otevřená námitka |
-| 422 | `DAC7_PROFILE_REQUIRED` | Chybí daňový profil prodejce |
+| 422 | `DAC7_PROFILE_REQUIRED` | Chybí daňový profil prodejce (nad DAC7 prahem nebo obchodník) |
 | 422 | `TRADER_PROFILE_INCOMPLETE` | Obchodník nemá IČO, doklad nebo čestné prohlášení |
 | 429 | `RATE_LIMITED` | Překročen limit požadavků |
 | 500 | `INTERNAL_ERROR` | Neočekávaná chyba |
@@ -466,7 +466,7 @@ odvozuje z historie obchodů:
 
 | Metoda | Cesta | Popis |
 |---|---|---|
-| POST | `/listings` | Vložení (vyžaduje daňový profil) |
+| POST | `/listings` | Vložení (private bez profilu do prahu 30 inzerátů / 50 000 Kč ročně, nad prahem a vždy pro obchodníka vyžaduje daňový profil) |
 | GET | `/listings/{id}` | Detail inzerátu |
 | PUT | `/listings/{id}` | Úprava vlastního inzerátu |
 | DELETE | `/listings/{id}` | Soft-delete |
@@ -1190,8 +1190,12 @@ hodnocení. Níže je seznam jednotlivých obchodů s jejich stavem.
 
 #### Než začnete
 
-Pro vložení inzerátu musíte mít **vyplněný daňový profil**. Bez něj systém
-vložení odmítne a ukáže odkaz přímo do formuláře.
+Jako soukromý prodejce můžete vložit inzerát i bez daňového profilu — profil je
+povinný až ve chvíli, kdy počet vašich inzerátů vytvořených v kalendářním roce
+(včetně nového) dosáhne **30**, nebo součet jejich cen (včetně nového) dosáhne
+**50 000 Kč** (DAC7). Do počtu se započítávají i smazané inzeráty. Nad prahem
+systém vložení odmítne a ukáže odkaz přímo do formuláře. Obchodník musí mít
+daňový profil vždy.
 
 #### Vložení inzerátu
 
@@ -1519,8 +1523,9 @@ a jeho vyhotovení je v auditu.
 ### 14. Časté dotazy
 
 **Nemůžu vložit inzerát, píše „doplňte daňový profil“.**
-Vyplňte *Můj účet → Daňový profil*. Bez jména a IBANu systém nepovolí
-publikovat — jde o zákonnou povinnost.
+Vyplňte *Můj účet → Daňový profil*. Jako soukromý prodejce potřebujete profil
+ve chvíli, kdy letošní inzeráty (včetně nového) dosáhnou 30 kusů nebo 50 000 Kč;
+obchodník ho potřebuje vždy.
 
 **Obchodník: „musí mít IČO, doklad a čestné prohlášení“.**
 Jste v části pro obchodníka. IČO vyplňte v daňovém profilu, doklad nahrajte
@@ -1608,8 +1613,9 @@ na zlevnění dohromady na záložce **Více** (čítač se aktualizuje každýc
 
 #### Vložení inzerátu
 
-1. Záložka **Prodat**. Bez přihlášení přejde na přihlášení; bez vyplněného
-   daňového profilu server vložení odmítne s odkazem *→ Přejít na Daňový profil*.
+1. Záložka **Prodat**. Bez přihlášení přejde na přihlášení; nad DAC7 prahem
+   (30 letošních inzerátů nebo 50 000 Kč) server vložení odmítne s odkazem
+   *→ Přejít na Daňový profil*.
 2. **Rychlé doplnění — Google Lens** je ve výchozím stavu sbalené. Po rozbalení
    nabídne jen odkaz *Hledat přes Google Lens* (otevře Lens v novém okně) a
    vysvětlení, že fotku nahrajete tam a název/popis zkopírujete zpět. Žádný
@@ -2300,7 +2306,7 @@ Otevřeně uvádíme, co systém **neřeší**:
 
 ### 8. Shrnutí opatření
 
-**Prevence problémů:** daňový profil povinný pro vstup do systému, moderace
+**Prevence problémů:** daňový profil povinný nad DAC7 prahem (30 inzerátů / 50 000 Kč ročně, obchodník vždy), moderace
 vlastního obsahu, důvěryhodní oznamovatelé, audit každého rozhodnutí, limit
 pokusů proti zneužití, blokace účtů, šifrování osobních údajů, zálohovaný
 klíč.

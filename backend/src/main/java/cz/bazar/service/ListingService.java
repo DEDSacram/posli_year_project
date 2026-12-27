@@ -38,12 +38,13 @@ public class ListingService {
   @Transactional
   public Listing create(ListingCreate r) {
     User me = current.require();
-    sellers.requirePublishable(me);
+    BigDecimal price = PriceRules.normalize(r.priceCzk());
+    sellers.requirePublishableForNewListing(me, price);
     Listing l = new Listing();
     l.setSellerId(me.getId());
     l.setTitle(r.title().strip());
     l.setDescription(r.description().strip());
-    l.setPriceCzk(PriceRules.normalize(r.priceCzk()));
+    l.setPriceCzk(price);
     l.setCategory(r.category());
     l.setConditionValue(r.condition());
     l.setCity(r.city());
@@ -77,6 +78,7 @@ public class ListingService {
     if (r.priceCzk() != null) {
       BigDecimal newPrice = PriceRules.normalize(r.priceCzk());
       BigDecimal oldPrice = l.getPriceCzk();
+      sellers.requirePublishableForListingUpdate(me, oldPrice, l.getCreatedAt(), newPrice);
       l.setPriceCzk(newPrice);
       // Upozornění na zlevnění těm, kdo mají inzerát v oblíbených (jen při poklesu ceny).
       if (newPrice.compareTo(oldPrice) < 0) {

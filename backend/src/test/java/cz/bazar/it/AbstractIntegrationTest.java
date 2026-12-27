@@ -175,7 +175,7 @@ public abstract class AbstractIntegrationTest {
   }
 
   /**
-   * Vyplní daňový profil, aby uživatel mohl vystavovat inzeráty (jinak 422).
+   * Vyplní daňový profil (nutný pro inzeráty nad DAC7 prahem a vždy pro obchodníka).
    * Obchodník musí mít nahraný doklad ještě před uložením profilu, proto se doklad
    * vloží jako první (bez profilu ho endpoint přijme a vytvoří minimální záznam).
    */

@@ -69,12 +69,64 @@ class CoreApiIT extends AbstractIntegrationTest {
     assertThat(res.getStatusCode().value()).isEqualTo(401);
   }
 
+  private ResponseEntity<String> createListing(String token, String title, int price) {
+    return exchange(HttpMethod.POST, "/listings", Map.of(
+        "title", title, "description", "x", "priceCzk", price,
+        "category", "Jiné", "condition", "dobrý", "city", "Praha"), token);
+  }
+
   @Test
-  void publishingRequiresSellerProfile() {
+  void privateSellerBelowThresholdPublishesWithoutProfile() {
     Account acc = registerAccount("noprof@t.cz", "private");
-    ResponseEntity<String> res = exchange(HttpMethod.POST, "/listings", Map.of(
-        "title", "Bez profilu", "description", "x", "priceCzk", 100,
-        "category", "Jiné", "condition", "dobrý", "city", "Praha"), acc.token());
+    ResponseEntity<String> res = createListing(acc.token(), "Bez profilu", 100);
+
+    assertThat(res.getStatusCode().value()).isEqualTo(201);
+  }
+
+  @Test
+  void privateSellerCrossingAmountThresholdNeedsProfile() {
+    Account acc = registerAccount("threshold@t.cz", "private");
+    assertThat(createListing(acc.token(), "Drahý", 49_900).getStatusCode().value()).isEqualTo(201);
+
+    ResponseEntity<String> res = createListing(acc.token(), "Přes práh", 100);
+
+    assertThat(res.getStatusCode().value()).isEqualTo(422);
+    assertThat(body(res).get("code").asText()).isEqualTo("DAC7_PROFILE_REQUIRED");
+  }
+
+  @Test
+  void deletedListingStillCountsTowardsDac7Threshold() {
+    Account acc = registerAccount("deleted-count@t.cz", "private");
+    long id = body(createListing(acc.token(), "Drahý", 49_900)).get("id").asLong();
+    exchange(HttpMethod.DELETE, "/listings/" + id, null, acc.token());
+
+    ResponseEntity<String> res = createListing(acc.token(), "Přes práh", 100);
+
+    assertThat(res.getStatusCode().value()).isEqualTo(422);
+    assertThat(body(res).get("code").asText()).isEqualTo("DAC7_PROFILE_REQUIRED");
+  }
+
+  @Test
+  void priceUpdateAboveThresholdNeedsProfile() {
+    Account acc = registerAccount("price-update@t.cz", "private");
+    long id = body(createListing(acc.token(), "Levný", 1_000)).get("id").asLong();
+
+    ResponseEntity<String> res = exchange(HttpMethod.PUT, "/listings/" + id,
+        Map.of("priceCzk", 50_000), acc.token());
+
+    assertThat(res.getStatusCode().value()).isEqualTo(422);
+    assertThat(body(res).get("code").asText()).isEqualTo("DAC7_PROFILE_REQUIRED");
+  }
+
+  @Test
+  void countingReachingThresholdNeedsProfile() {
+    Account acc = registerAccount("count-threshold@t.cz", "private");
+    for (int i = 0; i < 29; i++) {
+      assertThat(createListing(acc.token(), "Inzerát " + i, 100).getStatusCode().value())
+          .isEqualTo(201);
+    }
+
+    ResponseEntity<String> res = createListing(acc.token(), "Třicátý", 100);
 
     assertThat(res.getStatusCode().value()).isEqualTo(422);
     assertThat(body(res).get("code").asText()).isEqualTo("DAC7_PROFILE_REQUIRED");

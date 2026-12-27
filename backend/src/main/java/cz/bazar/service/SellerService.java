@@ -6,6 +6,7 @@ import cz.bazar.domain.SellerTaxProfile;
 import cz.bazar.domain.User;
 import cz.bazar.dto.Dtos.*;
 import cz.bazar.exception.ApiException;
+import cz.bazar.repository.ListingRepository;
 import cz.bazar.repository.SaleTransactionRepository;
 import cz.bazar.repository.SellerTaxProfileRepository;
 import cz.bazar.repository.UserRepository;
@@ -17,6 +18,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,6 +34,7 @@ public class SellerService {
   private final SellerTaxProfileRepository profiles;
   private final UserRepository users;
   private final SaleTransactionRepository transactions;
+  private final ListingRepository listingRepo;
   private final EnvelopeCryptoService crypto;
   private final CurrentUserService current;
   private final AuditService audit;
@@ -240,9 +243,13 @@ public class SellerService {
     if (!zip.matches("\\d{3,10}")) {
       throw ApiException.badRequest("INVALID_ZIP", "PSČ má obsahovat číslice (např. 110 00).");
     }
-    SellerTaxProfile p = profiles.findById(me.getId()).orElseThrow(() ->
-        ApiException.unprocessable("DAC7_PROFILE_REQUIRED",
-            "Nejdřív vyplňte daňový profil v sekci Můj účet, pak si do něj můžete ukládat polohu."));
+    // Profil smí vzniknout i před vyplněním DAC7 údajů (poloha se ukládá i prodejcům
+    // pod prahem, kteří daňový profil zatím nepotřebují).
+    SellerTaxProfile p = profiles.findById(me.getId()).orElseGet(() -> {
+      SellerTaxProfile np = new SellerTaxProfile();
+      np.setUserId(me.getId());
+      return np;
+    });
     p.setCity(crypto.encrypt(city));
     p.setPostalCode(crypto.encrypt(zip));
     p.setUpdatedAt(OffsetDateTime.now());
@@ -250,14 +257,76 @@ public class SellerService {
     return myLocation();
   }
 
-  /** Blokace publikovani dle navrhu (viz README.md): bez DAC7 profilu nelze publikovat. */
-  public void requirePublishable(User seller) {
+  /**
+   * DAC7 gate při vytvoření inzerátu. Bez plateb nelze spolehlivě zjistit dokončené
+   * prodeje, proto se práh počítá z inzerátů vytvořených v aktuálním roce (včetně
+   * smazaných — soft-delete nesmí počítadlo resetovat) a z nově vkládaného inzerátu.
+   */
+  public void requirePublishableForNewListing(User seller, BigDecimal price) {
+    users.findByIdForUpdate(seller.getId());
+    YearStats base = yearStats(seller.getId(), LocalDate.now().getYear());
+    requirePublishableIfThreshold(seller,
+        reachedThreshold(base.count() + 1, base.sum().add(price)));
+  }
+
+  /**
+   * Stejný gate při úpravě ceny existujícího inzerátu. Jinak by šlo vložit levný
+   * inzerát bez profilu a cenu zvýšit dodatečně nad práh.
+   */
+  public void requirePublishableForListingUpdate(User seller, BigDecimal oldPrice,
+                                                 OffsetDateTime listingCreatedAt, BigDecimal newPrice) {
+    users.findByIdForUpdate(seller.getId());
+    int year = LocalDate.now().getYear();
+    YearStats base = yearStats(seller.getId(), year);
+    long count = base.count();
+    BigDecimal sum = base.sum();
+    boolean sameYear = listingCreatedAt != null && listingCreatedAt.getYear() == year;
+    if (sameYear) {
+      // Inzerát už je v ročním součtu zahrnutý — nahradit starou cenu novou.
+      sum = sum.subtract(nz(oldPrice));
+    } else {
+      // Inzerát z předchozího roku se po úpravě může stát letošní aktivitou.
+      count += 1;
+    }
+    sum = sum.add(newPrice);
+    requirePublishableIfThreshold(seller, reachedThreshold(count, sum));
+  }
+
+  private record YearStats(long count, BigDecimal sum) {}
+
+  /** Agregace inzerátů prodejce za kalendářní rok jedním dotazem (rozsah = index-friendly). */
+  private YearStats yearStats(Long sellerId, int year) {
+    OffsetDateTime from = LocalDate.of(year, 1, 1).atStartOfDay(ZoneId.systemDefault()).toOffsetDateTime();
+    List<Object[]> rows = listingRepo.aggregateBySellerAndPeriod(sellerId, from, from.plusYears(1));
+    if (rows == null || rows.isEmpty() || rows.get(0) == null) return new YearStats(0, BigDecimal.ZERO);
+    Object[] r = rows.get(0);
+    long count = r[0] == null ? 0 : ((Number) r[0]).longValue();
+    BigDecimal sum = nz((BigDecimal) r[1]);
+    return new YearStats(count, sum);
+  }
+
+  private static boolean reachedThreshold(long count, BigDecimal sum) {
+    return count >= DAC7_COUNT_THRESHOLD
+        || sum.compareTo(BigDecimal.valueOf(DAC7_AMOUNT_THRESHOLD_CZK)) >= 0;
+  }
+
+  private static BigDecimal nz(BigDecimal v) {
+    return v == null ? BigDecimal.ZERO : v;
+  }
+
+  /**
+   * Obchodník (DSA) musí mít kompletní profil vždy; soukromý prodejce jen při
+   * překročení DAC7 prahu. Pod prahem se profil nevyžaduje.
+   */
+  private void requirePublishableIfThreshold(User seller, boolean thresholdReached) {
+    boolean trader = "trader".equals(seller.getSellerType());
+    if (!trader && !thresholdReached) return;
     SellerTaxProfile p = profiles.findById(seller.getId()).orElse(null);
     if (p == null || !hasCompleteCoreFields(p)) {
       throw ApiException.unprocessable("DAC7_PROFILE_REQUIRED",
           "Pro publikaci doplňte daňový profil (jméno, datum narození, adresa, IBAN).");
     }
-    if ("trader".equals(seller.getSellerType())) {
+    if (trader) {
       boolean hasDoc = p.getIdDoc() != null && p.getIdDoc().length > 0;
       if (!hasRealText(p.getIco()) || !hasDoc || !p.isSelfCert()) {
         throw ApiException.unprocessable("DAC7_PROFILE_REQUIRED",

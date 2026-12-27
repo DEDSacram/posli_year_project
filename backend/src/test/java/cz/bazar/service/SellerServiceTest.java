@@ -4,6 +4,7 @@ import cz.bazar.crypto.envelope.TestSupport;
 import cz.bazar.domain.SellerTaxProfile;
 import cz.bazar.domain.User;
 import cz.bazar.exception.ApiException;
+import cz.bazar.repository.ListingRepository;
 import cz.bazar.repository.SaleTransactionRepository;
 import cz.bazar.repository.SellerTaxProfileRepository;
 import cz.bazar.repository.UserRepository;
@@ -11,7 +12,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
 
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.time.OffsetDateTime;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.*;
@@ -25,6 +28,7 @@ class SellerServiceTest {
   private UserRepository users;
   private CurrentUserService current;
   private AuditService audit;
+  private ListingRepository listingRepo;
   private SellerService service;
   private cz.bazar.crypto.envelope.EnvelopeCryptoService crypto;
 
@@ -34,9 +38,11 @@ class SellerServiceTest {
     users = mock(UserRepository.class);
     current = mock(CurrentUserService.class);
     audit = mock(AuditService.class);
+    listingRepo = mock(ListingRepository.class);
     crypto = TestSupport.newEnvelopeCrypto();
+    stubYear(0, BigDecimal.ZERO);
     service = new SellerService(profiles, users, mock(SaleTransactionRepository.class),
-        crypto, current, audit);
+        listingRepo, crypto, current, audit);
   }
 
   private User trader(Long id) {
@@ -270,26 +276,118 @@ class SellerServiceTest {
     return p;
   }
 
+  private User privateSeller(Long id) {
+    User u = trader(id);
+    u.setSellerType("private");
+    return u;
+  }
+
+  private void stubYear(long count, BigDecimal sum) {
+    when(listingRepo.aggregateBySellerAndPeriod(any(), any(), any()))
+        .thenReturn(java.util.Collections.singletonList(new Object[]{count, sum}));
+  }
+
   @Test
   void publishableRejectsLegacyPlaceholderProfile() {
-    User seller = trader(5L);
-    seller.setSellerType("private");
+    User seller = privateSeller(5L);
     SellerTaxProfile p = coreProfile(5L, "—");
     when(profiles.findById(5L)).thenReturn(Optional.of(p));
+    stubYear(29, BigDecimal.ZERO);
 
-    assertThatThrownBy(() -> service.requirePublishable(seller))
+    assertThatThrownBy(() -> service.requirePublishableForNewListing(seller, BigDecimal.valueOf(100)))
         .isInstanceOf(ApiException.class)
         .satisfies(e -> assertThat(((ApiException) e).getCode()).isEqualTo("DAC7_PROFILE_REQUIRED"));
   }
 
   @Test
   void publishableAcceptsCompleteProfile() {
-    User seller = trader(5L);
-    seller.setSellerType("private");
+    User seller = privateSeller(5L);
     SellerTaxProfile p = coreProfile(5L, "Jan Novák");
     when(profiles.findById(5L)).thenReturn(Optional.of(p));
+    stubYear(29, BigDecimal.ZERO);
 
-    service.requirePublishable(seller);
+    service.requirePublishableForNewListing(seller, BigDecimal.valueOf(100));
+  }
+
+  @Test
+  void privateSellerBelowThresholdNeedsNoProfile() {
+    User seller = privateSeller(5L);
+    stubYear(28, BigDecimal.valueOf(49_900));
+
+    service.requirePublishableForNewListing(seller, BigDecimal.valueOf(99.99));
+
+    verify(profiles, never()).findById(any());
+  }
+
+  @Test
+  void privateSellerReachingCountThresholdNeedsProfile() {
+    User seller = privateSeller(5L);
+    stubYear(29, BigDecimal.ZERO);
+
+    assertThatThrownBy(() -> service.requirePublishableForNewListing(seller, BigDecimal.ONE))
+        .isInstanceOfSatisfying(ApiException.class,
+            e -> assertThat(e.getCode()).isEqualTo("DAC7_PROFILE_REQUIRED"));
+  }
+
+  @Test
+  void privateSellerReachingAmountThresholdNeedsProfile() {
+    User seller = privateSeller(5L);
+    stubYear(0, BigDecimal.valueOf(49_900));
+
+    assertThatThrownBy(() -> service.requirePublishableForNewListing(seller, BigDecimal.valueOf(100)))
+        .isInstanceOfSatisfying(ApiException.class,
+            e -> assertThat(e.getCode()).isEqualTo("DAC7_PROFILE_REQUIRED"));
+  }
+
+  @Test
+  void priceUpdateReplacesOldPriceAndEnforcesThreshold() {
+    User seller = privateSeller(5L);
+    stubYear(1, BigDecimal.valueOf(1_000));
+
+    // 1 000 - 1 000 + 50 000 = 50 000 → přesně na prahu
+    assertThatThrownBy(() -> service.requirePublishableForListingUpdate(seller,
+        BigDecimal.valueOf(1_000), OffsetDateTime.now(), BigDecimal.valueOf(50_000)))
+        .isInstanceOfSatisfying(ApiException.class,
+            e -> assertThat(e.getCode()).isEqualTo("DAC7_PROFILE_REQUIRED"));
+  }
+
+  @Test
+  void priceUpdateOfPreviousYearListingCountsAsNewActivity() {
+    User seller = privateSeller(5L);
+    int year = java.time.LocalDate.now().getYear();
+    stubYear(29, BigDecimal.ZERO);
+
+    assertThatThrownBy(() -> service.requirePublishableForListingUpdate(seller,
+        BigDecimal.ONE, OffsetDateTime.now().withYear(year - 1), BigDecimal.ONE))
+        .isInstanceOfSatisfying(ApiException.class,
+            e -> assertThat(e.getCode()).isEqualTo("DAC7_PROFILE_REQUIRED"));
+  }
+
+  @Test
+  void traderBelowThresholdStillNeedsCompleteProfile() {
+    User seller = trader(5L);
+    when(profiles.findById(5L)).thenReturn(Optional.empty());
+
+    assertThatThrownBy(() -> service.requirePublishableForNewListing(seller, BigDecimal.ONE))
+        .isInstanceOfSatisfying(ApiException.class,
+            e -> assertThat(e.getCode()).isEqualTo("DAC7_PROFILE_REQUIRED"));
+  }
+
+  @Test
+  void saveLocationCreatesProfileWithoutDac7Validation() {
+    User u = privateSeller(5L);
+    when(current.require()).thenReturn(u);
+    when(profiles.findById(5L)).thenReturn(Optional.empty());
+
+    service.saveLocation(new cz.bazar.dto.Dtos.LocationUpdate("Praha", "110 00"));
+
+    org.mockito.ArgumentCaptor<SellerTaxProfile> captor =
+        org.mockito.ArgumentCaptor.forClass(SellerTaxProfile.class);
+    verify(profiles).save(captor.capture());
+    assertThat(captor.getValue().getUserId()).isEqualTo(5L);
+    assertThat(captor.getValue().getCity()).isNotNull();
+    assertThat(captor.getValue().getPostalCode()).isNotNull();
+    assertThat(captor.getValue().getFullName()).isNull();
   }
 
   @Test
