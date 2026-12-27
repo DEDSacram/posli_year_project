@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactElement } from "react";
 import { Link, useParams } from "react-router-dom";
-import { api, fmtDate } from "../api";
+import { api, fmtDateDay } from "../api";
 import { toast, toastError } from "../components/toast";
 import { useAuth } from "../auth";
 import type { Review, UserProfile } from "../types";
@@ -72,8 +72,7 @@ export default function Profile(): ReactElement {
       </div>
 
       <p className="text-xs text-gray-500 mt-2">
-        Na bazaru od {fmtDate(profile.createdAt)} · člen od{" "}
-        {new Date(profile.createdAt).toLocaleDateString("cs-CZ")}
+        Na bazaru od {fmtDateDay(profile.createdAt)}
       </p>
 
       <h2 className="text-xl font-bold text-navydeep mt-8 mb-3">Recenze</h2>
@@ -104,7 +103,7 @@ export default function Profile(): ReactElement {
               </div>
             )}
 
-            {user && user.id === r.revieweeId && !r.disputeStatus && (
+            {user && user.id === r.revieweeId && r.disputeStatus !== "open" && (
               <div className="ml-4 mt-2">
                 <button
                   onClick={() => setDisputeFor(disputeFor === r.id ? null : r.id)}
@@ -139,7 +138,7 @@ export default function Profile(): ReactElement {
 
             {r.disputeStatus === "upheld" && (
               <p className="text-xs text-gray-400 ml-4 mt-1">
-                Námitka byla potvrzena — {fmtDate(r.createdAt)}
+                Námitka byla potvrzena — {fmtDateDay(r.createdAt)}
               </p>
             )}
           </div>

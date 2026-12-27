@@ -15,3 +15,17 @@ export const catLabel = (v: string | null | undefined): string => {
   if (!v) return "—";
   return CATEGORIES.find(([val]) => val === v)?.[1] ?? v;
 };
+
+/** Lidské popisky stavů inzerátu (backend vrací anglické slugy). */
+export const LISTING_STATUS_LABELS: Record<string, string> = {
+  active: "Aktivní",
+  reserved: "Rezervováno",
+  completed: "Prodáno",
+  cancelled: "Zrušeno",
+  withdrawn: "Odstoupeno",
+  removed: "Odstraněno",
+  deleted: "Smazáno",
+};
+
+export const listingStatusLabel = (status: string): string =>
+  LISTING_STATUS_LABELS[status] ?? status;

@@ -1,9 +1,11 @@
 import { Link } from "react-router-dom";
 import { fmtPrice } from "../api";
+import { useAuth } from "../auth";
 import type { Listing } from "../types";
 import { useFav } from "./favs";
 import ListingImage from "./ListingImage";
 import { SellerRating } from "./widgets";
+import { catLabel, listingStatusLabel } from "./options";
 
 /** Náhradník obrázku, dokud se fotka načítá nebo když inzerát žádnou nemá. */
 export function Placeholder({ className = "" }: { className?: string }): React.ReactElement {
@@ -36,9 +38,15 @@ interface ListingCardProps {
 export default function ListingCard({
   item, onBuy, onContact, onQuick,
 }: ListingCardProps): React.ReactElement {
+  const { user } = useAuth();
   const [fav, flip] = useFav(item.id);
   const images = item.images ?? [];
   const thumbs = images.slice(0, 3);
+  const isOwner = !!user && user.id === item.sellerId;
+  const isActive = item.status === "active";
+  // Kupní/prodejní akce dávají smysl jen kupci u aktivního inzerátu.
+  const canBuy = isActive && !isOwner;
+  const statusText = listingStatusLabel(item.status || "active");
 
   return (
     <div className="flex flex-col gap-3 h-full min-w-0">
@@ -67,18 +75,31 @@ export default function ListingCard({
           </Link>
           <div className="text-[13px] text-gray-700 mt-1">
             <p className="truncate">Stav: {item.condition}</p>
-            <p className="truncate">Kategorie: {item.category}</p>
+            <p className="truncate">Kategorie: {catLabel(item.category)}</p>
             <p className="truncate">Lokalita: {item.city}</p>
           </div>
           <p className="text-[22px] font-bold mt-2">{fmtPrice(item.priceCzk)}</p>
           <div className="mt-auto pt-3 flex flex-col gap-1.5">
             <div className="flex gap-1.5 items-stretch">
-              <button
-                onClick={() => onBuy?.(item)}
-                className="flex-1 min-w-0 inline-flex items-center justify-center text-center leading-tight min-h-9 px-2 bg-brand hover:bg-branddark text-white rounded font-semibold text-sm transition-colors shadow-sm"
-              >
-                Koupit nyní
-              </button>
+              {canBuy ? (
+                <button
+                  onClick={() => onBuy?.(item)}
+                  className="flex-1 min-w-0 inline-flex items-center justify-center text-center leading-tight min-h-9 px-2 bg-brand hover:bg-branddark text-white rounded font-semibold text-sm transition-colors shadow-sm"
+                >
+                  Koupit nyní
+                </button>
+              ) : isOwner && isActive ? (
+                <Link
+                  to={`/inzerat/${item.id}/upravit`}
+                  className="flex-1 min-w-0 inline-flex items-center justify-center text-center leading-tight min-h-9 px-2 bg-navy hover:bg-navydeep text-white rounded font-semibold text-sm transition-colors shadow-sm"
+                >
+                  Upravit inzerát
+                </Link>
+              ) : (
+                <span className="flex-1 min-w-0 inline-flex items-center justify-center text-center min-h-9 px-2 bg-gray-100 border border-gray-300 text-gray-600 rounded font-semibold text-sm">
+                  {statusText}
+                </span>
+              )}
               {onQuick && (
                 <button
                   onClick={() => onQuick(item)}
@@ -97,7 +118,7 @@ export default function ListingCard({
               >
                 {fav ? "✓ V oblíbených" : "Přidat do oblíbených"}
               </button>
-              {onContact && (
+              {canBuy && onContact && (
                 <button
                   onClick={() => onContact(item)}
                   title="Rychlá reakce — napsat prodejci"

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import Search from "./Search";
 
 const { searchListings } = vi.hoisted(() => ({
-  searchListings: vi.fn(async (_p: URLSearchParams) => ({ data: [], nextCursor: null })),
+  searchListings: vi.fn(async (_p: URLSearchParams): Promise<{ data: unknown[]; nextCursor: string | null }> => ({ data: [], nextCursor: null })),
 }));
 
 vi.mock("../api", () => ({
@@ -65,5 +65,26 @@ describe("Search URL parametry", () => {
     );
     // vstup v hlavičce stránky se synchronizoval
     expect((screen.getByLabelText("Hledat") as HTMLInputElement).value).toBe("druhy");
+  });
+
+  it("výsledky přes 24 položek načte tlačítkem Načíst další s kurzorem", async () => {
+    searchListings.mockImplementation(async (p: URLSearchParams) =>
+      p.get("cursor")
+        ? { data: [], nextCursor: null }
+        : { data: [], nextCursor: "42" },
+    );
+    render(
+      <MemoryRouter initialEntries={["/hledat?q=test"]}>
+        <Routes>
+          <Route path="/hledat" element={<Search />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    const more = await screen.findByRole("button", { name: "Načíst další" });
+    fireEvent.click(more);
+    await waitFor(() =>
+      expect(searchListings.mock.calls.some(([p]) => (p as URLSearchParams).get("cursor") === "42")).toBe(true),
+    );
+    searchListings.mockImplementation(async () => ({ data: [], nextCursor: null }));
   });
 });

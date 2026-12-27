@@ -2,10 +2,12 @@ import { useEffect, useRef, type ReactElement } from "react";
 import { useFocusTrap } from "./useFocusTrap";
 import { Link } from "react-router-dom";
 import { fmtPrice } from "../api";
+import { useAuth } from "../auth";
 import type { Listing } from "../types";
 import { useFav } from "./favs";
 import ListingImage from "./ListingImage";
 import { SellerRating } from "./widgets";
+import { listingStatusLabel } from "./options";
 
 interface QuickViewProps {
   item: Listing;
@@ -18,10 +20,14 @@ interface QuickViewProps {
 export default function QuickView({
   item, onClose, onBuy, onContact,
 }: QuickViewProps): ReactElement {
+  const { user } = useAuth();
   const [fav, flip] = useFav(item.id);
   const images = item.images ?? [];
   const dialogRef = useRef<HTMLDivElement>(null);
   useFocusTrap(true, dialogRef);
+  const isOwner = !!user && user.id === item.sellerId;
+  const isActive = item.status === "active";
+  const canBuy = isActive && !isOwner;
 
   useEffect(() => {
     const close = (e: KeyboardEvent) => {
@@ -75,34 +81,68 @@ export default function QuickView({
         </p>
         <p className="text-sm text-gray-700 mt-2 line-clamp-4 [overflow-wrap:anywhere]">{item.description}</p>
         <div className="flex flex-col gap-2 mt-4">
-          <div className="flex gap-2 items-stretch">
-            <button
-              onClick={() => onBuy(item)}
-              className="flex-1 min-w-0 inline-flex items-center justify-center text-center leading-tight min-h-10 px-2 bg-brand hover:bg-branddark text-white rounded font-semibold text-sm"
-            >
-              Koupit nyní
-            </button>
-            <button
-              onClick={() => void flip()}
-              className="flex-1 min-w-0 inline-flex items-center justify-center text-center leading-tight min-h-10 px-2 bg-btngray hover:bg-btngraydark text-gray-900 rounded font-medium text-sm"
-            >
-              {fav ? "✓ V oblíbených" : "Přidat do oblíbených"}
-            </button>
-          </div>
-          <div className="flex gap-2 items-stretch">
-            <button
-              onClick={() => onContact(item)}
-              className="flex-1 min-w-0 inline-flex items-center justify-center text-center leading-tight min-h-10 px-2 border border-navy text-navy rounded font-semibold text-sm hover:bg-navy hover:text-white"
-            >
-              💬 Mám zájem
-            </button>
-            <Link
-              to={`/inzerat/${item.id}`}
-              className="flex-1 min-w-0 inline-flex items-center justify-center text-center leading-tight min-h-10 px-2 border border-gray-300 rounded font-semibold text-sm hover:bg-gray-100"
-            >
-              Otevřít detail →
-            </Link>
-          </div>
+          {canBuy ? (
+            <>
+              <div className="flex gap-2 items-stretch">
+                <button
+                  onClick={() => onBuy(item)}
+                  className="flex-1 min-w-0 inline-flex items-center justify-center text-center leading-tight min-h-10 px-2 bg-brand hover:bg-branddark text-white rounded font-semibold text-sm"
+                >
+                  Koupit nyní
+                </button>
+                <button
+                  onClick={() => void flip()}
+                  className="flex-1 min-w-0 inline-flex items-center justify-center text-center leading-tight min-h-10 px-2 bg-btngray hover:bg-btngraydark text-gray-900 rounded font-medium text-sm"
+                >
+                  {fav ? "✓ V oblíbených" : "Přidat do oblíbených"}
+                </button>
+              </div>
+              <div className="flex gap-2 items-stretch">
+                <button
+                  onClick={() => onContact(item)}
+                  className="flex-1 min-w-0 inline-flex items-center justify-center text-center leading-tight min-h-10 px-2 border border-navy text-navy rounded font-semibold text-sm hover:bg-navy hover:text-white"
+                >
+                  💬 Mám zájem
+                </button>
+                <Link
+                  to={`/inzerat/${item.id}`}
+                  className="flex-1 min-w-0 inline-flex items-center justify-center text-center leading-tight min-h-10 px-2 border border-gray-300 rounded font-semibold text-sm hover:bg-gray-100"
+                >
+                  Otevřít detail →
+                </Link>
+              </div>
+            </>
+          ) : (
+            <>
+              {!isActive && (
+                <p className="rounded border border-gray-200 bg-gray-100 px-3 py-2 text-sm text-gray-600">
+                  Inzerát už není aktivní ({listingStatusLabel(item.status)}).
+                </p>
+              )}
+              <div className="flex gap-2 items-stretch">
+                {isOwner && isActive && (
+                  <Link
+                    to={`/inzerat/${item.id}/upravit`}
+                    className="flex-1 min-w-0 inline-flex items-center justify-center text-center leading-tight min-h-10 px-2 bg-navy hover:bg-navydeep text-white rounded font-semibold text-sm"
+                  >
+                    Upravit inzerát
+                  </Link>
+                )}
+                <button
+                  onClick={() => void flip()}
+                  className={`${isOwner && isActive ? "" : "flex-1"} min-w-0 inline-flex items-center justify-center text-center leading-tight min-h-10 px-2 bg-btngray hover:bg-btngraydark text-gray-900 rounded font-medium text-sm`}
+                >
+                  {fav ? "✓ V oblíbených" : "Přidat do oblíbených"}
+                </button>
+              </div>
+              <Link
+                to={`/inzerat/${item.id}`}
+                className="w-full inline-flex items-center justify-center text-center leading-tight min-h-10 px-2 border border-gray-300 rounded font-semibold text-sm hover:bg-gray-100"
+              >
+                Otevřít detail →
+              </Link>
+            </>
+          )}
         </div>
       </div>
     </div>

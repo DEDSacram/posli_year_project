@@ -3,6 +3,7 @@ import {
   CircleMarker, MapContainer, TileLayer, Tooltip, useMap, useMapEvents,
 } from "react-leaflet";
 import { api } from "../api";
+import { useOptionalAuth } from "../auth";
 import type { GeoPlace } from "../types";
 
 const DEFAULT_CENTER: [number, number] = [49.82, 15.47];
@@ -16,10 +17,16 @@ export interface ProfileLocation {
 
 /** Poloha z daňového profilu (město + PSČ) pro předvyplnění formuláře. */
 export function useProfileLocation(): [ProfileLocation | null, () => void] {
+  const auth = useOptionalAuth();
+  const user = auth?.user ?? null;
   const [profile, setProfile] = useState<ProfileLocation | null>(null);
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
+    if (!user) {
+      setProfile(null);
+      return;
+    }
     let live = true;
     api
         .myLocation()
@@ -32,7 +39,7 @@ export function useProfileLocation(): [ProfileLocation | null, () => void] {
     return () => {
       live = false;
     };
-  }, [tick]);
+  }, [tick, user]);
 
   return [profile, () => setTick((t) => t + 1)];
 }

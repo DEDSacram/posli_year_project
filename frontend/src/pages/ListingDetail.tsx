@@ -19,6 +19,7 @@ import {
   SellerBadges, SellerRating, VerifiedReview, WithdrawalBanner,
 } from "../components/widgets";
 import { INTEREST_TEMPLATE, offerMessage, reserveMessage } from "./Home";
+import { catLabel, listingStatusLabel } from "../components/options";
 
 export default function ListingDetail(): ReactElement {
   const { id } = useParams();
@@ -119,6 +120,8 @@ export default function ListingDetail(): ReactElement {
 
   const images = item.images ?? [];
   const isOwner = !!user && user.id === item.sellerId;
+  const isActive = item.status === "active";
+  const statusText = listingStatusLabel(item.status || "active");
 
   const guard = (): boolean => {
     if (user) return true;
@@ -211,6 +214,7 @@ export default function ListingDetail(): ReactElement {
   };
 
   const report = async () => {
+    if (!guard()) return;
     if (!reportReason.trim()) {
       toast("Napište důvod hlášení.", "error");
       return;
@@ -309,17 +313,23 @@ export default function ListingDetail(): ReactElement {
             <h1 className="text-3xl md:text-4xl font-bold text-navydeep leading-tight [overflow-wrap:anywhere] mb-2">
               {item.title}
             </h1>
-            <div className="mb-3">
+            <div className="mb-3 flex flex-wrap items-center gap-2">
               <InterestBadge count={interest} />
+              {!isActive && (
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-gray-700 bg-gray-200 border border-gray-300 rounded-full px-2.5 py-0.5">
+                  {statusText}
+                </span>
+              )}
             </div>
             <div className="flex flex-col gap-1 text-[17px] text-gray-800 mb-6">
               <p>Stav: {item.condition}</p>
-              <p>Kategorie: {item.category}</p>
+              <p>Kategorie: {catLabel(item.category)}</p>
               <p>Lokalita: {item.city}</p>
             </div>
             <div className="text-5xl font-bold text-navydeep mb-8">{fmtPrice(item.priceCzk)}</div>
 
             {!isOwner ? (
+              isActive ? (
               <div className="flex flex-col gap-3 w-full mb-4">
                 <button
                   onClick={() => void buy()}
@@ -387,7 +397,7 @@ export default function ListingDetail(): ReactElement {
                     WhatsApp
                   </a>
                   <a
-                    href={item.status === "active" && images.length
+                    href={images.length
                       ? lensSearchByUrl(imageUrl(item.id, images[0]))
                       : lensUploadUrl()}
                     target="_blank"
@@ -399,26 +409,48 @@ export default function ListingDetail(): ReactElement {
                   </a>
                 </div>
               </div>
+              ) : (
+                <div className="flex flex-col gap-3 w-full mb-4">
+                  <p className="rounded-lg border border-gray-200 bg-gray-100 px-4 py-3 text-sm text-gray-700">
+                    Tento inzerát už není aktivní ({statusText}) — nelze ho koupit ani na něj reagovat.
+                  </p>
+                  <button
+                    onClick={() => void flip()}
+                    className="w-full bg-[#a7a9ac] hover:bg-[#949699] text-gray-900 rounded-lg py-3.5 text-lg font-medium shadow-sm"
+                  >
+                    {fav ? "✓ V oblíbených" : "Přidat do oblíbených"}
+                  </button>
+                </div>
+              )
             ) : (
               <div className="flex flex-col gap-3 w-full mb-8">
-                <Link
-                  to={`/inzerat/${item.id}/upravit`}
-                  className="w-full text-center bg-navy hover:bg-navydeep text-white rounded-lg py-2.5 font-semibold"
-                >
-                  Upravit inzerát
-                </Link>
+                {!isActive && (
+                  <p className="rounded-lg border border-gray-200 bg-gray-100 px-4 py-3 text-sm text-gray-700">
+                    Inzerát je ve stavu „{statusText}“ — nelze ho už upravovat.
+                  </p>
+                )}
+                {isActive && (
+                  <Link
+                    to={`/inzerat/${item.id}/upravit`}
+                    className="w-full text-center bg-navy hover:bg-navydeep text-white rounded-lg py-2.5 font-semibold"
+                  >
+                    Upravit inzerát
+                  </Link>
+                )}
                 <Link
                   to={`/prodat?copy=${item.id}`}
                   className="w-full text-center border border-navy text-navy rounded-lg py-2.5 font-semibold hover:bg-navy hover:text-white"
                 >
                   Duplikovat inzerát
                 </Link>
-                <button
-                  onClick={() => setConfirmDelete(true)}
-                  className="w-full bg-brand hover:bg-branddark text-white rounded-lg py-2.5 font-semibold"
-                >
-                  Smazat inzerát
-                </button>
+                {isActive && (
+                  <button
+                    onClick={() => setConfirmDelete(true)}
+                    className="w-full bg-brand hover:bg-branddark text-white rounded-lg py-2.5 font-semibold"
+                  >
+                    Smazat inzerát
+                  </button>
+                )}
               </div>
             )}
 
@@ -429,9 +461,11 @@ export default function ListingDetail(): ReactElement {
               <SellerRating userId={item.sellerId} showCount />
               <SellerBadges userId={item.sellerId} />
             </div>
-            <div className="mb-6">
-              <WithdrawalBanner listingId={item.id} />
-            </div>
+            {!isOwner && (
+              <div className="mb-6">
+                <WithdrawalBanner listingId={item.id} />
+              </div>
+            )}
             <div className="text-[16px] text-gray-800 leading-relaxed pr-4 [overflow-wrap:anywhere]">
               <p>{item.description}</p>
             </div>
@@ -518,8 +552,8 @@ export default function ListingDetail(): ReactElement {
                     </div>
                   )}
 
-                  {/* Námitka proti hodnocení — prodejce může napadnout jen jednou a bez otevřené námitky. */}
-                  {user && user.id === r.revieweeId && !r.disputeStatus && (
+                  {/* Námitka proti hodnocení — prodejce může napadnout jen jednou otevřenou námitkou. */}
+                  {user && user.id === r.revieweeId && r.disputeStatus !== "open" && (
                     <div className="ml-4 mt-2">
                       <button
                         onClick={() => setDisputeFor(disputeFor === r.id ? null : r.id)}
@@ -558,24 +592,29 @@ export default function ListingDetail(): ReactElement {
           </div>
 
           <div>
-            <h2 className="text-xl font-bold text-navydeep mb-3">Nahlásit inzerát</h2>
-            <div className="flex gap-2">
-              <input
-                value={reportReason}
-                onChange={(e) => setReportReason(e.target.value)}
-                placeholder="Důvod…"
-                className="flex-1 border border-gray-300 rounded px-3 py-2 text-sm"
-              />
-              <button
-                onClick={() => void report()}
-                className="bg-navy text-white rounded px-4 py-2 text-sm font-semibold"
-              >
-                Nahlásit
-              </button>
-            </div>
+            {user && !isOwner && isActive && (
+              <>
+                <h2 className="text-xl font-bold text-navydeep mb-3">Nahlásit inzerát</h2>
+                <div className="flex gap-2">
+                  <input
+                    value={reportReason}
+                    onChange={(e) => setReportReason(e.target.value)}
+                    placeholder="Důvod…"
+                    aria-label="Důvod nahlášení"
+                    className="flex-1 border border-gray-300 rounded px-3 py-2 text-sm"
+                  />
+                  <button
+                    onClick={() => void report()}
+                    className="bg-navy text-white rounded px-4 py-2 text-sm font-semibold"
+                  >
+                    Nahlásit
+                  </button>
+                </div>
+              </>
+            )}
 
-            {user && !isOwner && (
-              <div className="mt-6">
+            {user && !isOwner && (isActive || eligibleTx.length > 0) && (
+              <div className={user && !isOwner && isActive ? "mt-6" : ""}>
                 <h3 className="font-semibold mb-2">Napsat recenzi</h3>
                 {eligibleTx.length > 0 ? (
                   <div className="flex flex-col gap-2">

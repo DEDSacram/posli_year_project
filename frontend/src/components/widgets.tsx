@@ -231,7 +231,7 @@ export function DistanceFilter({
       .then((g) => {
         setPlace(g);
         setFromProfile(true);
-        onChange({ lat: String(g.lat), lon: String(g.lon), radiusKm: value.radiusKm || "" });
+        onChange({ lat: String(g.lat), lon: String(g.lon), radiusKm: value.radiusKm || "25" });
       })
       .catch(() => {
         autoDone.current = false;
@@ -252,7 +252,7 @@ export function DistanceFilter({
       const g = await api.zipToCoords(clean);
       setPlace(g);
       setFromProfile(false);
-      onChange({ ...value, lat: String(g.lat), lon: String(g.lon) });
+      onChange({ ...value, lat: String(g.lat), lon: String(g.lon), radiusKm: value.radiusKm || "25" });
     } catch (e) {
       setError((e as Error).message);
     } finally {

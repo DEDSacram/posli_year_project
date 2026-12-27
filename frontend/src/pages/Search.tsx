@@ -33,6 +33,8 @@ export default function Search(): ReactElement {
   const [geo, setGeo] = useState<Geo>(EMPTY_GEO);
   const [items, setItems] = useState<Listing[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [error, setError] = useState("");
   const buy = useBuy();
   const contact = useContact();
@@ -43,9 +45,19 @@ export default function Search(): ReactElement {
   const filtersRef = useRef({ minPrice, maxPrice, sort, geo });
   filtersRef.current = { minPrice, maxPrice, sort, geo };
 
-  const runWith = async (qv: string, cat: string) => {
+  const runWith = async (
+    qv: string,
+    cat: string,
+    cursor: string | null = null,
+    append = false,
+  ) => {
     const f = filtersRef.current;
-    setLoading(true);
+    if (append) setLoadingMore(true);
+    else {
+      setLoading(true);
+      setItems([]);
+      setNextCursor(null);
+    }
     setError("");
     try {
       const p = new URLSearchParams();
@@ -54,18 +66,21 @@ export default function Search(): ReactElement {
       if (f.minPrice) p.set("minPrice", f.minPrice);
       if (f.maxPrice) p.set("maxPrice", f.maxPrice);
       if (f.sort) p.set("sort", f.sort);
-      if (f.geo.lat && f.geo.lon && f.geo.radiusKm) {
+      if (f.geo.lat && f.geo.lon) {
         p.set("lat", f.geo.lat);
         p.set("lon", f.geo.lon);
-        p.set("radiusKm", f.geo.radiusKm);
+        p.set("radiusKm", f.geo.radiusKm || "25");
       }
+      if (cursor) p.set("cursor", cursor);
       p.set("limit", "24");
       const page = await api.searchListings(p);
-      setItems(page.data ?? []);
+      setItems((prev) => (append ? [...prev, ...(page.data ?? [])] : (page.data ?? [])));
+      setNextCursor(page.nextCursor ?? null);
     } catch (e) {
       setError((e as Error).message);
     } finally {
-      setLoading(false);
+      if (append) setLoadingMore(false);
+      else setLoading(false);
     }
   };
 
@@ -183,9 +198,24 @@ export default function Search(): ReactElement {
         ))}
       </div>
 
+      {!loading && nextCursor && (
+        <div className="mt-8 text-center">
+          <button
+            onClick={() => void runWith(qParam, catParam, nextCursor, true)}
+            disabled={loadingMore}
+            className="bg-navy hover:bg-navydeep text-white rounded px-6 py-2 text-sm font-semibold disabled:opacity-50"
+          >
+            {loadingMore ? "Načítám…" : "Načíst další"}
+          </button>
+        </div>
+      )}
+
       {!loading && !items.length && !error && (
         <p className="text-gray-500">
-          Nic jsme nenašli. Zkuste jiný dotaz nebo jinou kategorii ({catLabel(category)}).
+          Nic jsme nenašli.{" "}
+          {category
+            ? `Zkuste jiný dotaz nebo jinou kategorii než „${catLabel(category)}“.`
+            : "Zkuste jiný dotaz nebo upravte filtry."}
         </p>
       )}
       {quickView}

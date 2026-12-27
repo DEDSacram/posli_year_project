@@ -54,7 +54,7 @@ export default function ConsentBanner(): ReactElement | null {
     <div ref={barRef} className="fixed bottom-0 inset-x-0 z-50 bg-navydeep text-white px-4 py-3">
       <div className="container mx-auto flex flex-col md:flex-row items-center justify-between gap-3 text-sm">
         <p>
-          Používáme soubory cookies pro základní funkčnost bazaru. Podrobnosti v podmínkách.
+          Používáme soubory cookies pro základní funkčnost bazaru (přihlášení a zapamatování relace).
         </p>
         <div className="flex gap-2">
           <button

@@ -270,7 +270,7 @@ export default function Sell(): ReactElement {
               </div>
               {photos.length > 1 && (
                 <div className="grid grid-cols-5 gap-1 mt-1">
-                  {photos.slice(1, 6).map((p) => (
+                  {photos.slice(1).map((p) => (
                     <div key={p.key} className="aspect-square rounded overflow-hidden border border-gray-300">
                       <img src={p.url} alt="" className="w-full h-full object-cover" />
                     </div>
