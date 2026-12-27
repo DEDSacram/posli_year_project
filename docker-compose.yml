@@ -52,6 +52,7 @@ services:
     cap_add:
       - SETUID # su-exec v entrypointu mění uid/gid na uživatele vault
       - SETGID
+      - CHOWN # první start: sjednotí vlastníka čerstvého named volume /vault/data na vault
     environment:
       VAULT_ADDR: "http://vault:8200"
       VAULT_API_ADDR: "http://vault:8200"
