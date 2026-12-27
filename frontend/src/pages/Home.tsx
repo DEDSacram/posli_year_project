@@ -1,5 +1,5 @@
 import {
-  useCallback, useEffect, useState, type ReactElement,
+  useCallback, useEffect, useState, type FormEvent, type ReactElement,
 } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api";
@@ -10,6 +10,7 @@ import ListingCard from "../components/ListingCard";
 import QuickView from "../components/QuickView";
 import { bustInterest } from "../components/interest";
 import { readRecent } from "../components/recent";
+import { CATEGORIES } from "../components/options";
 
 export const INTEREST_TEMPLATE =
   "Dobrý den, mám o vaši nabídku zájem. Je ještě dostupná?";
@@ -109,6 +110,8 @@ export function useQuickView(contact?: (item: Listing) => Promise<void>): QuickV
 }
 
 export default function Home(): ReactElement {
+  const nav = useNavigate();
+  const [query, setQuery] = useState("");
   const [items, setItems] = useState<Listing[]>([]);
   const [cursor, setCursor] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
@@ -117,6 +120,12 @@ export default function Home(): ReactElement {
   const buy = useBuy();
   const contact = useContact();
   const [setQuick, quickView] = useQuickView(contact);
+
+  const submitSearch = (e: FormEvent) => {
+    e.preventDefault();
+    const term = query.trim();
+    nav(term ? `/hledat?q=${encodeURIComponent(term)}` : "/hledat");
+  };
 
   const load = useCallback(async (from: number | null) => {
     setLoading(true);
@@ -146,7 +155,53 @@ export default function Home(): ReactElement {
 
   return (
     <div className="container mx-auto px-4 lg:px-8 py-8">
-      {error && <p className="text-brand mb-4">{error}</p>}
+      <section className="mb-10 rounded-2xl border border-gray-200 bg-white px-5 py-7 sm:px-8 sm:py-9">
+        <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand">Second hand bazar</p>
+        <h1 className="mt-2 max-w-2xl text-3xl font-bold leading-tight text-navydeep sm:text-4xl">
+          Dobré věci mají druhý život
+        </h1>
+        <p className="mt-3 max-w-2xl text-base leading-relaxed text-gray-600 sm:text-lg">
+          Kupte a prodejte použité zboží přímo mezi lidmi — bez prostředníka. Domluvte se
+          v chatu, rezervujte jedním klikem a hlídejte si ceny v oblíbených.
+        </p>
+        <form onSubmit={submitSearch} className="mt-6 flex max-w-2xl flex-col gap-2 sm:flex-row">
+          <div className="relative flex-1">
+            <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-gray-400">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <circle cx="11" cy="11" r="8" />
+                <line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+            </div>
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Co hledáte? Např. kolo, notebook, židle…"
+              aria-label="Hledat inzeráty"
+              className="h-12 w-full rounded-lg border border-gray-300 bg-white pl-10 pr-4 text-base focus:border-navy focus:outline-none focus:ring-2 focus:ring-navy/20"
+            />
+          </div>
+          <button
+            type="submit"
+            className="h-12 shrink-0 rounded-lg bg-brand px-6 text-base font-semibold text-white shadow-sm hover:bg-branddark"
+          >
+            Hledat
+          </button>
+        </form>
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <span className="text-xs font-semibold uppercase tracking-wider text-gray-400">
+            Kategorie:
+          </span>
+          {CATEGORIES.map(([value, label]) => (
+            <Link
+              key={value}
+              to={`/hledat?category=${value}`}
+              className="rounded-full border border-gray-200 bg-cream px-3 py-1 text-sm text-gray-700 hover:border-navy hover:text-navy"
+            >
+              {label}
+            </Link>
+          ))}
+        </div>
+      </section>
 
       {!!recent.length && (
         <div className="mb-8">
@@ -164,6 +219,14 @@ export default function Home(): ReactElement {
           </div>
         </div>
       )}
+
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+        <h2 className="text-xl font-bold text-navydeep">Nejnovější inzeráty</h2>
+        <Link to="/hledat" className="text-sm font-semibold text-navy hover:underline">
+          Procházet vše →
+        </Link>
+      </div>
+      {error && <p className="text-brand mb-4">{error}</p>}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-12">
         {items.map((it) => (

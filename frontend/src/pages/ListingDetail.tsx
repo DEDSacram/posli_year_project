@@ -321,10 +321,10 @@ export default function ListingDetail(): ReactElement {
                 </span>
               )}
             </div>
-            <div className="flex flex-col gap-1 text-[17px] text-gray-800 mb-6">
-              <p>Stav: {item.condition}</p>
-              <p>Kategorie: {catLabel(item.category)}</p>
-              <p>Lokalita: {item.city}</p>
+            <div className="mb-4 flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-700">
+              <span>Stav: <span className="font-semibold text-gray-900">{item.condition}</span></span>
+              <span>Kategorie: <span className="font-semibold text-gray-900">{catLabel(item.category)}</span></span>
+              <span>Lokalita: <span className="font-semibold text-gray-900">{item.city}</span></span>
             </div>
             <div className="text-5xl font-bold text-navydeep mb-8">{fmtPrice(item.priceCzk)}</div>
 
@@ -454,6 +454,10 @@ export default function ListingDetail(): ReactElement {
               </div>
             )}
 
+            <div className="mb-6 rounded-lg border border-gray-200 bg-white/70 px-4 py-3 text-[16px] leading-relaxed text-gray-800 whitespace-pre-wrap [overflow-wrap:anywhere]">
+              {item.description}
+            </div>
+
             <div className="text-lg text-gray-800 mb-2 flex items-center gap-2 flex-wrap">
               <Link to={`/profil/${item.sellerId}`} className="hover:text-navy">
                 Prodejce: {item.sellerName || `#${item.sellerId}`}
@@ -466,9 +470,6 @@ export default function ListingDetail(): ReactElement {
                 <WithdrawalBanner listingId={item.id} />
               </div>
             )}
-            <div className="text-[16px] text-gray-800 leading-relaxed pr-4 [overflow-wrap:anywhere]">
-              <p>{item.description}</p>
-            </div>
           </div>
         </div>
 

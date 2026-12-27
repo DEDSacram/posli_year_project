@@ -73,10 +73,13 @@ export default function ListingCard({
               {item.title}
             </h3>
           </Link>
-          <div className="text-[13px] text-gray-700 mt-1">
-            <p className="truncate">Stav: {item.condition}</p>
-            <p className="truncate">Kategorie: {catLabel(item.category)}</p>
-            <p className="truncate">Lokalita: {item.city}</p>
+          <p className="mt-1 text-[12px] leading-relaxed text-gray-600 line-clamp-2 [overflow-wrap:anywhere]">
+            {item.description}
+          </p>
+          <div className="mt-2 flex flex-wrap gap-x-3 gap-y-0.5 text-[12px] text-gray-600">
+            <span className="whitespace-nowrap">Stav: <span className="text-gray-800">{item.condition}</span></span>
+            <span className="whitespace-nowrap">Kategorie: <span className="text-gray-800">{catLabel(item.category)}</span></span>
+            <span className="whitespace-nowrap">Lokalita: <span className="text-gray-800">{item.city}</span></span>
           </div>
           <p className="text-[22px] font-bold mt-2">{fmtPrice(item.priceCzk)}</p>
           <div className="mt-auto pt-3 flex flex-col gap-1.5">
@@ -157,9 +160,6 @@ export default function ListingCard({
               Prodejce: {item.sellerName || `#${item.sellerId}`}
             </span>
             <SellerRating userId={item.sellerId} />
-          </p>
-          <p className="text-[12px] text-gray-600 mt-1 line-clamp-3 leading-relaxed [overflow-wrap:anywhere]">
-            {item.description}
           </p>
         </div>
       </div>

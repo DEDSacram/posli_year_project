@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth";
 import { useAlerts } from "../alerts";
@@ -17,36 +17,6 @@ export function Logo(): ReactElement {
         <span className="font-bold text-brand text-xs tracking-wider uppercase">Bazar</span>
       </span>
     </Link>
-  );
-}
-
-function SearchBox({ className = "", onDone }: { className?: string; onDone?: () => void }): ReactElement {
-  const [q, setQ] = useState("");
-  const nav = useNavigate();
-  return (
-    <form
-      onSubmit={(e: FormEvent) => {
-        e.preventDefault();
-        onDone?.();
-        const term = q.trim();
-        nav(term ? `/hledat?q=${encodeURIComponent(term)}` : "/");
-      }}
-      className={`relative ${className}`}
-    >
-      <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-400">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-          <circle cx="11" cy="11" r="8" />
-          <line x1="21" y1="21" x2="16.65" y2="16.65" />
-        </svg>
-      </div>
-      <input
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        placeholder="Hledat inzeráty…"
-        aria-label="Hledat inzeráty"
-        className="w-full pl-9 pr-4 py-1.5 bg-white border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-navy focus:border-navy"
-      />
-    </form>
   );
 }
 
@@ -279,7 +249,6 @@ export default function Layout({ children }: { children: ReactNode }): ReactElem
           </nav>
 
           <div className="flex flex-1 items-center justify-end gap-2 sm:gap-3 min-w-0">
-            <SearchBox className="hidden lg:block flex-1 min-w-[120px] max-w-[260px]" />
             {user ? (
               <ProfileMenu />
             ) : (
@@ -307,7 +276,6 @@ export default function Layout({ children }: { children: ReactNode }): ReactElem
 
         {mobileOpen && (
           <div className="lg:hidden border-t border-gray-200 bg-white px-4 py-3 flex flex-col gap-1 text-[15px] font-medium">
-            <SearchBox className="mb-2" onDone={() => setMobileOpen(false)} />
             {NAV_LINKS.map(([to, label]) => (
               <Link
                 key={to}
