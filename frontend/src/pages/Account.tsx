@@ -1,8 +1,8 @@
 import {
-  useEffect, useState, type FormEvent, type ReactElement, type ReactNode,
+  useCallback, useEffect, useState, type FormEvent, type ReactElement, type ReactNode,
 } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { API_URL, api, fmtPrice } from "../api";
+import { api, fmtPrice } from "../api";
 import { useAuth } from "../auth";
 import { ConfirmDialog } from "../components/Dialogs";
 import type { Consent, Dac7Status, Listing, VerificationState } from "../types";
@@ -10,6 +10,7 @@ import { ErrorBox } from "./Auth";
 import Field from "../components/Field";
 import { useFavIds } from "../components/favs";
 import { vCzechPostal, vDob, vIban, vPersonName, vRequired } from "../components/validation";
+import { listingStatusLabel } from "../components/options";
 
 function Section({ title, children }: { title: string; children: ReactNode }): ReactElement {
   return (
@@ -62,6 +63,13 @@ const VERIFICATION_TEXT: Record<VerificationState["status"], string> = {
   rejected: "Administrátor doklad odmítl. Nahrajte ho prosím znovu.",
 };
 
+function verificationMessage(v: VerificationState): string {
+  if (!v.hasDocument) {
+    return "Zatím nemáte nahraný žádný doklad. Pro ověření nahrajte obrázek nebo PDF.";
+  }
+  return VERIFICATION_TEXT[v.status] ?? "Stav ověření se nepodařilo načíst.";
+}
+
 /** Účet: daňový profil prodejce, ověření dokladu, moje inzeráty, souhlasy a GDPR. */
 export default function Account(): ReactElement | null {
   const { user, logout } = useAuth();
@@ -70,6 +78,9 @@ export default function Account(): ReactElement | null {
   const [status, setStatus] = useState<Dac7Status | null>(null);
   const [verification, setVerification] = useState<VerificationState | null>(null);
   const [mine, setMine] = useState<Listing[]>([]);
+  const [mineCursor, setMineCursor] = useState<string | null>(null);
+  const [mineMoreBusy, setMineMoreBusy] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Listing | null>(null);
   const [grants, setGrants] = useState<Consent[]>([]);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
@@ -91,22 +102,63 @@ export default function Account(): ReactElement | null {
     selfCertification: false,
   });
 
+  const loadMine = useCallback(async (cursor: string | null = null, append = false) => {
+    if (append) setMineMoreBusy(true);
+    try {
+      const p = await api.myListings(cursor, 50);
+      const rows = p.data ?? [];
+      setMine((prev) =>
+        append ? [...prev, ...rows.filter((r) => !prev.some((x) => x.id === r.id))] : rows,
+      );
+      setMineCursor(p.nextCursor ?? null);
+    } catch {
+      if (!append) setMine([]);
+    } finally {
+      if (append) setMineMoreBusy(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (!user) {
       nav("/prihlaseni");
       return;
     }
-    api.dac7Status().then(setStatus).catch(() => setStatus(null));
-    api.myVerification().then(setVerification).catch(() => setVerification(null));
+    let live = true;
+    api.dac7Status().then((d) => live && setStatus(d)).catch(() => live && setStatus(null));
+    api.myVerification().then((d) => live && setVerification(d)).catch(() => live && setVerification(null));
     api
-      .myListings(undefined, 50)
-      .then((p) => setMine(p.data ?? []))
-      .catch(() => setMine([]));
+      .mySellerInfo()
+      .then((d) => {
+        if (!live) return;
+        const [firstName = "", ...rest] = (d.fullName ?? "").trim().split(/\s+/);
+        setInfo((f) => ({
+          ...f,
+          sellerType: d.sellerType ?? f.sellerType,
+          firstName,
+          lastName: rest.join(" "),
+          dateOfBirth: d.dateOfBirth ?? "",
+          street: d.street ?? "",
+          city: d.city ?? "",
+          postalCode: d.postalCode ?? "",
+          country: d.country ?? "CZ",
+          taxId: d.taxId ?? "",
+          ico: d.ico ?? "",
+          iban: d.iban ?? "",
+          selfCertification: !!d.selfCertification,
+        }));
+      })
+      .catch(() => {
+        /* nový účet bez profilu — formulář zůstane prázdný */
+      });
+    void loadMine(null);
     api
       .exportMe()
-      .then((d) => setGrants((d.consents as Consent[]) ?? []))
-      .catch(() => setGrants([]));
-  }, [user, nav]);
+      .then((d) => live && setGrants((d.consents as Consent[]) ?? []))
+      .catch(() => live && setGrants([]));
+    return () => {
+      live = false;
+    };
+  }, [user, nav, loadMine]);
 
   if (!user) return null;
 
@@ -196,6 +248,18 @@ export default function Account(): ReactElement | null {
     }
     logout();
     nav("/");
+  };
+
+  const deleteListing = async (id: number) => {
+    setMsg("");
+    setErr("");
+    try {
+      await api.deleteListing(id);
+      setMine((prev) => prev.filter((x) => x.id !== id));
+      setMsg("Inzerát byl smazán.");
+    } catch (e) {
+      setErr((e as Error).message);
+    }
   };
 
   return (
@@ -354,7 +418,7 @@ export default function Account(): ReactElement | null {
                       : "bg-blue-50 border-blue-200 text-blue-900"
                 }`}
               >
-                {VERIFICATION_TEXT[verification.status]}
+                {verificationMessage(verification)}
                 {verification.note && ` — poznámka: ${verification.note}`}
               </p>
             )}
@@ -390,32 +454,44 @@ export default function Account(): ReactElement | null {
             </Link>
           </p>
         )}
-        {mine.map((l) => (
-          <div
-            key={l.id}
-            className="flex justify-between items-center gap-2 py-2 border-b border-gray-100 text-sm"
-          >
-            <Link to={`/inzerat/${l.id}`} className="font-medium hover:text-navy truncate min-w-0">
-              {l.title} · {fmtPrice(l.priceCzk)}
-            </Link>
-            <span className="flex gap-3 shrink-0">
-              <Link to={`/inzerat/${l.id}/upravit`} className="text-navy font-semibold">
-                Upravit
+        {mine.map((l) => {
+          const active = l.status === "active";
+          return (
+            <div
+              key={l.id}
+              className="flex justify-between items-center gap-2 py-2 border-b border-gray-100 text-sm"
+            >
+              <Link to={`/inzerat/${l.id}`} className="font-medium hover:text-navy truncate min-w-0">
+                {l.title} · {fmtPrice(l.priceCzk)}
               </Link>
-              <button
-                onClick={() => {
-                  void api
-                    .deleteListing(l.id)
-                    .then(() => setMine(mine.filter((x) => x.id !== l.id)))
-                    .catch((e: Error) => setErr(e.message));
-                }}
-                className="text-brand"
-              >
-                Smazat
-              </button>
-            </span>
-          </div>
-        ))}
+              <span className="flex gap-3 shrink-0 items-center">
+                {active ? (
+                  <>
+                    <Link to={`/inzerat/${l.id}/upravit`} className="text-navy font-semibold">
+                      Upravit
+                    </Link>
+                    <button onClick={() => setDeleteTarget(l)} className="text-brand">
+                      Smazat
+                    </button>
+                  </>
+                ) : (
+                  <span className="text-xs font-semibold text-gray-600 bg-gray-100 border border-gray-200 rounded px-2 py-0.5">
+                    {listingStatusLabel(l.status)}
+                  </span>
+                )}
+              </span>
+            </div>
+          );
+        })}
+        {mineCursor && (
+          <button
+            onClick={() => void loadMine(mineCursor, true)}
+            disabled={mineMoreBusy}
+            className="mt-3 border border-navy text-navy rounded px-4 py-1.5 text-sm font-semibold hover:bg-navy hover:text-white disabled:opacity-50"
+          >
+            {mineMoreBusy ? "Načítám…" : "Načíst další inzeráty"}
+          </button>
+        )}
       </Section>
 
       <Section title={`Uložené inzeráty${favIds.length ? ` (${favIds.length})` : ""}`}>
@@ -510,14 +586,29 @@ export default function Account(): ReactElement | null {
           </button>
         </div>
         <p className="text-xs text-gray-500 mt-2">
-          Smazání je soft-delete; daňový profil zůstává z DAC7 důvodů. Backend: {API_URL}
+          Export stáhne vaše osobní údaje ve strojově čitelném formátu JSON. Smazání účtu jej
+          anonymizuje; daňový profil zůstává ze zákona (DAC7).
         </p>
       </Section>
 
       <ConfirmDialog
+        open={deleteTarget !== null}
+        title={`Opravdu smazat inzerát${deleteTarget ? ` „${deleteTarget.title}“` : ""}?`}
+        message="Inzerát zmizí z katalogu. Tuto akci nelze vrátit."
+        confirmLabel="Smazat inzerát"
+        danger
+        onConfirm={() => {
+          const target = deleteTarget;
+          setDeleteTarget(null);
+          if (target) void deleteListing(target.id);
+        }}
+        onCancel={() => setDeleteTarget(null)}
+      />
+
+      <ConfirmDialog
         open={confirmDelete}
         title="Opravdu smazat účet?"
-        message="Účet bude soft-smazán a e-mail anonymizován; daňový profil zůstává z DAC7 důvodů."
+        message="Účet bude deaktivován a e-mail anonymizován. Daňový profil zůstává uchován ze zákona (DAC7)."
         confirmLabel="Smazat účet"
         danger
         onConfirm={() => { setConfirmDelete(false); void deleteMe(); }}
