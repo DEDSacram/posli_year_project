@@ -43,12 +43,24 @@ async function resolveTitle(listingId: number): Promise<string> {
   return `inzerát #${listingId}`;
 }
 
-const QUICK_REPLIES: readonly string[] = [
+const BUYER_QUICK_REPLIES: readonly string[] = [
   "Je to ještě dostupné?",
   "Šla by sleva?",
   "Kdy by bylo možné předání?",
   "Pošlete prosím více fotek.",
 ];
+
+const SELLER_QUICK_REPLIES: readonly string[] = [
+  "Ano, je stále k dispozici.",
+  "Děkuji za zájem, domluvme se.",
+  "Kdy by se vám hodilo předání?",
+  "Mohu poslat více fotek.",
+];
+
+/** Rychlé odpovědi podle role v konverzaci — kupující a prodejce mají různé. */
+export function quickRepliesFor(isBuyer: boolean): readonly string[] {
+  return isBuyer ? BUYER_QUICK_REPLIES : SELLER_QUICK_REPLIES;
+}
 
 /** Seznam konverzací a samotný chat 1:1 navázaný na inzerát. */
 export default function Chat(): ReactElement | null {
@@ -63,9 +75,9 @@ export default function Chat(): ReactElement | null {
   const [msgs, setMsgs] = useState<ChatMessage[]>([]);
   const [hasOlder, setHasOlder] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
-  const skipScrollRef = useRef(false);
   const [draft, setDraft] = useState("");
-  const bottom = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const skipScrollRef = useRef(false);
 
   useEffect(() => {
     if (!user) {
@@ -98,6 +110,8 @@ export default function Chat(): ReactElement | null {
 
   useEffect(() => {
     if (!id || !user) return;
+    setMsgs([]);
+    setHasOlder(false);
     api
       .messages(Number(id))
       .then((p) => {
@@ -113,12 +127,15 @@ export default function Chat(): ReactElement | null {
       .catch(() => setMsgs([]));
   }, [id, user, markConversationSeen, refresh]);
 
+  // Rolujeme jen uvnitř seznamu zpráv — nikdy neposouváme celou stránku
+  // (scrollIntoView by schoval hlavičku a vyskočil na začátek chatu).
   useEffect(() => {
     if (skipScrollRef.current) {
       skipScrollRef.current = false;
       return;
     }
-    bottom.current?.scrollIntoView({ behavior: "smooth" });
+    const el = listRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
   }, [msgs]);
 
   const loadOlder = async () => {
@@ -143,6 +160,9 @@ export default function Chat(): ReactElement | null {
   if (!user) return null;
 
   const active = convs.find((c) => String(c.id) === String(id));
+  // Rychlé odpovědi se liší podle role: kupující se ptá na dostupnost/slevu,
+  // prodejce odpovídá. Prodejci se nikdy neukazují kupcovy otázky.
+  const quickReplies = active ? quickRepliesFor(user.id === active.buyerId) : [];
 
   const send = async (e: FormEvent) => {
     e.preventDefault();
@@ -197,7 +217,7 @@ export default function Chat(): ReactElement | null {
               </div>
             )}
 
-            <div className="flex-1 min-h-0 flex flex-col gap-2 overflow-y-auto mb-3">
+            <div ref={listRef} className="flex-1 min-h-0 flex flex-col gap-2 overflow-y-auto mb-3">
               {hasOlder && (
                 <button
                   type="button"
@@ -219,21 +239,22 @@ export default function Chat(): ReactElement | null {
                 </div>
               ))}
               {!msgs.length && <p className="text-sm text-gray-500">Zatím bez zpráv.</p>}
-              <div ref={bottom} />
             </div>
 
-            <div className="flex flex-wrap gap-1.5 mb-2">
-              {QUICK_REPLIES.map((q) => (
-                <button
-                  key={q}
-                  type="button"
-                  onClick={() => setDraft((d) => (d ? `${d} ${q}` : q))}
-                  className="text-xs border border-gray-300 rounded-full px-2.5 py-1 hover:border-navy hover:text-navy"
-                >
-                  {q}
-                </button>
-              ))}
-            </div>
+            {!!quickReplies.length && (
+              <div className="flex flex-wrap gap-1.5 mb-2">
+                {quickReplies.map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    onClick={() => setDraft((d) => (d ? `${d} ${q}` : q))}
+                    className="text-xs border border-gray-300 rounded-full px-2.5 py-1 hover:border-navy hover:text-navy"
+                  >
+                    {q}
+                  </button>
+                ))}
+              </div>
+            )}
 
             <form onSubmit={send} className="flex gap-2">
               <input
