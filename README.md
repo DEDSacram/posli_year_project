@@ -1193,13 +1193,8 @@ vložení odmítne a ukáže odkaz přímo do formuláře.
 #### Vložení inzerátu
 
 1. Klikněte **Prodat**.
-2. **Rychlé doplnění** (volitelné):
-   - *Hledat přes Google Lens* — otevře Lens v novém okně, fotku tam přetáhněte
-     a název zkopírujte zpět.
-   - *Načíst čárový kód z fotky* — prohlížeč přečte kód z první fotografie
-     (Chrome nebo Edge).
-   - *Odhadnout kategorii a cenu* — systém navrhne kategorii a ukáže, za kolik
-     se podobné zboží prodává.
+2. **Rychlé doplnění** (volitelné) — *Hledat přes Google Lens* otevře Lens
+   v novém okně; nahrajte tam fotku a název nebo popis zkopírujte zpět.
 3. Vyplňte **název** a **popis**. Uveďte stav, případné vady a co k věci patří —
    upřímný popis šetří čas oběma stranám.
 4. **Cena** (celé Kč), **kategorie**, **stav**, **lokalita** (město).
@@ -1650,8 +1645,8 @@ pár sekund, takže nové zprávy uvidíte bez zavírání obrazovky. Tlačítko
 
 #### Co mobilní aplikace neumí (oproti webu)
 
-- rychlé doplnění při prodeji (Google Lens, čárový kód, odhad kategorie
-  a ceny), náhled před publikací a ukládání rozepsaného konceptu,
+- rychlé doplnění při prodeji (připomínka Google Lens), náhled před
+  publikací a ukládání rozepsaného konceptu,
 - změnu pořadí fotek a duplikaci inzerátu,
 - zobrazení počtu zájemců o inzerát,
 - oznámení do telefonu, když je aplikace zavřená.
@@ -2341,9 +2336,9 @@ dnes už jen orientační):
   (`/listings/suggest`), počet zájemců o inzerát, geokódování PSČ
   a reverzní geokód, poloha na profilu, agregované hodnocení prodejce,
   refresh endpoint, hybridní fulltext (BM25 + hledání části slova),
-  idempotentní rezervace, chytrý formulář prodeje (quick-fill, náhled
-  před publikací, autosave konceptu, duplikace inzerátu, paste/drag-drop
-  fotek, čtečka čárových kódů), mapa polohy, lightbox galerie, sdílení,
+  idempotentní rezervace, chytrý formulář prodeje (připomínka Google Lens,
+  náhled před publikací, autosave konceptu, duplikace inzerátu, paste/drag-drop
+  fotek), mapa polohy, lightbox galerie, sdílení,
   „naposledy zobrazené“ inzeráty a mobilní hamburger menu.
 - **Migrace na požadované technologie:** web z JavaScriptu na TypeScript
   (`strict`, typový odraz API v `src/types.ts`), Android z Javy na Kotlin.
