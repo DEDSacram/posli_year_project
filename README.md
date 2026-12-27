@@ -108,7 +108,7 @@ obchodníků, audit log, daňové výkazy DAC7 (CSV/XML), export a smazání dat
 ./backend/mvnw.sh test     # 188 unit testů (JUnit 5 + Mockito)
 ./backend/mvnw.sh verify   # + 77 integračních testů (Testcontainers/PostgreSQL)
 cd frontend && npm test && npm run build   # Vitest jednotkové testy + kontrola typů + produkční build
-cd android && ./gradlew :app:testDebugUnitTest   # 76 unit testů
+cd android && ./gradlew :app:testDebugUnitTest   # 86 unit testů
 ```
 
 Podrobnosti viz kapitola [Testování](#5-testování).
@@ -1027,7 +1027,7 @@ serveru, takže změna kontraktu na backendu se projeví chybou překladu.
 
 ```bash
 cd android
-./gradlew :app:testDebugUnitTest   # 76 testů
+./gradlew :app:testDebugUnitTest   # 86 testů
 ./gradlew :app:assembleDebug       # release: ./gradlew :app:assembleRelease (minifikace; podpis přes KEYSTORE_* env)
 ```
 
@@ -1576,26 +1576,28 @@ i stejná data, takže je jedno, kde začnete a kde pokračujete.
 
 #### Ovládání
 
-Dole je lišta s pěti záložkami:
+Dole je lišta se **čtyřmi záložkami** (stejný obsah jako web, jen přizpůsobený
+úzkému displeji):
 
 | Záložka | Co tam najdete |
 |---|---|
-| **Domů** | Katalog nejnovějších inzerátů |
-| **Hledat** | Hledání podle textu, kategorie, ceny a okolí (PSČ + okruh v km), řazení |
-| **Prodat** | Formulář pro vložení inzerátu (jen po přihlášení) |
-| **Oblíbené** | Uložené inzeráty — funguje i bez účtu, po přihlášení se oblíbené sloučí s účtem |
-| **Více** | Konverzace, Moje obchody, Upozornění, Můj účet, Administrace, adresa serveru a přihlášení |
+| **Domů** | Celé hledání jako na webu: text, kategorie, řazení, cena, PSČ + okruh v km, tlačítko *Použít okolí* (s předvyplněním z profilu), *Hledat* a *Zrušit filtry*. Pod formulářem jsou **Naposledy zobrazené** inzeráty a výsledky (výchozí *Nejnovější inzeráty*). Karty nabízejí *Koupit nyní*, rychlý náhled, oblíbené a *Mám zájem*. |
+| **Prodat** | Formulář pro vložení inzerátu (jen po přihlášení) se sbalitelnou připomínkou Google Lens. |
+| **Oblíbené** | Uložené inzeráty — funguje i bez účtu, po přihlášení se oblíbené sloučí s profilem. Zobrazuje pokles ceny od uložení, nedostupné inzeráty a *Odebrat vše*. |
+| **Více** | Profilový hub jako webové menu: jméno a avatar, nepřečtená upozornění a zprávy (s *Přečíst vše* a *Vše ›*), *Můj účet*, *Zprávy*, *Moje obchody*, *Oblíbené*, *Administrace* (jen administrátor), *Odhlásit*. Pro hosta *Přihlásit* a *Registrace*. Dole zůstává *Adresa serveru*. |
 
-Nepřihlášený uživatel vidí ve *Více* jen adresu serveru a tlačítko
-*Přihlásit* — ostatní položky bez účtu nedávají smysl. Položka
-**Administrace** se zobrazí jen administrátorům.
+Původní samostatná záložka **Hledat** byla zrušena — web přesunul hledání přímo
+na úvodní stránku, takže Android ho má na *Domů* stejně. Počet uložených
+oblíbených je odznakem na záložce **Oblíbené**, nepřečtené zprávy a upozornění
+na zlevnění dohromady na záložce **Více** (čítač se aktualizuje každých 20 s).
 
 #### Nepřečtené zprávy a upozornění
 
 - Číslo na záložce **Více** ukazuje, kolik máte nepřečtených konverzací
   a upozornění na zlevnění dohromady.
-- Ve *Více* je počet u tlačítek zvlášť, např. *Konverzace (2)* a
-  *Upozornění (1)*.
+- Ve *Více* je inline seznam upozornění (zlevnění uložených inzerátů i nové
+  zprávy) s tlačítky *Přečíst vše* a *Vše ›*; to otevře samostatnou stránku
+  *Upozornění* se všemi položkami.
 - V seznamu konverzací jsou nepřečtené označené tečkou **●**. Otevřením
   se konverzace označí jako přečtená.
 - Počty se obnovují samy zhruba každých 20 sekund, dokud je aplikace
@@ -1603,57 +1605,103 @@ Nepřihlášený uživatel vidí ve *Více* jen adresu serveru a tlačítko
 
 #### Vložení inzerátu
 
-1. Záložka **Prodat**. Bez vyplněného daňového profilu server vložení
-   odmítne — vyplňte ho v *Více → Můj účet*.
-2. Vyplňte název, popis, cenu, kategorii, stav a město.
-3. **Místo vyzvednutí** (volitelné) — vyberte jedním ze tří způsobů:
+1. Záložka **Prodat**. Bez přihlášení přejde na přihlášení; bez vyplněného
+   daňového profilu server vložení odmítne s odkazem *→ Přejít na Daňový profil*.
+2. **Rychlé doplnění — Google Lens** je ve výchozím stavu sbalené. Po rozbalení
+   nabídne jen odkaz *Hledat přes Google Lens* (otevře Lens v novém okně) a
+   vysvětlení, že fotku nahrajete tam a název/popis zkopírujete zpět. Žádný
+   iframe, skener čárových kódů, odhad ceny ani kategorie.
+3. Vyplňte název, popis, cenu, kategorii, stav a město. Rozepsaný formulář se
+   automaticky ukládá jako koncept (odděleně pro každý účet) a po návratu
+   nabídne *Obnoven rozepsaný koncept z minula* se *Začít znovu*.
+4. **Místo vyzvednutí** (volitelné) — vyberte jedním ze tří způsobů:
     - zadejte **PSČ** a klepněte *Najít*,
     - klepněte **Moje poloha** — aplikace požádá o přístup k poloze telefonu
       (můžete ho odmítnout a použít jiný způsob),
     - **klepněte do mapy** na místo, kde si věc kupující vyzvedne.
 
-   Město a PSČ se podle vybraného místa doplní samy. Když vyplníte jen PSČ
-   a nekliknete na *Najít*, použije se poloha podle PSČ. Bez polohy uvidí
-   kupci jen město.
-4. **Přidat fotku** — až 10 fotek z galerie (JPEG/PNG/WebP, do 5 MB).
-5. **Publikovat**. Inzerát se vytvoří a fotky se nahrají jedna po druhé;
-   pak se otevře jeho detail.
+   Město a PSČ se podle vybraného místa doplní samy. Když se zvolené místo liší
+   od profilu, aplikace nabídne jeho uložení do profilu (nebo *Nechat profil
+   beze změny*). Bez polohy uvidí kupci jen město.
+5. **Fotky** — až 10 fotek z galerie (JPEG/PNG/WebP, do 5 MB za soubor) přes
+   vícevýběr; u každé je náhled, označení *HLAVNÍ*, mazání a šipky pro změnu
+   pořadí. Fotky se nahrají až po potvrzení publikace.
+6. **Pokračovat na náhled** — zobrazí skutečný náhled včetně fotek, ceny, údajů,
+   popisu a mapy. *Publikovat inzerát* vytvoří inzerát a nahraje fotky jednu po
+   druhé; při částečném selhání další klik pokračuje v nahrávání bez duplicity.
+   Po úspěchu se otevře detail.
 
 #### Úprava inzerátu
 
-V detailu vlastního inzerátu klepněte **Upravit**. Změnit lze vše — název,
-popis, cenu, kategorii, stav, město, místo vyzvednutí i fotky.
+V detailu vlastního aktivního inzerátu klepněte **Upravit**. Změnit lze vše —
+název, popis, cenu, kategorii, stav, město, místo vyzvednutí i fotky.
 
-- **Fotky** se mažou (s potvrzením) a přidávají **hned** — nečekají na
-  tlačítko *Uložit*.
-- Ostatní změny uloží tlačítko **Uložit**. Po návratu ukáže detail už
-  nové údaje.
-- Místo vyzvednutí lze přesunout, ale ne úplně odebrat.
+- **Nahrané fotky** se mažou hned po potvrzení (samostatný endpoint).
+- **Nové fotky** se přidávají do fronty s náhledy a změnou pořadí; nahrají se
+  až po uložení (s obnovou po částečném selhání).
+- Tlačítko **Uložit změny** uloží pole i nové fotky; detail se po návratu sám
+  obnoví.
+- Místo vyzvednutí lze přesunout, případně použít polohu z profilu; úplně
+  odebrat ho server u existujícího inzerátu neumí.
 - Snížení ceny rozešle upozornění všem, kdo mají inzerát v oblíbených
   (stejně jako na webu).
 
 #### Detail inzerátu a mapa
 
-V detailu je galerie fotek, cena, popis, prodejce s hodnocením a mapa
-**Kde si věc vyzvednout**. Mapou posouváte a přibližujete prsty. Pokud
-prodejce přesnou polohu neuvedl, místo mapy je jen upozornění a město.
+Detail má stejné pořadí jako web: galerie s náhledy a lightboxem (šipky,
+počítadlo, pinch-zoom), titulek, popis v boxu, odznak zájmu a stavu, údaje,
+cena, akce podle role a stavu (koupit, mám zájem, oblíbené, napsat, nabídnout
+cenu, sdílení odkazu / WhatsApp / Google Lens), prodejce s hodnocením a odznaky,
+upozornění na odstoupení od smlouvy, mapa *Poloha nabídky*, recenze s odpovědí
+a námitkou, hodnocení po dokončeném nákupu, nahlášení a pro vlastníka úprava,
+duplikace i smazání. Neaktivní inzerát už nelze koupit ani na něj reagovat.
+Mapu posouváte a přibližujete prsty; bez souřadnic se zobrazí jen lokalita.
 
 #### Chat
 
-*Více → Konverzace* ukazuje seznam rozhovorů: název inzerátu, jméno
-protistrany a poslední zprávu. Otevřený rozhovor se sám obnovuje každých
-pár sekund, takže nové zprávy uvidíte bez zavírání obrazovky. Tlačítko
-*Zpět* nejdřív zavře rozhovor a vrátí vás do seznamu.
+*Více → Zprávy* (nebo přímo ze detailu/rezervace) ukazuje seznam konverzací
+s poslední zprávou, časem a tečkou nepřečtené. Otevřený rozhovor se sám obnovuje
+každých 5 sekund, nabízí *Načíst starší zprávy*, tlačítko *Otevřít inzerát →*,
+odesílání zpráv a **rychlé odpovědi podle role** (kupující vidí otázky na
+dostupnost/slevu/předání, prodejce odpovědi). Tlačítko *Zpět* nejdřív zavře
+rozhovor a vrátí vás do seznamu.
 
-#### Co mobilní aplikace neumí (oproti webu)
+#### Můj účet, obchody, profil a administrace
 
-- rychlé doplnění při prodeji (připomínka Google Lens), náhled před
-  publikací a ukládání rozepsaného konceptu,
-- změnu pořadí fotek a duplikaci inzerátu,
-- zobrazení počtu zájemců o inzerát,
-- oznámení do telefonu, když je aplikace zavřená.
+- **Můj účet** odpovídá webu: přehled obchodů s DAC7 stavem, daňový profil
+  předvyplněný z `/users/me/seller-info` (typ prodejce, jméno/příjmení, datum
+  narození, adresa, PSČ, země, DIČ, IČO, IBAN s mod-97 kontrolou, čestné
+  prohlášení), ověření obchodníka jen pro typ *Obchodník* (výběr dokladu,
+  nahrání, stav a poznámka administrátora), *Moje inzeráty* se stránkováním
+  a mazáním, *Uložené inzeráty*, *Oprávnění pro web* (souhlasy) a *Moje data* —
+  export JSON přes systémové úložiště a smazání účtu.
+- **Moje obchody** přebírá web `Deals.tsx`: souhrn prodejů/obratu/hodnocení,
+  filtr *Vše / Nákupy / Prodeje*, potvrzení předání/prodeje, zrušení rezervace,
+  inline hodnocení hvězdičkami po dokončení, právo spotřebitele na odstoupení
+  od smlouvy u obchodníka (s deadlinem a dialogem pro důvod).
+- **Veřejný profil** ukazuje hodnocení, odznaky, datum registrace, recenze
+  s ověřeným nákupem, odpovědí a námitkou; vlastník vidí i přehled svého
+  hodnocení a odkaz na obchody.
+- **Administrace** je dostupná jen administrátorům a má vodorovné záložky
+  stejných šesti sekcí jako web: moderační fronta (ponechat/odstranit),
+  námitky (potvrdit/zamítnout s poznámkou), ověření obchodníků, uživatelé
+  (hledání, blokace s povinným důvodem, odblokování), audit log (filtr podle
+  akce) a DAC7 (rok, CSV/XML, souhrn i detail ke stažení přes systémové
+  úložiště).
 
-Tyto věci udělejte na webu — změny se v aplikaci projeví hned.
+#### Odlišnosti oproti webu (Android)
+
+- **Bez cookie banneru** — nativní aplikace nepoužívá cookies prohlížeče;
+  souhlasy spravuje sekce *Oprávnění pro web* v účtu.
+- **Oznámení při zavřené aplikaci** nechodí jako push; vše se dotahuje
+  pollingem, dokud je aplikace otevřená.
+- **Fotky** se vybírají z galerie zařízení (vícevýběr), nelze na ně přetáhnout
+  soubor z počítače ani vložit ze schránky.
+- **Google Lens** nejde vložit do iframe (Google posílá `X-Frame-Options`);
+  rychlé doplnění je jen sbalitelná připomínka s odkazem a v detailu umí
+  Android předat fotku nativní aplikaci Lens nebo otevřít Lens v prohlížeči.
+- **Mapa** používá OpenStreetMap přes osmdroid místo Leafletu; ovládání je
+  přizpůsobené dotyku.
 
 ## 7. Nasazení
 
