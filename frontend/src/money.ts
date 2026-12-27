@@ -7,7 +7,12 @@
 export const PRICE_MIN = 0.01;
 export const PRICE_MAX = 100_000_000;
 
-const czkFormatter = new Intl.NumberFormat("cs-CZ", {
+const czkIntegerFormatter = new Intl.NumberFormat("cs-CZ", {
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 0,
+});
+
+const czkDecimalFormatter = new Intl.NumberFormat("cs-CZ", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
@@ -47,5 +52,12 @@ export function formatCzkInput(n: number | null | undefined): string {
   return (czkToCents(Number(n)) / 100).toFixed(2);
 }
 
-/** Zobrazení ceny s dvěma desetinnými místy, např. `1 999,90 Kč`. */
-export const formatCzk = (n: number): string => `${czkFormatter.format(Number(n))} Kč`;
+/**
+ * Zobrazení ceny: celé číslo bez desetinné části (`1 500 Kč`), jinak vždy dvě
+ * desetinná místa (`1 999,90 Kč`, `0,50 Kč`).
+ */
+export const formatCzk = (n: number): string => {
+  const cents = czkToCents(n);
+  const formatter = cents % 100 === 0 ? czkIntegerFormatter : czkDecimalFormatter;
+  return `${formatter.format(cents / 100)} Kč`;
+};

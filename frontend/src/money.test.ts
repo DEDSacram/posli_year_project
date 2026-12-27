@@ -34,10 +34,17 @@ describe("formátování a haléře", () => {
     expect(centsToCzk(czkToCents(1999.9) - czkToCents(1500.1))).toBe(499.8);
   });
 
-  it("formátuje vždy na 2 desetinná místa a bez vědecké notace", () => {
+  it("formátuje vstup vždy na 2 desetinná místa a bez vědecké notace", () => {
     expect(formatCzkInput(1999.9)).toBe("1999.90");
     expect(formatCzkInput(null)).toBe("");
-    expect(formatCzk(1500)).toMatch(/^1\s500,00 Kč$/);
-    expect(formatCzk(0.5)).toMatch(/^0,50 Kč$/);
+  });
+
+  it("zobrazí celé číslo bez desetinné části, jinak vždy 2 desetinná místa", () => {
+    expect(formatCzk(1500)).toMatch(/^1\s500 Kč$/);
+    expect(formatCzk(0)).toBe("0 Kč");
+    expect(formatCzk(1999.9)).toMatch(/^1\s999,90 Kč$/);
+    expect(formatCzk(0.5)).toBe("0,50 Kč");
+    expect(formatCzk(0.05)).toBe("0,05 Kč");
+    expect(formatCzk(1999.95)).toMatch(/^1\s999,95 Kč$/);
   });
 });
