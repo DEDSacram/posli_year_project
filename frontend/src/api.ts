@@ -1,9 +1,9 @@
 import type {
   AdminUser, ApiErrorBody, AuditEntry, AuthResponse, Badges, ChatMessage, Conversation,
   ConversationSummary,
-  Dac7Status, Dac7Summary, DealOverview, Dispute, GeoPlace, Listing, ListingImage, ListingPayload,
+  Dac7Status, Dac7Summary, DealOverview, Dispute, GeoPlace, Listing, ListingPayload,
   ModerationReport, Notification, Page, PendingVerification, Rating, Report,
-  Review, RightsInfo, SaleTransaction, Tokens, UserProfile, VerificationState,
+  Review, RightsInfo, SaleTransaction, SellerInfo, Tokens, UserProfile, VerificationState,
   WithdrawalRights,
 } from "./types";
 
@@ -220,6 +220,7 @@ export const api = {
   rating: (id: Id) => request<Rating>(`/users/${id}/rating`),
   reviewsOfUser: (id: Id, cursor?: number | null) =>
     request<Page<Review>>(`/users/${id}/reviews${cursor ? `?cursor=${cursor}` : ""}`),
+  mySellerInfo: () => request<SellerInfo>("/users/me/seller-info", { auth: true }),
   saveSellerInfo: (payload: Record<string, unknown>) =>
     request<{ status: string }>("/users/me/seller-info", { method: "PATCH", body: payload, auth: true }),
   dac7Status: () => request<Dac7Status>("/seller/me/dac7-status", { auth: true }),
@@ -238,7 +239,7 @@ export const api = {
   // ---------- inzeráty ----------
   feed: (cursor?: number | null, limit = 12) =>
     request<Page<Listing>>(`/listings/feed?limit=${limit}${cursor ? `&cursor=${cursor}` : ""}`),
-  myListings: (cursor?: number | null, limit = 50) =>
+  myListings: (cursor?: number | string | null, limit = 50) =>
     request<Page<Listing>>(`/listings/mine?limit=${limit}${cursor ? `&cursor=${cursor}` : ""}`, { auth: true }),
   searchListings: (params: URLSearchParams) =>
     request<Page<Listing>>(`/listings/search?${params.toString()}`),
@@ -251,7 +252,6 @@ export const api = {
   uploadListingImage: (id: Id, file: File) => upload(`/listings/${id}/images`, file),
   deleteListingImage: (id: Id, imgId: Id) =>
     request<unknown>(`/listings/${id}/images/${imgId}`, { method: "DELETE", auth: true }),
-  listingImages: (id: Id) => request<ListingImage[]>(`/listings/${id}/images`, { auth: true }),
   rightsInfo: (id: Id) => request<RightsInfo>(`/listings/${id}/rights-info`, { auth: true }),
   suggest: (title: string, category: string) =>
     request<{ categoryGuess?: string | null; medianPriceCzk?: number | null; sampleSize?: number | null }>(
@@ -268,7 +268,6 @@ export const api = {
   // ---------- upozornění ----------
   notifications: (cursor?: number | null) =>
     request<Page<Notification>>(`/notifications${cursor ? `?cursor=${cursor}` : ""}`, { auth: true }),
-  unreadCount: () => request<{ unread: number }>("/notifications/unread-count", { auth: true }),
   markRead: (id: Id) => request<{ id: number; read: boolean }>(`/notifications/${id}/read`, { method: "POST", auth: true }),
   markAllRead: () => request<{ marked: number }>("/notifications/read-all", { method: "POST", auth: true }),
 
@@ -293,7 +292,6 @@ export const api = {
     request<Review>(`/reviews/${reviewId}/response`, { method: "POST", body: { text }, auth: true }),
   disputeReview: (reviewId: Id, reason: string) =>
     request<Dispute>(`/reviews/${reviewId}/dispute`, { method: "POST", body: { reason }, auth: true }),
-  myDisputes: () => request<Page<Dispute>>("/reviews/disputes/mine", { auth: true }),
 
   // ---------- chat ----------
   conversations: () => request<Page<Conversation>>("/chat/conversations", { auth: true }),

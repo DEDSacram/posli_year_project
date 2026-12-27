@@ -174,6 +174,23 @@ export interface VerificationState {
   note: string | null;
 }
 
+/** Vlastní daňový profil pro předvyplnění formuláře v účtu (GET /users/me/seller-info). */
+export interface SellerInfo {
+  sellerType: SellerType;
+  hasProfile: boolean;
+  fullName: string | null;
+  dateOfBirth: string | null;
+  street: string | null;
+  city: string | null;
+  postalCode: string | null;
+  country: string | null;
+  taxId: string | null;
+  ico: string | null;
+  iban: string | null;
+  selfCertification: boolean;
+  hasIdDocument: boolean;
+}
+
 export interface PendingVerification {
   userId: number;
   displayName?: string;
@@ -195,6 +212,8 @@ export interface UserProfile {
 export interface Session {
   id: number;
   displayName?: string;
+  /** Role z podepsaného access tokenu (claim `admin`) — jen pro zobrazení administrace. */
+  isAdmin?: boolean;
 }
 
 export interface Notification {

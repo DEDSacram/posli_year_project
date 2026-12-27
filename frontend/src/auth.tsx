@@ -11,6 +11,8 @@ const USER_KEY = "bazar-user";
 interface AuthValue {
   user: Session | null;
   loggedIn: boolean;
+  /** Role administrátora z podepsaného access tokenu (UI podle ní skrývá administraci). */
+  isAdmin: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, password: string, displayName: string, sellerType: string) => Promise<void>;
   logout: () => void;
@@ -28,6 +30,21 @@ function readSession(): Session | null {
   }
 }
 
+/** Přečte claim `admin` z access JWT (bez ověřování podpisu — jen pro zobrazení UI; API si role hlídá samo). */
+export function isAdminToken(token: string | null | undefined): boolean {
+  if (!token) return false;
+  try {
+    const part = token.split(".")[1];
+    if (!part) return false;
+    const b64 = part.replace(/-/g, "+").replace(/_/g, "/");
+    const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
+    const payload = JSON.parse(atob(padded)) as { admin?: unknown };
+    return payload.admin === true;
+  } catch {
+    return false;
+  }
+}
+
 /** Doplní do relace veřejné zobrazované jméno (avatar, jméno prodejce). */
 async function loadDisplayName(id: number): Promise<string | undefined> {
   try {
@@ -40,6 +57,12 @@ async function loadDisplayName(id: number): Promise<string | undefined> {
 
 export function AuthProvider({ children }: { children: ReactNode }): React.ReactElement {
   const [user, setUser] = useState<Session | null>(readSession);
+  // Po reloadu je access token jen v paměti — než proběhne bootstrap přes httpOnly
+  // refresh cookie, nemontujeme strom stránek (jinak jeho efekty pálí požadavky bez tokenu).
+  const [booting, setBooting] = useState<boolean>(() => {
+    const saved = readSession();
+    return !!saved && !hasAccessToken();
+  });
 
   // Relace se zrcadlí v localStorage, aby přežila reload stránky.
   useEffect(() => {
@@ -51,24 +74,38 @@ export function AuthProvider({ children }: { children: ReactNode }): React.React
     const current = readSession();
     if (!current || current.displayName) return;
     const displayName = await loadDisplayName(current.id);
-    if (displayName) setUser({ id: current.id, displayName });
+    if (displayName) setUser((u) => (u ? { ...u, displayName } : u));
   }, []);
 
   useEffect(() => {
     void refreshUser();
   }, [refreshUser]);
 
-  // Po reloadu stránky je access token jen v paměti — obnovíme ho přes httpOnly cookie.
+  // Bootstrap relace po reloadu: obnov access token z httpOnly cookie a teprve pak pustíme aplikaci.
   useEffect(() => {
-    if (!user || hasAccessToken()) return;
+    if (!booting) return;
     let live = true;
-    void refreshSession().then(async (t) => {
-      if (live && t) setUser({ id: t.id, displayName: await loadDisplayName(t.id) });
-    });
+    void refreshSession()
+      .then(async (t) => {
+        if (!live) return;
+        if (t) {
+          const displayName = await loadDisplayName(t.id);
+          if (!live) return;
+          setUser({ id: t.id, displayName, isAdmin: isAdminToken(t.token) });
+        } else {
+          setUser(null);
+        }
+        setBooting(false);
+      })
+      .catch(() => {
+        if (!live) return;
+        setUser(null);
+        setBooting(false);
+      });
     return () => {
       live = false;
     };
-  }, [user]);
+  }, [booting]);
 
   // Když api.ts ukončí relaci (neplatný refresh), synchronizuj i kontext —
   // jinak by UI dál tvrdilo, že je uživatel přihlášený.
@@ -84,7 +121,7 @@ export function AuthProvider({ children }: { children: ReactNode }): React.React
   const establishSession = useCallback(async (id: number, token: string, refreshToken: string) => {
     saveTokens({ token, refreshToken });
     window.dispatchEvent(new Event(AUTH_EVT));
-    setUser({ id, displayName: await loadDisplayName(id) });
+    setUser({ id, displayName: await loadDisplayName(id), isAdmin: isAdminToken(token) });
   }, []);
 
   const login = useCallback(
@@ -110,9 +147,23 @@ export function AuthProvider({ children }: { children: ReactNode }): React.React
     window.dispatchEvent(new Event(AUTH_EVT));
   }, []);
 
+  const value: AuthValue = {
+    user,
+    loggedIn: !!user,
+    isAdmin: !!user?.isAdmin,
+    login,
+    register,
+    logout,
+    refreshUser,
+  };
+
   return (
-    <AuthCtx.Provider value={{ user, loggedIn: !!user, login, register, logout, refreshUser }}>
-      {children}
+    <AuthCtx.Provider value={value}>
+      {booting ? (
+        <div className="min-h-screen flex items-center justify-center text-gray-500">Načítám…</div>
+      ) : (
+        children
+      )}
     </AuthCtx.Provider>
   );
 }
@@ -121,4 +172,9 @@ export function useAuth(): AuthValue {
   const ctx = useContext(AuthCtx);
   if (!ctx) throw new Error("useAuth musí být použito uvnitř <AuthProvider>.");
   return ctx;
+}
+
+/** Volitelný přístup k přihlášení pro komponenty, které mohou běžet i bez AuthProvideru (např. testy). */
+export function useOptionalAuth(): Pick<AuthValue, "user"> | null {
+  return useContext(AuthCtx);
 }

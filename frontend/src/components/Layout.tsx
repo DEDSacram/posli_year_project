@@ -4,6 +4,7 @@ import { useAuth } from "../auth";
 import { useAlerts } from "../alerts";
 import { useFavIds } from "./favs";
 import ConsentBanner from "./ConsentBanner";
+import { CATEGORIES } from "./options";
 
 export function Logo(): ReactElement {
   return (
@@ -51,7 +52,7 @@ function SearchBox({ className = "", onDone }: { className?: string; onDone?: ()
 
 /** Avatar s odznakem nepřečtených oznámení a rozbalovacím menu. */
 function ProfileMenu(): ReactElement {
-  const { user, logout } = useAuth();
+  const { user, isAdmin, logout } = useAuth();
   const { alerts, unread, chatCount, markNotificationRead, markAllNotificationsRead } = useAlerts();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -140,6 +141,11 @@ function ProfileMenu(): ReactElement {
             <button onClick={() => go("/oblibene")} className="block w-full text-left px-4 py-2 hover:bg-cream">
               ♡ Oblíbené
             </button>
+            {isAdmin && (
+              <button onClick={() => go("/admin")} className="block w-full text-left px-4 py-2 hover:bg-cream">
+                🛡️ Administrace
+              </button>
+            )}
             <button
               onClick={() => {
                 setOpen(false);
@@ -162,6 +168,8 @@ const NAV_LINKS: ReadonlyArray<readonly [string, string]> = [
   ["/prodat", "Prodat"],
   ["/obchody", "Moje obchody"],
 ];
+
+const CATEGORY_LINKS: ReadonlyArray<readonly [string, string]> = CATEGORIES;
 
 function FavLink({ className = "", onNavigate, mobile = false }: {
   className?: string;
@@ -193,8 +201,25 @@ function FavLink({ className = "", onNavigate, mobile = false }: {
 }
 
 export default function Layout({ children }: { children: ReactNode }): ReactElement {
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const catRef = useRef<HTMLDetailsElement>(null);
+
+  // Kategorie v hlavičce: po výběru / kliku mimo / Esc zavřít rozbalené menu.
+  useEffect(() => {
+    const close = (e: MouseEvent) => {
+      if (catRef.current && !catRef.current.contains(e.target as Node)) catRef.current.open = false;
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && catRef.current) catRef.current.open = false;
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, []);
 
   return (
     <div className="min-h-screen flex flex-col text-gray-800">
@@ -205,12 +230,37 @@ export default function Layout({ children }: { children: ReactNode }): ReactElem
           {/* Plná navigace až od lg: při md (768–1023) se s vyhledáváním a odkazy
               nevešla na řádek a přetékala z stránky. Pod lg ji nese hamburger menu. */}
           <nav className="hidden lg:flex items-center gap-4 xl:gap-6 text-sm font-medium text-gray-700 whitespace-nowrap">
-            <Link to="/hledat" className="flex items-center gap-1 shrink-0 hover:text-navy">
-              Kategorie
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <polyline points="6 9 12 15 18 9" />
-              </svg>
-            </Link>
+            <details ref={catRef} className="relative shrink-0">
+              <summary className="flex items-center gap-1 cursor-pointer list-none hover:text-navy [&::-webkit-details-marker]:hidden">
+                Kategorie
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </summary>
+              <div className="absolute left-0 mt-2 w-52 rounded-lg border border-gray-200 bg-white py-1.5 shadow-lg z-50">
+                {CATEGORY_LINKS.map(([value, label]) => (
+                  <Link
+                    key={value}
+                    to={`/hledat?category=${value}`}
+                    onClick={() => {
+                      if (catRef.current) catRef.current.open = false;
+                    }}
+                    className="block px-4 py-1.5 text-sm hover:bg-cream hover:text-navy"
+                  >
+                    {label}
+                  </Link>
+                ))}
+                <Link
+                  to="/hledat"
+                  onClick={() => {
+                    if (catRef.current) catRef.current.open = false;
+                  }}
+                  className="mt-1 block border-t border-gray-100 px-4 py-1.5 text-sm font-semibold text-navy hover:bg-cream"
+                >
+                  Všechny kategorie
+                </Link>
+              </div>
+            </details>
             <Link to="/prodat" className="shrink-0 hover:text-navy">
               Prodat
             </Link>
@@ -281,9 +331,11 @@ export default function Layout({ children }: { children: ReactNode }): ReactElem
                 <Link to="/chat" onClick={() => setMobileOpen(false)} className="py-2 border-b border-gray-100 hover:text-navy">
                   ✉️ Zprávy
                 </Link>
-                <Link to="/admin" onClick={() => setMobileOpen(false)} className="py-2 hover:text-navy">
-                  Administrace
-                </Link>
+                {isAdmin && (
+                  <Link to="/admin" onClick={() => setMobileOpen(false)} className="py-2 hover:text-navy">
+                    Administrace
+                  </Link>
+                )}
               </>
             ) : (
               <>
@@ -310,7 +362,6 @@ export default function Layout({ children }: { children: ReactNode }): ReactElem
             <Link to="/obchody" className="hover:text-gray-900">Moje obchody</Link>
             <Link to="/oblibene" className="hover:text-gray-900">Oblíbené</Link>
             <Link to={user ? "/ucet" : "/prihlaseni"} className="hover:text-gray-900">Můj účet</Link>
-            <Link to="/hledat" className="hover:text-gray-900">Lokality</Link>
           </div>
           <p className="text-xs text-gray-500 max-w-sm text-center lg:text-right">
             C2C bazar použitého zboží. Obchodujte férově — respektujte právo spotřebitele na odstoupení

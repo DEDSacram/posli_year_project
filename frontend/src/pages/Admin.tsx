@@ -48,7 +48,7 @@ function Empty({ children }: { children: ReactNode }): ReactElement {
 
 /** Administrace: moderace, námitky, ověření obchodníků, uživatelé, audit a daňové výkazy. */
 export default function Admin({ section }: { section?: Section }): ReactElement {
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
   const [queue, setQueue] = useState<ModerationReport[]>([]);
   const [disputes, setDisputes] = useState<Dispute[]>([]);
   const [disputeNotes, setDisputeNotes] = useState<Record<number, string>>({});
@@ -71,22 +71,29 @@ export default function Admin({ section }: { section?: Section }): ReactElement 
   const usersRef = useRef<HTMLDivElement>(null);
   const auditRef = useRef<HTMLDivElement>(null);
   const dac7Ref = useRef<HTMLDivElement>(null);
+  // Filtry držíme v ref, aby loadAll neměnil identitu při každém stisku klávesy
+  // (jinak by se efekt přemountoval a posílal admin requesty na každý znak).
+  const filtersRef = useRef({ userQuery, auditAction, year });
+  filtersRef.current = { userQuery, auditAction, year };
 
-  const loadAll = useCallback(async () => {
+  const loadAll = useCallback(async (overrides?: { q?: string; action?: string; year?: string }) => {
     setError("");
+    const qText = overrides?.q ?? filtersRef.current.userQuery;
+    const actionText = overrides?.action ?? filtersRef.current.auditAction;
+    const yearText = overrides?.year ?? filtersRef.current.year;
     try {
       const [q, d, v, u, a, s] = await Promise.all([
         api.adminQueue(50).catch(() => ({ data: [] as ModerationReport[] })),
         api.adminDisputes(50).catch(() => ({ data: [] as Dispute[], openCount: 0 })),
         api.adminVerifications().catch(() => ({ data: [] as PendingVerification[] })),
-        api.adminUsers(new URLSearchParams({ q: userQuery, limit: "50" })).catch(() => ({
+        api.adminUsers(new URLSearchParams({ q: qText, limit: "50" })).catch(() => ({
           data: [] as AdminUser[],
           nextCursor: null,
         })),
         api
-          .adminAudit(new URLSearchParams({ limit: "50", ...(auditAction ? { action: auditAction } : {}) }))
+          .adminAudit(new URLSearchParams({ limit: "50", ...(actionText ? { action: actionText } : {}) }))
           .catch(() => ({ data: [] as AuditEntry[], nextCursor: null })),
-        api.adminDac7Summary(Number(year) || new Date().getFullYear()).catch(() => null),
+        api.adminDac7Summary(Number(yearText) || new Date().getFullYear()).catch(() => null),
       ]);
       setQueue(q.data ?? []);
       setDisputes(d.data ?? []);
@@ -97,11 +104,11 @@ export default function Admin({ section }: { section?: Section }): ReactElement 
     } catch (e) {
       setError((e as ApiError).message);
     }
-  }, [userQuery, auditAction, year]);
+  }, []);
 
   useEffect(() => {
-    if (user) void loadAll();
-  }, [user, loadAll]);
+    if (user && isAdmin) void loadAll();
+  }, [user, isAdmin, loadAll]);
 
   // Podrouty /admin/… přejíždějí na příslušnou sekci.
   useEffect(() => {
@@ -162,6 +169,19 @@ export default function Admin({ section }: { section?: Section }): ReactElement 
     );
   }
 
+  if (!isAdmin) {
+    return (
+      <div className="container mx-auto px-4 py-10">
+        <p className="text-gray-700">
+          Administrace je dostupná jen administrátorům.{" "}
+          <Link to="/" className="text-brand font-semibold">
+            Zpět na úvod
+          </Link>
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="container mx-auto px-4 py-10 max-w-5xl flex flex-col gap-6">
       <h1 className="text-3xl font-bold text-navydeep">Administrace</h1>
@@ -178,11 +198,7 @@ export default function Admin({ section }: { section?: Section }): ReactElement 
         ))}
       </nav>
 
-      {error && (
-        <p className="text-brand text-sm">
-          {error} (Sekce vyžaduje roli ADMIN — e-mail musí být shodný s ADMIN_EMAIL.)
-        </p>
-      )}
+      {error && <p className="text-brand text-sm">{error}</p>}
 
       <Panel title="Moderační fronta" innerRef={moderationRef}>
         {!queue.length && <Empty>Fronta je prázdná.</Empty>}
@@ -372,7 +388,7 @@ export default function Admin({ section }: { section?: Section }): ReactElement 
           >
             <span className="min-w-0 [overflow-wrap:anywhere]">
               {fmtDate(a.createdAt)} · {a.action}
-              {a.targetType ? ` · ${a.targetType}:${a.targetId ?? ""}` : ""}
+              {a.targetType ? ` · ${a.targetType}${a.targetId != null ? `:${a.targetId}` : ""}` : ""}
             </span>
             <span className="text-gray-400">aktor #{a.actorId ?? "—"}</span>
           </div>
@@ -392,7 +408,9 @@ export default function Admin({ section }: { section?: Section }): ReactElement 
             </div>
             <div>
               <p className="text-xs text-gray-500">Nad prahem</p>
-              <p className="font-bold text-brand">{summary.reportableSellerCount}</p>
+              <p className={`font-bold ${summary.reportableSellerCount > 0 ? "text-brand" : "text-navydeep"}`}>
+                {summary.reportableSellerCount}
+              </p>
             </div>
             <div>
               <p className="text-xs text-gray-500">Prodejů / obrat</p>
@@ -408,6 +426,8 @@ export default function Admin({ section }: { section?: Section }): ReactElement 
             type="number"
             value={year}
             onChange={(e) => setYear(e.target.value)}
+            onBlur={() => void loadAll({ year })}
+            onKeyDown={(e) => e.key === "Enter" && void loadAll({ year })}
             aria-label="Rok"
             className="w-24 border border-gray-300 rounded px-2 py-1.5 text-sm"
           />
@@ -445,11 +465,12 @@ export default function Admin({ section }: { section?: Section }): ReactElement 
         title={`Blokovat účet ${blockTarget?.email ?? ""}?`}
         message="Důvod se zapíše do audit logu. Uživatel se nebude moci přihlásit ani obnovit token."
         confirmLabel="Blokovat"
+        confirmDisabled={!blockReason.trim()}
         danger
         onConfirm={() => {
           const target = blockTarget;
           setBlockTarget(null);
-          if (target && blockReason.trim()) {
+          if (target) {
             void guard(() => api.adminBlockUser(target.id, blockReason.trim()));
           }
         }}

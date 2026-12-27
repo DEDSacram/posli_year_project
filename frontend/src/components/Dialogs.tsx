@@ -10,13 +10,14 @@ interface ConfirmDialogProps {
   danger?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
+  confirmDisabled?: boolean;
   children?: ReactNode;
 }
 
 /** Potvrzovací dialog místo window.confirm()/prompt() — fokus uvnitř, Esc = zrušit. */
 export function ConfirmDialog({
   open, title, message, confirmLabel = "Potvrdit", cancelLabel = "Zrušit",
-  danger = false, onConfirm, onCancel, children,
+  danger = false, onConfirm, onCancel, confirmDisabled = false, children,
 }: ConfirmDialogProps): ReactElement | null {
   const ref = useRef<HTMLDivElement>(null);
   useFocusTrap(open, ref);
@@ -53,8 +54,9 @@ export function ConfirmDialog({
           </button>
           <button
             data-autofocus={!children}
+            disabled={confirmDisabled}
             onClick={onConfirm}
-            className={`rounded px-4 py-1.5 text-sm font-semibold text-white ${
+            className={`rounded px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-50 ${
               danger ? "bg-brand hover:bg-red-800" : "bg-navy hover:bg-navydeep"
             }`}
           >
