@@ -313,7 +313,10 @@ export default function ListingDetail(): ReactElement {
             <h1 className="text-3xl md:text-4xl font-bold text-navydeep leading-tight [overflow-wrap:anywhere] mb-2">
               {item.title}
             </h1>
-            <div className="mb-3 flex flex-wrap items-center gap-2">
+            <div className="mb-4 rounded-lg border border-gray-200 bg-white/70 px-4 py-3 text-[16px] leading-relaxed text-gray-800 whitespace-pre-wrap [overflow-wrap:anywhere]">
+              {item.description}
+            </div>
+            <div className="mb-4 flex flex-wrap items-center gap-2">
               <InterestBadge count={interest} />
               {!isActive && (
                 <span className="inline-flex items-center gap-1 text-xs font-semibold text-gray-700 bg-gray-200 border border-gray-300 rounded-full px-2.5 py-0.5">
@@ -453,10 +456,6 @@ export default function ListingDetail(): ReactElement {
                 )}
               </div>
             )}
-
-            <div className="mb-6 rounded-lg border border-gray-200 bg-white/70 px-4 py-3 text-[16px] leading-relaxed text-gray-800 whitespace-pre-wrap [overflow-wrap:anywhere]">
-              {item.description}
-            </div>
 
             <div className="text-lg text-gray-800 mb-2 flex items-center gap-2 flex-wrap">
               <Link to={`/profil/${item.sellerId}`} className="hover:text-navy">
