@@ -160,6 +160,8 @@
     <string name="published">Publikováno.</string>
     <string name="photo_read_failed">Čtení fotky selhalo.</string>
     <string name="photo_too_large">Fotka je větší než 5 MB.</string>
+    <string name="photo_input_too_large">Fotka je větší než 25 MB.</string>
+    <string name="photo_compress_failed">Obrázek se nepodařilo zpracovat.</string>
 
     <!-- Mapa a poloha inzerátu -->
     <string name="location_title">Místo vyzvednutí</string>

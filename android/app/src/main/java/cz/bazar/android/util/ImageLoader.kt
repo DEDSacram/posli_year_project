@@ -94,7 +94,11 @@ object ImageLoader {
         }
     }
 
-    /** Lokální náhled vybrané fotky (content:// URI) před nahráním — se samplingem jako u URL. */
+    /**
+     * Lokální náhled vybrané fotky (content:// URI) před nahráním. Dekóduje přímo
+     * ze streamu se samplingem — velkou fotku nenačítá celou do paměti, takže
+     * náhled funguje i pro soubory nad [MAX_DOWNLOAD_BYTES].
+     */
     fun loadLocal(context: Context, view: ImageView, uri: Uri) {
         val cacheKey = "local:" + uri + "@" + (view.width * 1000 + view.height)
         view.tag = cacheKey
@@ -107,10 +111,11 @@ object ImageLoader {
         pool.execute {
             var bitmap: Bitmap? = null
             try {
-                val bytes = appContext.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                if (bytes != null && bytes.size <= MAX_DOWNLOAD_BYTES) {
-                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                appContext.contentResolver.openInputStream(uri)?.use {
+                    BitmapFactory.decodeStream(it, null, bounds)
+                }
+                if (bounds.outWidth > 0 && bounds.outHeight > 0) {
                     var sample = 1
                     while (
                         bounds.outWidth / sample > MAX_IMAGE_SIZE * 2 ||
@@ -119,7 +124,9 @@ object ImageLoader {
                         sample *= 2
                     }
                     val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-                    bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+                    bitmap = appContext.contentResolver.openInputStream(uri)?.use {
+                        BitmapFactory.decodeStream(it, null, opts)
+                    }
                     if (bitmap != null) cache.put(cacheKey, bitmap)
                 }
             } catch (_: Exception) {

@@ -14,6 +14,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import cz.bazar.android.R
 import cz.bazar.android.util.Files
+import cz.bazar.android.util.ImageCompressor
 import cz.bazar.android.util.ImageLoader
 import cz.bazar.android.util.Photos
 import cz.bazar.android.util.Widgets
@@ -62,8 +63,8 @@ class PhotoStrip(
                 continue
             }
             val size = Files.uriSize(activity.contentResolver, uri) ?: 0L
-            if (size > Photos.MAX_BYTES) {
-                errors.add("\"$name\": soubor je větší než 5 MB.")
+            if (size > ImageCompressor.MAX_INPUT_BYTES) {
+                errors.add("\"$name\": soubor je větší než 25 MB.")
                 continue
             }
             items.add(uri)
