@@ -4,7 +4,6 @@ import { useAuth } from "../auth";
 import { useAlerts } from "../alerts";
 import { useFavIds } from "./favs";
 import ConsentBanner from "./ConsentBanner";
-import { CATEGORIES } from "./options";
 
 export function Logo(): ReactElement {
   return (
@@ -134,12 +133,9 @@ function ProfileMenu(): ReactElement {
 }
 
 const NAV_LINKS: ReadonlyArray<readonly [string, string]> = [
-  ["/hledat", "Kategorie"],
   ["/prodat", "Prodat"],
   ["/obchody", "Moje obchody"],
 ];
-
-const CATEGORY_LINKS: ReadonlyArray<readonly [string, string]> = CATEGORIES;
 
 function FavLink({ className = "", onNavigate, mobile = false }: {
   className?: string;
@@ -173,23 +169,6 @@ function FavLink({ className = "", onNavigate, mobile = false }: {
 export default function Layout({ children }: { children: ReactNode }): ReactElement {
   const { user, isAdmin } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const catRef = useRef<HTMLDetailsElement>(null);
-
-  // Kategorie v hlavičce: po výběru / kliku mimo / Esc zavřít rozbalené menu.
-  useEffect(() => {
-    const close = (e: MouseEvent) => {
-      if (catRef.current && !catRef.current.contains(e.target as Node)) catRef.current.open = false;
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && catRef.current) catRef.current.open = false;
-    };
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", close);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, []);
 
   return (
     <div className="min-h-screen flex flex-col text-gray-800">
@@ -197,40 +176,9 @@ export default function Layout({ children }: { children: ReactNode }): ReactElem
         <div className="container mx-auto px-4 lg:px-8 py-3 flex items-center gap-3">
           <Logo />
 
-          {/* Plná navigace až od lg: při md (768–1023) se s vyhledáváním a odkazy
+          {/* Plná navigace až od lg: při md (768–1023) se s odkazy
               nevešla na řádek a přetékala z stránky. Pod lg ji nese hamburger menu. */}
           <nav className="hidden lg:flex items-center gap-4 xl:gap-6 text-sm font-medium text-gray-700 whitespace-nowrap">
-            <details ref={catRef} className="relative shrink-0">
-              <summary className="flex items-center gap-1 cursor-pointer list-none hover:text-navy [&::-webkit-details-marker]:hidden">
-                Kategorie
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <polyline points="6 9 12 15 18 9" />
-                </svg>
-              </summary>
-              <div className="absolute left-0 mt-2 w-52 rounded-lg border border-gray-200 bg-white py-1.5 shadow-lg z-50">
-                {CATEGORY_LINKS.map(([value, label]) => (
-                  <Link
-                    key={value}
-                    to={`/hledat?category=${value}`}
-                    onClick={() => {
-                      if (catRef.current) catRef.current.open = false;
-                    }}
-                    className="block px-4 py-1.5 text-sm hover:bg-cream hover:text-navy"
-                  >
-                    {label}
-                  </Link>
-                ))}
-                <Link
-                  to="/hledat"
-                  onClick={() => {
-                    if (catRef.current) catRef.current.open = false;
-                  }}
-                  className="mt-1 block border-t border-gray-100 px-4 py-1.5 text-sm font-semibold text-navy hover:bg-cream"
-                >
-                  Všechny kategorie
-                </Link>
-              </div>
-            </details>
             <Link to="/prodat" className="shrink-0 hover:text-navy">
               Prodat
             </Link>
@@ -325,7 +273,6 @@ export default function Layout({ children }: { children: ReactNode }): ReactElem
         <div className="container mx-auto px-4 lg:px-8 flex flex-col lg:flex-row justify-between items-center gap-4">
           <img src="/small_logo.png" alt="poslitodal" className="h-7 w-auto" />
           <div className="flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm text-gray-600 font-medium">
-            <Link to="/hledat" className="hover:text-gray-900">Kategorie</Link>
             <Link to="/prodat" className="hover:text-gray-900">Prodat</Link>
             <Link to="/obchody" className="hover:text-gray-900">Moje obchody</Link>
             <Link to="/oblibene" className="hover:text-gray-900">Oblíbené</Link>

@@ -7,7 +7,7 @@ import { useAlerts } from "../alerts";
 import type { Listing } from "../types";
 import ListingCard from "../components/ListingCard";
 import { isLoggedIn, useFavIds } from "../components/favs";
-import { useBuy, useContact, useQuickView } from "./Home";
+import { useBuy, useContact, useQuickView } from "../components/listingActions";
 
 /**
  * Uložené inzeráty. Přihlášený uživatel je má v profilu (vidí je na každém
@@ -116,7 +116,7 @@ export default function Favorites(): ReactElement {
             U inzerátu klikněte na „Přidat do oblíbených“ a najdete ho tady.
           </p>
           <Link
-            to="/hledat"
+            to="/"
             className="inline-block bg-navy hover:bg-navydeep text-white rounded px-6 py-2 text-sm font-semibold"
           >
             Procházet inzeráty

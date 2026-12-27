@@ -1,11 +1,10 @@
 import { lazy, Suspense } from "react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AuthProvider, useAuth } from "./auth";
 import { AlertsProvider } from "./alerts";
 import Layout from "./components/Layout";
 import { ToastHost } from "./components/toast";
 import Home from "./pages/Home";
-import Search from "./pages/Search";
 import ListingDetail from "./pages/ListingDetail";
 import Login, { Register } from "./pages/Auth";
 import Sell from "./pages/Sell";
@@ -19,6 +18,11 @@ const Favorites = lazy(() => import("./pages/Favorites"));
 const Profile = lazy(() => import("./pages/Profile"));
 const Chat = lazy(() => import("./pages/Chat"));
 const Admin = lazy(() => import("./pages/Admin"));
+
+function SearchRedirect(): React.ReactElement {
+  const loc = useLocation();
+  return <Navigate to={{ pathname: "/", search: loc.search }} replace />;
+}
 
 function Loading(): React.ReactElement {
   return (
@@ -37,7 +41,8 @@ function Shell(): React.ReactElement {
         <Suspense fallback={<Loading />}>
           <Routes>
             <Route path="/" element={<Home />} />
-            <Route path="/hledat" element={<Search />} />
+            {/* Hledání je součástí úvodní stránky; staré odkazy na /hledat přesměrujeme s filtry. */}
+            <Route path="/hledat" element={<SearchRedirect />} />
             <Route path="/inzerat/:id" element={<ListingDetail />} />
             <Route path="/inzerat/:id/upravit" element={<EditListing />} />
             <Route path="/prihlaseni" element={<Login />} />

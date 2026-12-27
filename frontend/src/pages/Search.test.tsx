@@ -21,7 +21,7 @@ vi.mock("../api", () => ({
   fetchListingImageUrl: vi.fn(async () => ""),
 }));
 
-vi.mock("./Home", () => ({
+vi.mock("../components/listingActions", () => ({
   useBuy: () => vi.fn(),
   useContact: () => vi.fn(),
   useQuickView: () => [vi.fn(), null],
@@ -29,12 +29,12 @@ vi.mock("./Home", () => ({
 
 vi.mock("../components/ListingCard", () => ({ default: () => null }));
 
-function HeaderHarness() {
+function UrlHarness() {
   const [, setSp] = useSearchParams();
   return (
     <>
       <Search />
-      <button onClick={() => setSp({ q: "druhy" })}>simulovat hledani z hlavicky</button>
+      <button onClick={() => setSp({ q: "druhy" })}>simulovat zmenu URL parametru</button>
     </>
   );
 }
@@ -45,11 +45,11 @@ afterEach(() => {
 });
 
 describe("Search URL parametry", () => {
-  it("hledání z hlavičky znovu spustí dotaz, i když je stránka už namountovaná", async () => {
+  it("zmena URL parametru q znovu spustí dotaz a synchronizuje vstup", async () => {
     render(
-      <MemoryRouter initialEntries={["/hledat?q=prvni"]}>
+      <MemoryRouter initialEntries={["/?q=prvni"]}>
         <Routes>
-          <Route path="/hledat" element={<HeaderHarness />} />
+          <Route path="/" element={<UrlHarness />} />
         </Routes>
       </MemoryRouter>,
     );
@@ -58,12 +58,12 @@ describe("Search URL parametry", () => {
       expect(searchListings.mock.calls.some(([p]) => (p as URLSearchParams).get("q") === "prvni")).toBe(true),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "simulovat hledani z hlavicky" }));
+    fireEvent.click(screen.getByRole("button", { name: "simulovat zmenu URL parametru" }));
 
     await waitFor(() =>
       expect(searchListings.mock.calls.some(([p]) => (p as URLSearchParams).get("q") === "druhy")).toBe(true),
     );
-    // vstup v hlavičce stránky se synchronizoval
+    // vstup ve formuláři se synchronizoval
     expect((screen.getByLabelText("Hledat") as HTMLInputElement).value).toBe("druhy");
   });
 
@@ -74,9 +74,9 @@ describe("Search URL parametry", () => {
         : { data: [], nextCursor: "42" },
     );
     render(
-      <MemoryRouter initialEntries={["/hledat?q=test"]}>
+      <MemoryRouter initialEntries={["/?q=test"]}>
         <Routes>
-          <Route path="/hledat" element={<Search />} />
+          <Route path="/" element={<Search />} />
         </Routes>
       </MemoryRouter>,
     );

@@ -18,7 +18,7 @@ import { copyLink, lensSearchByUrl, lensUploadUrl, whatsappShareUrl } from "../c
 import {
   SellerBadges, SellerRating, VerifiedReview, WithdrawalBanner,
 } from "../components/widgets";
-import { INTEREST_TEMPLATE, offerMessage, reserveMessage } from "./Home";
+import { INTEREST_TEMPLATE, offerMessage, reserveMessage } from "../components/listingActions";
 import { catLabel, listingStatusLabel } from "../components/options";
 
 export default function ListingDetail(): ReactElement {

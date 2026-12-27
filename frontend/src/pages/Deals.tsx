@@ -212,7 +212,7 @@ export default function Deals(): ReactElement {
           <p className="text-sm text-gray-500 mt-1 mb-4">
             Rezervujte inzerát tlačítkem „Koupit nyní“ nebo nabídněte prodejci svou cenu.
           </p>
-          <Link to="/hledat" className="inline-block bg-navy hover:bg-navydeep text-white rounded px-6 py-2 text-sm font-semibold">
+          <Link to="/" className="inline-block bg-navy hover:bg-navydeep text-white rounded px-6 py-2 text-sm font-semibold">
             Procházet inzeráty
           </Link>
         </div>
