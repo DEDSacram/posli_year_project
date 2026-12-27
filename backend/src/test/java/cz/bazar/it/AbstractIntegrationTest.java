@@ -70,7 +70,6 @@ public abstract class AbstractIntegrationTest {
     r.add("spring.datasource.username", DB::getUsername);
     r.add("spring.datasource.password", DB::getPassword);
     r.add("app.jwt.secret", () -> "it-secret-key-min-32-bytes-long-0123456789");
-    r.add("app.tax-key", () -> "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=");
     r.add("app.admin-email", () -> "admin@bazar.cz");
     // Testy zakládají desítky účtů za sekundu — limity by je zastavily.
     // Jejich chování je pokryto samostatnými testy, ne náhodnou neshodou pořadí.

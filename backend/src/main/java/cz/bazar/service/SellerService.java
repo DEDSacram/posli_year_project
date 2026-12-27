@@ -1,7 +1,6 @@
 package cz.bazar.service;
 
 import cz.bazar.crypto.envelope.EnvelopeCryptoService;
-import cz.bazar.crypto.envelope.LegacyMigrationService;
 import cz.bazar.domain.SellerTaxProfile;
 import cz.bazar.domain.User;
 import cz.bazar.dto.Dtos.*;
@@ -175,14 +174,10 @@ public class SellerService {
     if (doc == null || doc.length == 0) {
       throw ApiException.unprocessable("NO_DOCUMENT", "Obchodník nemá nahrán žádný doklad.");
     }
-    byte[] plain;
-    if (crypto.isEnvelope(doc)) {
-      plain = crypto.decryptBytes(doc);
-    } else if (LegacyMigrationService.looksPlaintext(doc)) {
-      plain = doc; // dosud nemigrovaný plaintext doklad z předchozí verze
-    } else {
+    if (!crypto.isEnvelope(doc)) {
       throw ApiException.unprocessable("DOCUMENT_UNREADABLE", "Doklad se nepodařilo dešifrovat.");
     }
+    byte[] plain = crypto.decryptBytes(doc);
     audit.log(admin.getId(), "TRADER_DOCUMENT_VIEWED", "user", userId);
     return plain;
   }

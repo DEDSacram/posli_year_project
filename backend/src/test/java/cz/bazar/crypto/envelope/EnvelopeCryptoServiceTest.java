@@ -4,7 +4,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
-import java.util.Base64;
 
 import static org.assertj.core.api.Assertions.*;
 
@@ -67,27 +66,22 @@ class EnvelopeCryptoServiceTest {
 
   @Test
   void unknownKeyIdFailsLoudly() {
-    // blob s platnou délkou, ale key_id, který neexistuje v registru →
-    // není to envelope → fallback na legacy → selže (data jsou nečitelná, ne ticha)
+    // blob s platnou délkou, ale key_id, který neexistuje v registru → není to envelope
     byte[] bogus = new byte[EnvelopeCryptoService.MIN_ENVELOPE_LEN];
     bogus[0] = 0x7F; bogus[1] = 0x7F; bogus[2] = 0x7F; bogus[3] = 0x7F;
     bogus[4] = 0x7F; bogus[5] = 0x7F; bogus[6] = 0x7F; bogus[7] = 0x7F; // key_id = obří číslo
     assertThat(crypto.isEnvelope(bogus)).isFalse();
     assertThatThrownBy(() -> crypto.decrypt(bogus))
-        .isInstanceOf(Exception.class);
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("envelope");
   }
 
   @Test
-  void legacyBlobFallsBackToGlobalKey() {
-    // Starý blob bez hlavičky [IV|ct] — dočasně čitelný globálním klíčem (dual-reading)
-    byte[] legacyKey = Base64.getDecoder().decode(TestSupport.LEGACY_TAX_KEY);
-    byte[] iv = new byte[12];
-    byte[] ct = cz.bazar.crypto.AesGcmService.encryptWithKey(legacyKey, iv, "legacy data".getBytes(StandardCharsets.UTF_8));
-    byte[] blob = new byte[12 + ct.length];
-    System.arraycopy(iv, 0, blob, 0, 12);
-    System.arraycopy(ct, 0, blob, 12, ct.length);
-
-    assertThat(crypto.isEnvelope(blob)).isFalse();
-    assertThat(crypto.decrypt(blob)).isEqualTo("legacy data");
+  void blobWithoutEnvelopeHeaderFailsLoudly() {
+    byte[] legacyBlob = new byte[28];
+    assertThat(crypto.isEnvelope(legacyBlob)).isFalse();
+    assertThatThrownBy(() -> crypto.decrypt(legacyBlob))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("envelope");
   }
 }

@@ -3,84 +3,70 @@ package cz.bazar.crypto;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
-import java.util.Base64;
+import java.security.SecureRandom;
 
 import static org.assertj.core.api.Assertions.*;
 
-/** Šifrování daňového profilu: roundtrip, detekce manipulace a chybějící klíč. */
+/** AES-GCM primitivy: roundtrip, detekce manipulace a chybný klíč. */
 class AesGcmServiceTest {
 
-  private static AesGcmService service() {
+  private static byte[] key(int offset) {
     byte[] key = new byte[32];
-    for (int i = 0; i < 32; i++) key[i] = (byte) i;
-    return new AesGcmService(Base64.getEncoder().encodeToString(key));
+    for (int i = 0; i < 32; i++) key[i] = (byte) (i + offset);
+    return key;
+  }
+
+  private static byte[] iv() {
+    byte[] iv = new byte[AesGcmService.IV_LEN];
+    new SecureRandom().nextBytes(iv);
+    return iv;
   }
 
   @Test
   void encryptThenDecryptRoundTrip() {
-    AesGcmService s = service();
-    byte[] enc = s.encrypt("CZ65 0800 0000 1920 0014 5399");
-    assertThat(enc).isNotEqualTo("CZ65 0800 0000 1920 0014 5399".getBytes(StandardCharsets.UTF_8));
-    assertThat(s.decrypt(enc)).isEqualTo("CZ65 0800 0000 1920 0014 5399");
+    byte[] key = key(0);
+    byte[] iv = iv();
+    byte[] ct = AesGcmService.encryptWithKey(key, iv, "tajné číslo".getBytes(StandardCharsets.UTF_8));
+
+    assertThat(ct).isNotEqualTo("tajné číslo".getBytes(StandardCharsets.UTF_8));
+    assertThat(new String(AesGcmService.decryptBytesWithKey(key, iv, ct), StandardCharsets.UTF_8))
+        .isEqualTo("tajné číslo");
   }
 
   @Test
-  void nullStaysNull() {
-    AesGcmService s = service();
-    assertThat(s.encrypt(null)).isNull();
-    assertThat(s.decrypt(null)).isNull();
+  void binaryRoundTrip() {
+    byte[] data = new byte[2048];
+    new SecureRandom().nextBytes(data);
+    byte[] key = key(0);
+    byte[] iv = iv();
+    byte[] ct = AesGcmService.encryptWithKey(key, iv, data);
+
+    assertThat(AesGcmService.decryptBytesWithKey(key, iv, ct)).isEqualTo(data);
   }
 
   @Test
   void tamperedCiphertextFailsDecrypt() {
-    AesGcmService s = service();
-    byte[] enc = s.encrypt("tajne");
-    enc[enc.length - 1] ^= 0x01; // změna autentizačního tagu
-    assertThatThrownBy(() -> s.decrypt(enc))
-        .isInstanceOf(RuntimeException.class);
+    byte[] key = key(0);
+    byte[] iv = iv();
+    byte[] ct = AesGcmService.encryptWithKey(key, iv, "tajne".getBytes(StandardCharsets.UTF_8));
+    ct[ct.length - 1] ^= 0x01; // změna autentizačního tagu
+
+    assertThatThrownBy(() -> AesGcmService.decryptBytesWithKey(key, iv, ct))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("Dešifrování selhalo");
   }
 
   @Test
   void wrongKeyCannotDecrypt() {
-    byte[] key = new byte[32];
-    byte[] other = new byte[32];
-    for (int i = 0; i < 32; i++) { key[i] = (byte) i; other[i] = (byte) (i + 1); }
-    byte[] enc = new AesGcmService(Base64.getEncoder().encodeToString(key)).encrypt("tajne");
-    AesGcmService wrong = new AesGcmService(Base64.getEncoder().encodeToString(other));
-    assertThatThrownBy(() -> wrong.decrypt(enc)).isInstanceOf(RuntimeException.class);
+    byte[] iv = iv();
+    byte[] ct = AesGcmService.encryptWithKey(key(0), iv, "tajne".getBytes(StandardCharsets.UTF_8));
+
+    assertThatThrownBy(() -> AesGcmService.decryptBytesWithKey(key(1), iv, ct))
+        .isInstanceOf(IllegalStateException.class);
   }
 
   @Test
-  void wrongLengthKeyIsRejectedNotPadded() {
-    String fiveBytes = Base64.getEncoder().encodeToString(new byte[]{1, 2, 3, 4, 5});
-    assertThatThrownBy(() -> new AesGcmService(fiveBytes))
-        .isInstanceOf(IllegalStateException.class)
-        .hasMessageContaining("32");
-  }
-
-  @Test
-  void dataEncryptedWithRemovedDevKeyIsNotDecryptable() {
-    // Bývalý vývojový klíč z repozitáře byl odstraněn — jeho šifry nesmí jít přečíst.
-    byte[] devKey = java.util.Arrays.copyOf(
-        "dev-only-32-byte-tax-key-1234567!".getBytes(StandardCharsets.UTF_8), 32);
-    byte[] iv = new byte[AesGcmService.IV_LEN];
-    new java.security.SecureRandom().nextBytes(iv);
-    byte[] ct = AesGcmService.encryptWithKey(devKey, iv, "tajne".getBytes(StandardCharsets.UTF_8));
-    byte[] blob = new byte[iv.length + ct.length];
-    System.arraycopy(iv, 0, blob, 0, iv.length);
-    System.arraycopy(ct, 0, blob, iv.length, ct.length);
-
-    assertThatThrownBy(() -> service().decrypt(blob))
-        .isInstanceOf(RuntimeException.class);
-  }
-
-  @Test
-  void missingKeyMakesServiceUnavailable() {
-    // Klíč je voluntary: start aplikace nespadne, ale legacy dešifrování hlásí chybu.
-    AesGcmService s = new AesGcmService("");
-    assertThat(s.isAvailable()).isFalse();
-    assertThatThrownBy(() -> s.decrypt(new byte[28]))
-        .isInstanceOf(IllegalStateException.class)
-        .hasMessageContaining("TAX_ENCRYPTION_KEY");
+  void generatedKeyHas32Bytes() {
+    assertThat(AesGcmService.generateKey()).hasSize(32);
   }
 }

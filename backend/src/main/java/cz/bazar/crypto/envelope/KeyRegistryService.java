@@ -3,10 +3,12 @@ package cz.bazar.crypto.envelope;
 import cz.bazar.crypto.AesGcmService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.security.SecureRandom;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -40,10 +42,21 @@ public class KeyRegistryService {
     this.cacheTtlSeconds = cacheTtlSeconds;
   }
 
+  /** Bootstrap prvního DEK-u při startu aplikace — bez aktivního DEK nelze šifrovat. */
+  @EventListener(ApplicationReadyEvent.class)
+  @Order(1)
+  public void bootstrapOnStartup() {
+    try {
+      bootstrap();
+    } catch (Exception e) {
+      log.error("Bootstrap DEK při startu selhal: {}", e.getMessage(), e);
+    }
+  }
+
   /**
    * Bootstrap prvního DEK-u: pokud žádný aktivní klíč neexistuje, vygeneruje se
-   * 32B náhodný DEK, zabali přes KEK a vloží jako aktivní. Běží při startu
-   * aplikace i před ruční migrací — bez toho nelze nic zašifrovat.
+   * 32B náhodný DEK, zabali přes KEK a vloží jako aktivní. Volá se při startu
+   * aplikace i před rotací DEK — bez toho nelze nic zašifrovat.
    */
   @Transactional
   public synchronized void bootstrap() {

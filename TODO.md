@@ -73,8 +73,8 @@ Documentation drift that the 2026-12-11 unification already fixed in
   `TAX_ENCRYPTION_KEY` config. Also reject wrong-length keys instead of
   truncating/padding (`Arrays.copyOf` at `:53`, `JwtService.java:22-25`).
   Done: dev-key constant + fallback deleted, wrong-length keys rejected;
-  `TAX_ENCRYPTION_KEY` config retained only so operators can migrate their own
-  legacy data with their own key (live DB verified 0 legacy fields remaining).
+  legacy migration service, dual-reading fallback and `TAX_ENCRYPTION_KEY`
+  config removed after live DB was verified to have 0 legacy fields remaining.
 
 ## P1 — High
 
@@ -224,11 +224,11 @@ Documentation drift that the 2026-12-11 unification already fixed in
   sends AppRole secret over the docker net; `VaultTransitKekProvider:145-160`
   hand-parses JSON by concatenation/`indexOf` (no escaping; negative expiry at
   `:65`); `LocalFileKekProvider:42` "wraps" by returning the plaintext DEK, so
-  DEGRADED mode stores plaintext DEKs in DB; `LegacyMigrationService:121,125`
-  routes binary ID docs through a UTF-8 `String` and treats any decrypt failure
-  as "was plaintext" (corrupt ciphertext would be silently re-encrypted).
-  → Real JSON library, prod profile refuses DEGRADED, fail loudly on
-  undecryptable legacy docs, document HTTPS/private-net exception.
+  DEGRADED mode stores plaintext DEKs in DB; legacy migration previously
+  routed binary ID docs through a UTF-8 `String` and treated any decrypt
+  failure as "was plaintext". → Real JSON library, prod profile refuses
+  DEGRADED, fail loudly on undecryptable docs, document HTTPS/private-net
+  exception. Done: legacy migration removed.
 - [x] **DAC7 CSV injection + corruption.** `Dac7Service.esc:194-196` replaces
   `;` (corrupting names) and doesn't neutralize leading `= + - @` (spreadsheet
   formula injection when an admin opens the export); XML escaper (`:199-202`)
@@ -237,9 +237,9 @@ Documentation drift that the 2026-12-11 unification already fixed in
 - [x] **N+1 queries + unbounded list endpoints.** (Batch queries for feed/favorites/search/transactions; legacy migration scans in pages. Remaining unbounded lists — conversations/favorites-mine/verifications — are admin- or user-scoped and left as-is.) `ListingService.toMap:298-314`
   (user+images per listing), `SearchService.imagesFor:208-218`,
   `TransactionService.mine/toMap:144-177` (all txns × 2 queries, no paging),
-  `/chat/conversations`, `/favorites/mine`, `/admin/verifications`;
-  `LegacyMigrationService.migrateNow:96` loads all profiles incl. ID docs.
-  → Batch-fetch, cursor-paginate, migrate in batches.
+  `/chat/conversations`, `/favorites/mine`, `/admin/verifications`.
+  → Batch-fetch, cursor-paginate. Legacy migration scan was paged, then
+  removed once migration completed.
 - [x] **Request DTOs largely unbounded.** (Bounds mirrored on create DTOs; `fail-on-unknown-properties` intentionally stays lenient for client compatibility.) `SellerInfoRequest` (`Dtos.java:18-21`)
   has no `@Size`; `ListingCreate`, `ReviewCreate.text`, `ReportCreate.reason`,
   `displayName` lack caps that `ListingUpdate` has; `fail-on-unknown-properties:

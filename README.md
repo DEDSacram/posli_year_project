@@ -59,8 +59,6 @@ Doporučené produkční hodnoty v `.env`:
 
 ```bash
 #   JWT_SECRET            – nejméně 32 bajtů (např. openssl rand -hex 32)
-#   TAX_ENCRYPTION_KEY    – base64 32 náhodných bajtů (jen pro migraci legacy dat,
-#                           po jejím ověření se odebere)
 #   ADMIN_EMAIL           – e-mail, který má roli administrátora
 ```
 
@@ -81,7 +79,7 @@ Vault Transit** — aplikaci se nikdy nezobrazí v čisté podobě.
   `docker exec bazar-vault cat /vault/secrets/unseal.key`. Bez něj ztrácíte
   přístup k zašifrovaným datům nevratně.
 - Správa klíčů pro administrátory: `GET /admin/encryption/status`,
-  `POST /admin/encryption/rotate-dek`, `POST /admin/encryption/migrate`.
+  `POST /admin/encryption/rotate-dek`.
 
 Plný popis viz kapitola [Nařízení a shoda s legislativou](#8-nařízení-a-shoda-s-legislativou).
 
@@ -182,7 +180,7 @@ scheduler/   roční výpočet DAC7
 |---|---|
 | Hash hesel | bcrypt, 12 kol (`SecurityConfig.passwordEncoder`) |
 | Přihlášení | JWT access 15 min + refresh 30 dní (`JwtService`) |
-| Citlivé údaje | AES-GCM 256 v `seller_tax_profile` — envelope šifrování: DEK v DB jen zabalený, KEK ve Vault Transit (legacy globální klíč `TAX_ENCRYPTION_KEY` slouží už jen k migraci starých dat) |
+| Citlivé údaje | AES-GCM 256 v `seller_tax_profile` — envelope šifrování: DEK v DB jen zabalený, KEK ve Vault Transit |
 | Role | `ROLE_USER` + `ROLE_ADMIN` (rozhoduje `users.is_admin`; e-mail z `ADMIN_EMAIL` udělí roli jen při registraci úplně prvního administrátora) |
 | Blokace účtu | `users.blocked_at` — okamžité odmítnutí i s platným access tokenem (oprávnění se při každém požadavku ověřuje proti DB, ne podle claimu v tokenu) |
 | Ochrana API | rate limiting na zápisy, `HttpStatusEntryPoint` (401 bez tokenu) |
@@ -675,8 +673,7 @@ Skupina vyžaduje roli `ADMIN`:
 
 | Metoda | Cesta | Popis |
 |---|---|---|
-| GET | `/admin/encryption/status` | Stav envelope šifrování: KEK provider, aktivní DEK, počet zbývajících legacy polí |
-| POST | `/admin/encryption/migrate` | Ruční migrace legacy dat (globální klíč → DEK); idempotentní, audituje se |
+| GET | `/admin/encryption/status` | Stav envelope šifrování: KEK provider, aktivní DEK, počty DEK |
 | POST | `/admin/encryption/rotate-dek` | Rotace DEK: nový aktivní DEK, starý se archivuje; staré bloby zůstávají čitelné přes `key_id`; audituje se |
 
 Reportovatelný prodejce: **30 a více prodejů** nebo **50 000 Kč a více** obratu
@@ -777,9 +774,8 @@ Nesifrované: `user_id` (PK, FK), `self_cert` (čestné prohlášení),
 `verified` a `verification_status` (odkud a kdy potvrdil administrátor),
 `verified_by`, `verified_at`, `verification_note`, `updated_at`.
 
-Obsah sloupce `id_doc_bytea` (kopie dokladu) byl v původní verzi uložen
-nezašifrovaný; migrace na envelope šifrování (V11, `LegacyMigrationService`)
-ho zašifrovala pod DEK — nové nahrávky se šifrují rovnou.
+Obsah sloupce `id_doc_bytea` (kopie dokladu) se šifruje pod DEK stejně jako
+textová pole.
 
 Zabalené DEK drží tabulka `data_encryption_keys`
 (`id`, `domain` = `seller_profile`, `wrapped_dek`, `status`
@@ -942,10 +938,9 @@ zvedne PostgreSQL.
 
 | Třída | Co ověřuje |
 |---|---|
-| `AesGcmServiceTest` | Roundtrip šifrování, odmítnutí pozměněných dat, chybějící klíč fail-fast |
-| `EnvelopeCryptoServiceTest` | Envelope šifrování přes DEK: roundtrip, `key_id` v hlavičce blobu, staré DEK po rotaci |
+| `AesGcmServiceTest` | AES-GCM primitivy: roundtrip textu i binárních dat, odmítnutí pozměněných dat a chybného klíče |
+| `EnvelopeCryptoServiceTest` | Envelope šifrování přes DEK: roundtrip, `key_id` v hlavičce blobu, selhání neznámého `key_id` |
 | `KeyRegistryServiceTest` | Bootstrap prvního DEK, rotace a archivace, TTL cache aktivního DEK |
-| `LegacyMigrationServiceTest` | Migrace legacy polí na DEK, zašifrování plaintext dokladu, idempotence, chybějící legacy klíč |
 | `LocalFileKekProviderTest` | Lokální KEK ze souboru (dev/test fallback) |
 | `VaultTransitKekProviderTest` | Wrap/unwrap DEK přes Vault Transit, DEGRADED režim při nedostupnosti Vaultu |
 | `NotificationServiceTest` | Upozornění vzniká jen při poklesu, ne pro prodejce, duplikáty se přeskakují (i při závodu), stránkování, cizí upozornění 404 |
@@ -1777,9 +1772,8 @@ v produkčním profilu (`prod`) při startu.
 > `docker compose up` po restartu hostitele stačí — unseal dělá
 > `vault-config/entrypoint.sh` z `.env` nebo z `vault-secrets`.
 
-Stav šifrování a migrace zobrazuje `GET /admin/encryption/status` (vyžaduje
-administrátora). Ruční migrace legacy dat: `POST /admin/encryption/migrate`.
-Rotace DEK: `POST /admin/encryption/rotate-dek`.
+Stav šifrování zobrazuje `GET /admin/encryption/status` (vyžaduje
+administrátora). Rotace DEK: `POST /admin/encryption/rotate-dek`.
 
 ### Konfigurace
 
@@ -1793,13 +1787,11 @@ Všechno se nastavuje přes `.env` (šablona v `.env.example`):
 | `FRONTEND_PORT` | `3000` | Hostitelský port webu |
 | `VITE_API_URL` | `/api` | Relativní adresa API **zkompilovaná do buildu webu** (nginx proxy na backend); absolutní hodnotu volte jen pro provoz mimo tuto proxy |
 | `JWT_SECRET` | výchozí jen pro vývoj | ≥ 32 bajtů, používá se k podpisu tokenů |
-| `TAX_ENCRYPTION_KEY` | prázdný | base64 32 bajtů — **jen dočasně**, pro přečtení legacy dat při migraci (viz niže) |
 | `ADMIN_EMAIL` | `admin@bazar.cz` | E-mail s rolí administrátora |
 | `CORS_ORIGINS` | `http://localhost:3000` | Povolené originy (oddělené čárkou) |
 | `VAULT_ENABLED` | `true` | `false` + `KEK_LOCAL_FILE` = dočasný lokální KEK (jen dev/test, hlásí DEGRADED) |
 | `VAULT_ROLE_ID` / `VAULT_SECRET_ID` | prázdné | AppRole — volitelné; nová instalace je vygeneruje Vault sám a backend je načte z `vault-secrets/approle.env` |
 | `VAULT_KEY_NAME` | `seller-profile-kek` | Název transit klíče (KEK) |
-| `ENCRYPT_MIGRATE_LEGACY` | `true` | Migrace legacy dat při startu (false = jen stav, bez přepsání) |
 | `RATE_LIMIT_ENABLED` | `true` | Vypnutí limitů (jen testy) |
 | `RATE_LIMIT_*` | dle tabulky v kapitole REST API | Limity na zápisy (okno 60 s) |
 
@@ -1809,11 +1801,7 @@ Všechno se nastavuje přes `.env` (šablona v `.env.example`):
 openssl rand -hex 32      # → JWT_SECRET
 ```
 
-`TAX_ENCRYPTION_KEY` už **není** hlavní šifrovací klíč — nová data se šifrují
-DEK-em z Vaultu (viz „Vault — první nastavení"). Zůstává v konfiguraci jen
-dočasně, aby mohla proběhnout migrace existujících řádků; po ověření, že v
-DB nezůstávají žádná legacy pole (`GET /admin/encryption/status` →
-`legacyFieldsRemaining: 0`), se odebere.
+Data se šifrují DEK-em z Vaultu (viz „Vault — první nastavení").
 
 > **Rotace klíčů:** DEK se rotuje přes `POST /admin/encryption/rotate-dek`
 > (stará data se čtou dál podle `key_id` ve svém blobu). KEK se rotuje
@@ -1821,8 +1809,8 @@ DB nezůstávají žádná legacy pole (`GET /admin/encryption/status` →
 
 ### Upgradování existující instalace s daty
 
-Pokud už stack běží (máte `pgdata` s daty a `.env` s `TAX_ENCRYPTION_KEY`)
-a přebíráte změny s envelope šifrováním, stačí:
+Pokud už stack běží (máte `pgdata` s daty) a přebíráte změny s envelope
+šifrováním, stačí:
 
 ```bash
 git pull
@@ -1842,13 +1830,9 @@ Co se stane **samo při startu backendu** (v DB netřeba nic měnit ručně):
 1. **Liquibase** provede `V11` — tabulka `data_encryption_keys`.
 2. **Bootstrap DEK-u** — vygeneruje DEK, zabali přes Vault Transit a uloží
    (v logu: `Bootstrap DEK: vložen první aktivní DEK id=1`).
-3. **Migrace legacy dat** (`ENCRYPT_MIGRATE_LEGACY=true` je výchozí) — přečte
-   existující řádky starým `TAX_ENCRYPTION_KEY`, přefázuje je pod nový DEK
-   a zašifruje případné plaintexty (`id_doc`). V logu:
-   `Migrace legacy dat dokončena: {migratedFields=N, …}`.
 
 Stávající `pgdata` volume se **nedotkne** — data zůstávají, mění se jen forma
-uložení. Migrace je idempotentní, takže i nechtěný restart backendu je v pořádku.
+uložení.
 
 #### Ověření po upgradu
 
@@ -1856,13 +1840,8 @@ uložení. Migrace je idempotentní, takže i nechtěný restart backendu je v p
 curl -H "Authorization: Bearer $TOKEN" http://localhost:8081/admin/encryption/status
 ```
 
-Očekávejte `"kekProvider": "vault-transit(seller-profile-kek)"` a
-**`"legacyFieldsRemaining": 0`**. Pokud ne:
-
-- `legacyKeyAvailable: false` → chybí `TAX_ENCRYPTION_KEY` v `.env`; doplňte
-  a spusťte `POST /admin/encryption/migrate` (nebo restart backendu).
-- `unmigratableNoLegacyKey > 0` → stejná příčina; data zůstávají nedotčená
-  (nic se jimi neztratilo), jen nesměla být přešifrována.
+Očekávejte `"kekProvider": "vault-transit(seller-profile-kek)"` a aktivní DEK
+(`activeKeyId`).
 
 #### Na co si dát pozor
 
@@ -1870,16 +1849,12 @@ Očekávejte `"kekProvider": "vault-transit(seller-profile-kek)"` a
   i data (`pgdata`, `vault-data`, `vault-secrets`). Stačí běžný `down`.
 - **Zálohujte `VAULT_UNSEAL_KEY`** mimo repo — je to jediné, co nelze přijít
   zpět, pokud se ztratí (`docker exec bazar-vault cat /vault/secrets/unseal.key`).
-- Data zašifrovaná **výchozím vývojovým klíčem** (před zavedením
-  `TAX_ENCRYPTION_KEY`) se migrují automaticky — `AesGcmService` má fallback.
-- `TAX_ENCRYPTION_KEY` po ověření migrace může v `.env` zůstat (i prázdný);
-  jeho úplné odstranění z kódu je fáze P5 plánu — až po potvrzení `0` legacy polí.
 
 ### První spuštění
 
 ```bash
 cp .env.example .env                # volitelné — výchozí hodnoty stačí pro vývoj
-$EDITOR .env                        # doplňte JWT_SECRET (a případně TAX_ENCRYPTION_KEY pro migraci)
+$EDITOR .env                        # doplňte JWT_SECRET
 docker compose up --build -d
 docker compose ps                   # čekejte na „healthy" (včetně vault)
 
@@ -1895,9 +1870,8 @@ Vault se inicializuje a nastaví **sám při prvním startu** — v logu uvidít
 do volumu `vault-secrets` a backend si AppRole credentials načte ze sdíleného
 volumu — žádný ruční skript ani zápis do `.env` není potřeba.
 
-Při prvním startu backendu se provede bootstrap DEK-u (přes Vault transit)
-a migrace legacy dat — v logu uvidíte `Bootstrap DEK: vložen první aktivní
-DEK id=1` a `Migrace legacy dat dokončena: {…}`. Kontrola stavu:
+Při prvním startu backendu se provede bootstrap DEK-u (přes Vault transit) —
+v logu uvidíte `Bootstrap DEK: vložen první aktivní DEK id=1`. Kontrola stavu:
 
 ```bash
 # vyžaduje administrátora:
@@ -2005,8 +1979,6 @@ Samotný klíč nestačí: zálohujte **spolu s ním i obsah volumů `vault-data
 (šifrovaný stav Vaultu vč. transit klíče) a `vault-secrets`, jinak je KEK
 ztracený i s klíčem. Zálohu ukládejte šifrovaně mimo hostitele a obnovu
 občas vyzkoušejte na čistém projektu (`docker compose -p obnova up`).
-`TAX_ENCRYPTION_KEY` zálohujte jen po dobu, po kterou slouží k čtení
-legacy dat při migraci.
 
 ### Řešení problémů
 
@@ -2015,7 +1987,6 @@ legacy dat při migraci.
 | Vault `unhealthy` | Je zamčený — zkontrolujte `docker compose logs vault` (chyba unseal klíče?) a `docker exec bazar-vault cat /vault/secrets/unseal.key` |
 | Backend čeká na `approle.env` / hlásí chybějící Vault credentials | Vault se nepostavil — viz logy `docker compose logs vault`; bootstrap selže jen bez root tokenu (ztratila se `vault-secrets/root-token` i `VAULT_ROOT_TOKEN`) |
 | Backend startuje v DEGRADED | Vault nedostupný a `KEK_LOCAL_FILE` není nastaven → doplňte AppRole credentials nebo pusťte Vault |
-| `/admin/encryption/status` hlásí `unmigratableNoLegacyKey > 0` | Chybí `TAX_ENCRYPTION_KEY` — doplňte do `.env` a spusťte `POST /admin/encryption/migrate` |
 | Dešifrace hlásí chybu u konkrétního pole | Blob poškozený nebo DEK ztracen — pole zůstává nečitelné, hlásí se hluboko (žádný tichý fallback) |
 | Backend nenastartuje, hlásí chybějící proměnné | Doplňte je v `.env` (viz tabulka výše) |
 | `/health` vrací `db: DOWN` | DB se ještě migruje — chvíli počkejte a zkontrolujte `docker compose logs db` |
@@ -2230,15 +2201,6 @@ globálním klíčem, ale **dvouúrovňovým schématem**:
 ho přes KEK a nová data se šifrují novou DEK; stará data se čtou dál podle
 svého `key_id`. KEK se rotuje nezávisle ve Vaultu (`transit/rotate`),
 approle k tomu nemá oprávnění.
-
-**Migrace legacy dat.** Existující řádky byly šifrovány jedním globálním
-klíčem (`TAX_ENCRYPTION_KEY`). `LegacyMigrationService` je při startu
-(aplikace, proměnná `ENCRYPT_MIGRATE_LEGACY`) nebo ručně
-(`POST /admin/encryption/migrate`) přefázují pod DEK a jsou **idempotentní**
-— druhé spuštění nic nemění. Stav migrace ukazuje
-`GET /admin/encryption/status` (počet zbývajících legacy polí, dostupnost
-legacy klíče, verze DEK). Obsah dokladu totožnosti, který byl v některých
-řádcích uložen **nezašifrován** (chyba v původní verzi), se migrací zašifruje.
 
 **Dostupnost a selhání.** Pokud je Vault nedostupný, aplikace startuje v
 režimu DEGRADED s dočasným lokálním klíčem (`KEK_LOCAL_FILE`, jen pro

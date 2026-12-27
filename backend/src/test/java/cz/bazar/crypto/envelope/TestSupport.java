@@ -1,6 +1,5 @@
 package cz.bazar.crypto.envelope;
 
-import cz.bazar.crypto.AesGcmService;
 import org.mockito.Mockito;
 
 import java.util.ArrayList;
@@ -21,8 +20,6 @@ import static org.mockito.Mockito.when;
  */
 public final class TestSupport {
   private TestSupport() {}
-
-  static final String LEGACY_TAX_KEY = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="; // 32B
 
   /** Passthrough KEK — wrap/unwrap vrací klíč jak je (jen pro testy). */
   public static KekProvider passthroughKek() {
@@ -57,7 +54,7 @@ public final class TestSupport {
     return repo;
   }
 
-  /** Čerstvý EnvelopeCryptoService s bootstrapovaným DEK-em (id=1) a legacy klíčem. */
+  /** Čerstvý EnvelopeCryptoService s bootstrapovaným DEK-em (id=1). */
   public static EnvelopeCryptoService newEnvelopeCrypto() {
     return newEnvelopeCrypto(new ArrayList<>());
   }
@@ -65,16 +62,11 @@ public final class TestSupport {
   public static EnvelopeCryptoService newEnvelopeCrypto(List<DataEncryptionKey> store) {
     KeyRegistryService registry = newRegistry(store);
     registry.bootstrap();
-    return new EnvelopeCryptoService(registry, new AesGcmService(LEGACY_TAX_KEY));
+    return new EnvelopeCryptoService(registry);
   }
 
   /** Registr klíčů se sdíleným in-memory úložištěm (pro testy se svými klíči). */
   public static KeyRegistryService newRegistry(List<DataEncryptionKey> store) {
     return new KeyRegistryService(inMemoryRepo(store, new AtomicLong(0)), passthroughKek(), 300);
-  }
-
-  /** Globální legacy klíč jako AesGcmService (pro testy migrace). */
-  public static AesGcmService legacyCrypto() {
-    return new AesGcmService(LEGACY_TAX_KEY);
   }
 }

@@ -14,8 +14,7 @@ import java.security.SecureRandom;
  *
  * <p>Klíčová vlastnost: selhání dešifrace je <b>vždy hlášené</b> (výjimka),
  * nikdy tichý fallback na prázdnou hodnotu — regulátorské výkazy (DAC7) nesmějí
- * obsahovat nesmysly. Staré (legacy) bloby bez hlavičky se čtou přes globální
- * klíč ({@code AesGcmService}); po migraci na DEK tato cesta mizí.
+ * obsahovat nesmysly. Data bez platné envelope hlavičky jsou nečitelná.
  */
 @Service
 public class EnvelopeCryptoService {
@@ -24,11 +23,9 @@ public class EnvelopeCryptoService {
   public static final int MIN_ENVELOPE_LEN = KEY_ID_LEN + IV_LEN + 16; // + GCM tag
 
   private final KeyRegistryService keyRegistry;
-  private final AesGcmService legacyCrypto; // dočasně: dual-reading legacy dat
 
-  public EnvelopeCryptoService(KeyRegistryService keyRegistry, AesGcmService legacyCrypto) {
+  public EnvelopeCryptoService(KeyRegistryService keyRegistry) {
     this.keyRegistry = keyRegistry;
-    this.legacyCrypto = legacyCrypto;
   }
 
   // ---------- public API ----------
@@ -58,28 +55,23 @@ public class EnvelopeCryptoService {
 
   public byte[] decryptBytes(byte[] blob) {
     if (blob == null || blob.length == 0) return null;
-    if (isEnvelope(blob)) {
-      long keyId = readKeyId(blob);
-      byte[] dek = keyRegistry.getKey(keyId); // cache s TTL → žádný hovor do Vaultu na každý sloupec
-      byte[] iv = new byte[IV_LEN];
-      byte[] ct = new byte[blob.length - KEY_ID_LEN - IV_LEN];
-      System.arraycopy(blob, KEY_ID_LEN, iv, 0, IV_LEN);
-      System.arraycopy(blob, KEY_ID_LEN + IV_LEN, ct, 0, ct.length);
-      // binární primitiv — doklady (PDF/PNG) se neprovádějí přes UTF-8 String
-      return AesGcmService.decryptBytesWithKey(dek, iv, ct); // selhání tagu = vyjímmka (hlásně)
+    if (!isEnvelope(blob)) {
+      throw new IllegalStateException(
+          "Dešifrování selhalo: data nejsou v envelope formátu nebo mají neznámý key_id.");
     }
-    // Legacy blob bez hlavičky [IV|ct] — dočasně globálním klíčem (migrace → DEK).
-    // Pozor: cestou String; legacy binární data neexistují (doklad byl plaintext).
-    return legacyCrypto.decrypt(blob).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    long keyId = readKeyId(blob);
+    byte[] dek = keyRegistry.getKey(keyId); // cache s TTL → žádný hovor do Vaultu na každý sloupec
+    byte[] iv = new byte[IV_LEN];
+    byte[] ct = new byte[blob.length - KEY_ID_LEN - IV_LEN];
+    System.arraycopy(blob, KEY_ID_LEN, iv, 0, IV_LEN);
+    System.arraycopy(blob, KEY_ID_LEN + IV_LEN, ct, 0, ct.length);
+    // binární primitiv — doklady (PDF/PNG) se neprovádějí přes UTF-8 String
+    return AesGcmService.decryptBytesWithKey(dek, iv, ct); // selhání tagu = výjimka (hlásně)
   }
 
   // ---------- detekce formátu ----------
 
-  /**
-   * Je blob ve formátu envelope (má platnou hlavičku key_id)? Slouží k idempotenci
-   * migrace — už migrovaná data se nepřepišují znovu (jinak by došlo
-   * k double-encryption a zničení dat).
-   */
+  /** Je blob ve formátu envelope (má platnou hlavičku key_id)? */
   public boolean isEnvelope(byte[] blob) {
     if (blob == null || blob.length < MIN_ENVELOPE_LEN) return false;
     long keyId = readKeyId(blob);
