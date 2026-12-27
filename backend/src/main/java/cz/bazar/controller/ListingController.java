@@ -13,6 +13,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.math.BigDecimal;
 import java.util.Map;
 
 @RestController
@@ -84,8 +85,8 @@ public class ListingController {
   public Page<Map<String, Object>> search(
       @RequestParam(required = false) String q,
       @RequestParam(required = false) String category,
-      @RequestParam(required = false) Integer minPrice,
-      @RequestParam(required = false) Integer maxPrice,
+      @RequestParam(required = false) BigDecimal minPrice,
+      @RequestParam(required = false) BigDecimal maxPrice,
       @RequestParam(required = false) Double lat,
       @RequestParam(required = false) Double lon,
       @RequestParam(required = false) Double radiusKm,

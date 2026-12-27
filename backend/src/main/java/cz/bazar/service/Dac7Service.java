@@ -13,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
@@ -36,11 +37,11 @@ public class Dac7Service {
 
   /** Řádek výkazu — jedna obchodující osoba. */
   public record Row(Long userId, String email, String fullName, String taxId, String ico,
-                    String iban, long salesCount, long totalAmountCzk, boolean reportable) {}
+                    String iban, long salesCount, BigDecimal totalAmountCzk, boolean reportable) {}
 
   /** Detail jednoho prodeje pro rozšířený výkaz (`?detail=true`). */
   public record SaleLine(Long transactionId, Long sellerId, String sellerEmail, Long listingId,
-                         String listingTitle, int priceCzk, String completedAt, String sellerType) {}
+                         String listingTitle, BigDecimal priceCzk, String completedAt, String sellerType) {}
 
   public List<Row> collect(int year) {
     List<Object[]> agg = transactions.aggregateBySellerAndYear(year);
@@ -48,9 +49,9 @@ public class Dac7Service {
     for (Object[] a : agg) {
       Long sellerId = ((Number) a[0]).longValue();
       long count = ((Number) a[1]).longValue();
-      long total = a[2] == null ? 0 : ((Number) a[2]).longValue();
+      BigDecimal total = amount(a[2]);
       boolean reportable = count >= SellerService.DAC7_COUNT_THRESHOLD
-          || total >= SellerService.DAC7_AMOUNT_THRESHOLD_CZK;
+          || total.compareTo(BigDecimal.valueOf(SellerService.DAC7_AMOUNT_THRESHOLD_CZK)) >= 0;
       if (!reportable) continue; // jen prodejci nad prahem
       out.add(rowFor(sellerId, count, total, true));
     }
@@ -64,15 +65,21 @@ public class Dac7Service {
     for (Object[] a : agg) {
       Long sellerId = ((Number) a[0]).longValue();
       long count = ((Number) a[1]).longValue();
-      long total = a[2] == null ? 0 : ((Number) a[2]).longValue();
+      BigDecimal total = amount(a[2]);
       boolean reportable = count >= SellerService.DAC7_COUNT_THRESHOLD
-          || total >= SellerService.DAC7_AMOUNT_THRESHOLD_CZK;
+          || total.compareTo(BigDecimal.valueOf(SellerService.DAC7_AMOUNT_THRESHOLD_CZK)) >= 0;
       out.add(rowFor(sellerId, count, total, reportable));
     }
     return out;
   }
 
-  private Row rowFor(Long sellerId, long count, long total, boolean reportable) {
+  private static BigDecimal amount(Object value) {
+    if (value == null) return BigDecimal.ZERO.setScale(PriceRules.SCALE);
+    BigDecimal b = value instanceof BigDecimal v ? v : new BigDecimal(value.toString());
+    return b.setScale(PriceRules.SCALE);
+  }
+
+  private Row rowFor(Long sellerId, long count, BigDecimal total, boolean reportable) {
     User u = users.findById(sellerId).orElse(null);
     String email = u == null ? "" : u.getEmail();
     String name = "", taxId = "", ico = "", iban = "";
@@ -94,7 +101,7 @@ public class Dac7Service {
       String email = users.findById(t.getSellerId()).map(User::getEmail).orElse("");
       String title = listings.findById(t.getListingId()).map(Listing::getTitle).orElse("");
       out.add(new SaleLine(t.getId(), t.getSellerId(), email, t.getListingId(), title,
-          t.getPriceCzk(),
+          t.getPriceCzk() == null ? null : t.getPriceCzk().setScale(PriceRules.SCALE),
           t.getCompletedAt() == null ? null : TS.format(t.getCompletedAt()),
           t.getSellerTypeSnapshot()));
     }
@@ -107,7 +114,8 @@ public class Dac7Service {
     List<Row> all = collectAll(year);
     long reportable = all.stream().filter(Row::reportable).count();
     long totalSales = all.stream().mapToLong(Row::salesCount).sum();
-    long totalAmount = all.stream().mapToLong(Row::totalAmountCzk).sum();
+    BigDecimal totalAmount = all.stream().map(Row::totalAmountCzk)
+        .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(PriceRules.SCALE);
     Map<String, Object> m = new LinkedHashMap<>();
     m.put("year", year);
     m.put("sellerCount", all.size());
@@ -133,7 +141,7 @@ public class Dac7Service {
       out.append(String.valueOf(r.userId())).append(';').append(esc(r.email())).append(';')
         .append(esc(r.fullName())).append(';').append(esc(r.taxId())).append(';')
         .append(esc(r.ico())).append(';').append(esc(r.iban())).append(';')
-        .append(String.valueOf(r.salesCount())).append(';').append(String.valueOf(r.totalAmountCzk())).append(';')
+        .append(String.valueOf(r.salesCount())).append(';').append(PriceRules.format(r.totalAmountCzk())).append(';')
         .append(String.valueOf(r.reportable())).append('\n');
     }
   }
@@ -149,7 +157,7 @@ public class Dac7Service {
     for (SaleLine s : saleLines(year)) {
       out.append(String.valueOf(s.transactionId())).append(';').append(String.valueOf(s.sellerId())).append(';')
         .append(esc(s.sellerEmail())).append(';').append(String.valueOf(s.listingId())).append(';')
-        .append(String.valueOf(s.priceCzk())).append(';').append(esc(s.completedAt())).append(';')
+        .append(PriceRules.format(s.priceCzk())).append(';').append(esc(s.completedAt())).append(';')
         .append(esc(s.sellerType())).append('\n');
     }
   }
@@ -169,7 +177,7 @@ public class Dac7Service {
         .append("    <taxId>").append(xml(r.taxId())).append("</taxId>\n")
         .append("    <ico>").append(xml(r.ico())).append("</ico>\n")
         .append("    <salesCount>").append(String.valueOf(r.salesCount())).append("</salesCount>\n")
-        .append("    <totalAmountCzk>").append(String.valueOf(r.totalAmountCzk())).append("</totalAmountCzk>\n")
+        .append("    <totalAmountCzk>").append(PriceRules.format(r.totalAmountCzk())).append("</totalAmountCzk>\n")
         .append("    <reportable>").append(String.valueOf(r.reportable())).append("</reportable>\n")
         .append("  </seller>\n");
     }
@@ -189,7 +197,7 @@ public class Dac7Service {
         .append("    <sellerId>").append(String.valueOf(s.sellerId())).append("</sellerId>\n")
         .append("    <sellerEmail>").append(xml(s.sellerEmail())).append("</sellerEmail>\n")
         .append("    <listingId>").append(String.valueOf(s.listingId())).append("</listingId>\n")
-        .append("    <priceCzk>").append(String.valueOf(s.priceCzk())).append("</priceCzk>\n")
+        .append("    <priceCzk>").append(PriceRules.format(s.priceCzk())).append("</priceCzk>\n")
         .append("    <completedAt>").append(xml(s.completedAt())).append("</completedAt>\n")
         .append("    <sellerType>").append(xml(s.sellerType())).append("</sellerType>\n")
         .append("  </sale>\n");

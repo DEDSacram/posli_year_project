@@ -4,6 +4,7 @@ import cz.bazar.domain.SaleTransaction;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 
@@ -12,7 +13,7 @@ public interface SaleTransactionRepository extends JpaRepository<SaleTransaction
   long countCompletedBySellerAndYear(Long sellerId, int year);
 
   @Query("select coalesce(sum(t.priceCzk),0) from SaleTransaction t where t.sellerId = :sellerId and t.status = 'completed' and year(t.completedAt) = :year")
-  long sumCompletedBySellerAndYear(Long sellerId, int year);
+  BigDecimal sumCompletedBySellerAndYear(Long sellerId, int year);
 
   @Query("select t.sellerId, count(t), sum(t.priceCzk) from SaleTransaction t where t.status='completed' and year(t.completedAt)=:year group by t.sellerId")
   List<Object[]> aggregateBySellerAndYear(int year);
@@ -30,7 +31,7 @@ public interface SaleTransactionRepository extends JpaRepository<SaleTransaction
   long countCompletedBySeller(Long sellerId);
 
   @Query("select coalesce(sum(t.priceCzk),0) from SaleTransaction t where t.sellerId = :sellerId and t.status = 'completed'")
-  long sumCompletedBySeller(Long sellerId);
+  BigDecimal sumCompletedBySeller(Long sellerId);
 
   /** Všechny dokončené obchody za rok s detaily pro daňový výkaz (DAC7). */
   @Query("select t from SaleTransaction t where t.status = 'completed' and year(t.completedAt) = :year "

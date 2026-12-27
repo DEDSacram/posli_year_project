@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -58,9 +59,9 @@ public class FavoriteService {
       } else {
         Map<String, Object> m = mapped.get(f.getListingId());
         // Zlevnění od uložení (badge v Oblíbených).
-        if (f.getPriceAtSave() != null && l.getPriceCzk() < f.getPriceAtSave()) {
-          m.put("savedPriceCzk", f.getPriceAtSave());
-          m.put("priceDrop", f.getPriceAtSave() - l.getPriceCzk());
+        if (f.getPriceAtSave() != null && l.getPriceCzk().compareTo(f.getPriceAtSave()) < 0) {
+          m.put("savedPriceCzk", f.getPriceAtSave().setScale(PriceRules.SCALE));
+          m.put("priceDrop", f.getPriceAtSave().subtract(l.getPriceCzk()).setScale(PriceRules.SCALE));
         }
         out.add(m);
       }

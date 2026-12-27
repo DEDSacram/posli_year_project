@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
@@ -187,8 +188,10 @@ public class SellerService {
     User me = current.require();
     int year = LocalDate.now().getYear();
     long count = transactions.countCompletedBySellerAndYear(me.getId(), year);
-    long total = transactions.sumCompletedBySellerAndYear(me.getId(), year);
-    boolean reportable = count >= DAC7_COUNT_THRESHOLD || total >= DAC7_AMOUNT_THRESHOLD_CZK;
+    BigDecimal total = transactions.sumCompletedBySellerAndYear(me.getId(), year);
+    if (total == null) total = BigDecimal.ZERO;
+    boolean reportable = count >= DAC7_COUNT_THRESHOLD
+        || total.compareTo(BigDecimal.valueOf(DAC7_AMOUNT_THRESHOLD_CZK)) >= 0;
     return new Dac7Status(count, total, reportable);
   }
 

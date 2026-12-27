@@ -480,6 +480,8 @@ odvozuje z historie obchodů:
 | GET | `/listings/suggest` | Odhad kategorie a medianu ceny podle názvu |
 
 Vstup: `{title, description, priceCzk, category, condition, city, lat?, lon?}`.
+`priceCzk` je cena v Kč s až dvěma desetinnými místy (haléře), rozsah
+`0.01`–`100000000.00`; více než 2 desetinná místa se odmítnou (400).
 Souřadnice jsou volitelné a musí být zadány **obě** dohromady (jinak 400) —
 publikují se jen když je prodejce výslovně pošle.
 
@@ -489,7 +491,7 @@ publikují se jen když je prodejce výslovně pošle.
 |---|---|
 | `q` | Dotaz, max 200 znaků; hledá celá slova (BM25) i části slov |
 | `category` | Přesná hodnota kategorie |
-| `minPrice`, `maxPrice` | Rozsah ceny v Kč |
+| `minPrice`, `maxPrice` | Rozsah ceny v Kč (desetinné číslo, např. `1500.50`) |
 | `lat`, `lon`, `radiusKm` | Poloha a okruh (0–2000 km), musí být všechny tři |
 | `sort` | `relevance` (výchozí), `newest`, `priceAsc`, `priceDesc` |
 | `cursor`, `limit` | Stránkování (limit max 50) |
@@ -521,8 +523,8 @@ inzeráty, jejichž cena od uložení klesla.
   "type": "price_drop",
   "listingId": 25,
   "title": "Zlevnění: Vintage kočárek",
-  "oldPriceCzk": 5000,
-  "newPriceCzk": 3000,
+  "oldPriceCzk": 5000.00,
+  "newPriceCzk": 3000.00,
   "read": false,
   "createdAt": "2026-10-04T23:04:13Z"
 }
@@ -743,6 +745,7 @@ registruje jednotlivé změny:
 | `V12__refresh_tokens` | Evidence rotujících refresh tokenů (jen hashe) |
 | `V13__nullable_tax_profile` | Jádrová pole `seller_tax_profile` smí být dočasně prázdná (profil vzniká před vyplněním) |
 | `V14__conversation_hidden` | `conversations.hidden_at` — moderátorské skrytí konverzace |
+| `V15__price_decimal` | Ceny změněny z `INTEGER` na `NUMERIC(11,2)` (Kč s haléři) |
 
 Přidání migrace: nový `V15__nazev.sql` + `changeSet` v masteru. Změny už
 nasazené migrace se upravovat nesmějí — `checksum` by rozdíl odhalil.
@@ -788,8 +791,8 @@ aktivní DEK na doménu hlídá částečný unikátní index.
 
 #### `listings`
 
-`id`, `seller_id` → users, `title`, `description`, `price_czk` (> 0),
-`category`, `condition`, `city`, `lat`, `lon`, `seller_type_snapshot`,
+`id`, `seller_id` → users, `title`, `description`, `price_czk`
+(`NUMERIC(11,2)`, 0,01–100 000 000 Kč), `category`, `condition`, `city`, `lat`, `lon`, `seller_type_snapshot`,
 `status` (`active` / `deleted` / `removed`), `created_at`.
 
 `seller_type_snapshot` je neměnný: právo spotřebitele na odstoupení se řídí
@@ -810,7 +813,7 @@ a ukládá jako PNG); neplatný obsah, rozměry nad 8000 px / 40 Mpx či více n
 
 #### `transactions`
 
-`id`, `listing_id`, `buyer_id`, `seller_id`, `price_czk` (snapshot),
+`id`, `listing_id`, `buyer_id`, `seller_id`, `price_czk` (`NUMERIC(11,2)`, snapshot),
 `status`, `seller_type_snapshot`, `completed_at`, `withdrawn_at`,
 `withdrawal_reason`.
 
@@ -854,12 +857,12 @@ Text zpráv se ukládá v plaintextu, aby šel moderovat; přenos je chráněn T
 #### `favorites`
 
 `id`, `user_id` (CASCADE), `listing_id` (CASCADE), `created_at`,
-`price_at_save`, `UNIQUE (user_id, listing_id)`.
+`price_at_save` (`NUMERIC(11,2)`), `UNIQUE (user_id, listing_id)`.
 
 #### `notifications`
 
 `id`, `user_id` (CASCADE), `type` (`price_drop`), `listing_id` (CASCADE),
-`title`, `old_price_czk`, `new_price_czk`, `created_at`, `read_at`.
+`title`, `old_price_czk`, `new_price_czk` (`NUMERIC(11,2)`), `created_at`, `read_at`.
 
 ```sql
 CREATE UNIQUE INDEX notifications_price_drop_uq
@@ -1199,7 +1202,7 @@ vložení odmítne a ukáže odkaz přímo do formuláře.
    `X-Frame-Options: SAMEORIGIN`/`DENY`), proto odkaz zůstává v novém okně.
 3. Vyplňte **název** a **popis**. Uveďte stav, případné vady a co k věci patří —
    upřímný popis šetří čas oběma stranám.
-4. **Cena** (celé Kč), **kategorie**, **stav**, **lokalita** (město).
+4. **Cena** (v Kč, až na 2 desetinná místa / haléře), **kategorie**, **stav**, **lokalita** (město).
 5. **Přesná poloha** (volitelné) — zadejte PSČ, klikněte do mapy nebo použijte
    *📍 Moje poloha*. Poloha se předvyplní z profilu; pokud se liší, systém
    vám nabídne profil aktualizovat. **Bez polohy uvidí kupci jen město** —

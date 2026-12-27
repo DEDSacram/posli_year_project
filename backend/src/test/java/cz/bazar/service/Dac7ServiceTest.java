@@ -11,6 +11,7 @@ import cz.bazar.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Optional;
@@ -107,6 +108,16 @@ class Dac7ServiceTest {
   }
 
   @Test
+  void decimalAmountJustBelowThresholdIsNotReportable() {
+    when(transactions.aggregateBySellerAndYear(anyInt()))
+        .thenReturn(agg(1L, 2L, new BigDecimal("49999.99")));
+    seller(1L, "a@test.cz");
+    taxProfile(1L, "Jan Novák", "CZ123", "12345678");
+
+    assertThat(service.collect(2025)).isEmpty();
+  }
+
+  @Test
   void collectAllKeepsSellersBelowThreshold() {
     when(transactions.aggregateBySellerAndYear(anyInt()))
         .thenReturn(List.<Object[]>of(new Object[]{1L, 1L, 100L}, new Object[]{2L, 30L, 100L}));
@@ -129,7 +140,7 @@ class Dac7ServiceTest {
     assertThat(s).containsEntry("year", 2025).containsEntry("sellerCount", 2)
         .containsEntry("reportableSellerCount", 1L)
         .containsEntry("totalSales", 35L)
-        .containsEntry("totalAmountCzk", 65000L)
+        .containsEntry("totalAmountCzk", new BigDecimal("65000.00"))
         .containsEntry("countThreshold", SellerService.DAC7_COUNT_THRESHOLD);
   }
 
@@ -196,7 +207,7 @@ class Dac7ServiceTest {
     t.setId(1L);
     t.setSellerId(2L);
     t.setListingId(3L);
-    t.setPriceCzk(1500);
+    t.setPriceCzk(new BigDecimal("1500.50"));
     t.setSellerTypeSnapshot("trader");
     t.setCompletedAt(OffsetDateTime.parse("2025-06-01T10:00:00+02:00"));
     when(transactions.findAllCompletedByYear(2025)).thenReturn(List.of(t));
@@ -206,8 +217,11 @@ class Dac7ServiceTest {
     String csv = service.exportSalesCsv(2025);
 
     assertThat(csv).startsWith("transaction_id;seller_id;seller_email;listing_id;price_czk");
-    assertThat(csv).contains(";2;seller@test.cz;3;1500;");
+    assertThat(csv).contains(";2;seller@test.cz;3;1500.50;");
     assertThat(csv).contains("trader");
+
+    String xml = service.exportSalesXml(2025);
+    assertThat(xml).contains("<priceCzk>1500.50</priceCzk>");
   }
 
   @Test

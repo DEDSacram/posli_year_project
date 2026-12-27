@@ -7,6 +7,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -47,12 +48,16 @@ class NotificationServiceTest {
     return u;
   }
 
+  private static BigDecimal bd(String value) {
+    return new BigDecimal(value);
+  }
+
   private static Listing listing(Long id, Long sellerId, String title) {
     Listing l = new Listing();
     l.setId(id);
     l.setSellerId(sellerId);
     l.setTitle(title);
-    l.setPriceCzk(1000);
+    l.setPriceCzk(new BigDecimal("1000.00"));
     l.setStatus("active");
     return l;
   }
@@ -67,9 +72,9 @@ class NotificationServiceTest {
   @Test
   void priceDropNotifiesEveryFavoriteExceptSeller() {
     when(favorites.findByListingId(10L)).thenReturn(List.of(fav(1L, 10L), fav(2L, 10L), fav(99L, 10L)));
-    when(notifications.findUnreadByTarget(anyLong(), anyLong(), anyString(), anyInt())).thenReturn(List.of());
+    when(notifications.findUnreadByTarget(anyLong(), anyLong(), anyString(), any(BigDecimal.class))).thenReturn(List.of());
 
-    int created = service.notifyPriceDrop(listing(10L, 99L, "Kůň"), 5000, 3000);
+    int created = service.notifyPriceDrop(listing(10L, 99L, "Kůň"), bd("5000"), bd("3000"));
 
     // 1 a 2 dostanou upozornění, 99 je prodejce
     assertThat(created).isEqualTo(2);
@@ -80,8 +85,8 @@ class NotificationServiceTest {
     assertThat(captor.getAllValues()).allSatisfy(n -> {
       assertThat(n.getType()).isEqualTo(Notification.TYPE_PRICE_DROP);
       assertThat(n.getListingId()).isEqualTo(10L);
-      assertThat(n.getOldPriceCzk()).isEqualTo(5000);
-      assertThat(n.getNewPriceCzk()).isEqualTo(3000);
+      assertThat(n.getOldPriceCzk()).isEqualByComparingTo("5000");
+      assertThat(n.getNewPriceCzk()).isEqualByComparingTo("3000");
       assertThat(n.getReadAt()).isNull();
       assertThat(n.getTitle()).contains("Kůň");
     });
@@ -91,8 +96,8 @@ class NotificationServiceTest {
   void priceIncreaseOrEqualCreatesNothing() {
     when(favorites.findByListingId(10L)).thenReturn(List.of(fav(1L, 10L)));
 
-    assertThat(service.notifyPriceDrop(listing(10L, 2L, "X"), 3000, 5000)).isZero();
-    assertThat(service.notifyPriceDrop(listing(10L, 2L, "X"), 3000, 3000)).isZero();
+    assertThat(service.notifyPriceDrop(listing(10L, 2L, "X"), bd("3000"), bd("5000"))).isZero();
+    assertThat(service.notifyPriceDrop(listing(10L, 2L, "X"), bd("3000"), bd("3000"))).isZero();
 
     verify(txOps, never()).insertNotification(any());
   }
@@ -100,17 +105,17 @@ class NotificationServiceTest {
   @Test
   void duplicateUnreadAlertForSamePriceIsSkipped() {
     when(favorites.findByListingId(10L)).thenReturn(List.of(fav(1L, 10L)));
-    when(notifications.findUnreadByTarget(1L, 10L, Notification.TYPE_PRICE_DROP, 2000))
+    when(notifications.findUnreadByTarget(1L, 10L, Notification.TYPE_PRICE_DROP, bd("2000.00")))
         .thenReturn(List.of(new Notification())); // už existuje
 
-    assertThat(service.notifyPriceDrop(listing(10L, 2L, "X"), 4000, 2000)).isZero();
+    assertThat(service.notifyPriceDrop(listing(10L, 2L, "X"), bd("4000"), bd("2000.00"))).isZero();
     verify(txOps, never()).insertNotification(any());
   }
 
   @Test
   void noFavoritesMeansNoNotifications() {
     when(favorites.findByListingId(10L)).thenReturn(List.of());
-    assertThat(service.notifyPriceDrop(listing(10L, 2L, "X"), 4000, 2000)).isZero();
+    assertThat(service.notifyPriceDrop(listing(10L, 2L, "X"), bd("4000"), bd("2000"))).isZero();
     verify(txOps, never()).insertNotification(any());
   }
 
@@ -163,14 +168,14 @@ class NotificationServiceTest {
   @Test
   void optionalRepositoryValueNeverLeaksIntoNotification() {
     when(favorites.findByListingId(10L)).thenReturn(Optional.of(fav(1L, 10L)).stream().toList());
-    when(notifications.findUnreadByTarget(anyLong(), anyLong(), anyString(), anyInt())).thenReturn(List.of());
-    assertThat(service.notifyPriceDrop(listing(10L, 2L, "X"), 4000, 3000)).isEqualTo(1);
+    when(notifications.findUnreadByTarget(anyLong(), anyLong(), anyString(), any(BigDecimal.class))).thenReturn(List.of());
+    assertThat(service.notifyPriceDrop(listing(10L, 2L, "X"), bd("4000"), bd("3000"))).isEqualTo(1);
     verify(txOps).insertNotification(any(Notification.class));
   }
   @Test
   void concurrentDuplicateNotificationIsSkippedNotRolledBack() {
     when(favorites.findByListingId(10L)).thenReturn(List.of(fav(1L, 10L), fav(2L, 10L)));
-    when(notifications.findUnreadByTarget(anyLong(), anyLong(), anyString(), anyInt())).thenReturn(List.of());
+    when(notifications.findUnreadByTarget(anyLong(), anyLong(), anyString(), any(BigDecimal.class))).thenReturn(List.of());
     when(txOps.insertNotification(any())).thenAnswer(inv -> {
       Notification n = inv.getArgument(0);
       if (n.getUserId().equals(1L)) {
@@ -180,7 +185,7 @@ class NotificationServiceTest {
     });
 
     // jeden příjemce prohrál závod — druhý dostane upozornění a cena se nerollbackuje
-    assertThat(service.notifyPriceDrop(listing(10L, 99L, "X"), 4000, 3000)).isEqualTo(1);
+    assertThat(service.notifyPriceDrop(listing(10L, 99L, "X"), bd("4000"), bd("3000"))).isEqualTo(1);
   }
 
   @Test

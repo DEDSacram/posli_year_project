@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 
 /** Upozornění v profilu uživatele — dnes pouze zlevnění inzerátu z oblíbených. */
@@ -24,10 +25,10 @@ public class Notification {
   private Long listingId;
   @Column(nullable = false)
   private String title;
-  @Column(name = "old_price_czk")
-  private Integer oldPriceCzk;
-  @Column(name = "new_price_czk")
-  private Integer newPriceCzk;
+  @Column(name = "old_price_czk", precision = 11, scale = 2)
+  private BigDecimal oldPriceCzk;
+  @Column(name = "new_price_czk", precision = 11, scale = 2)
+  private BigDecimal newPriceCzk;
   @Column(name = "created_at")
   private OffsetDateTime createdAt;
   @Column(name = "read_at")

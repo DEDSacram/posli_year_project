@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 
+import java.math.BigDecimal;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.*;
@@ -103,6 +104,48 @@ class CoreApiIT extends AbstractIntegrationTest {
     // smazaný inzerát už není veřejně dostupný
     assertThat(exchange(HttpMethod.GET, "/listings/" + id, null, null).getStatusCode().value())
         .isEqualTo(404);
+  }
+
+  @Test
+  void decimalPricesAreStoredReturnedAndUpdated() {
+    Account acc = registerAccount("decimal-price@t.cz", "private");
+    fillSellerProfile(acc.token(), "private");
+
+    long id = post("/listings", Map.of(
+        "title", "Desetinná cena", "description", "x", "priceCzk", new BigDecimal("1999.90"),
+        "category", "Jiné", "condition", "dobrý", "city", "Praha"), acc.token()).get("id").asLong();
+
+    JsonNode created = get("/listings/" + id, null);
+    assertThat(created.get("priceCzk").decimalValue()).isEqualByComparingTo("1999.90");
+    assertThat(exchange(HttpMethod.GET, "/listings/" + id, null, null).getBody())
+        .contains("\"priceCzk\":1999.90");
+
+    JsonNode updated = body(exchange(HttpMethod.PUT, "/listings/" + id,
+        Map.of("priceCzk", new BigDecimal("1499.50")), acc.token()));
+    assertThat(updated.get("priceCzk").decimalValue()).isEqualByComparingTo("1499.50");
+  }
+
+  @Test
+  void priceValidationEnforcesRangeAndTwoDecimals() {
+    Account acc = registerAccount("price-bounds@t.cz", "private");
+    fillSellerProfile(acc.token(), "private");
+
+    for (String bad : new String[]{"0.00", "0.001", "1.234", "100000000.01"}) {
+      ResponseEntity<String> res = exchange(HttpMethod.POST, "/listings", Map.of(
+          "title", "Špatná cena", "description", "x", "priceCzk", new BigDecimal(bad),
+          "category", "Jiné", "condition", "dobrý", "city", "Praha"), acc.token());
+      assertThat(res.getStatusCode().value()).as(bad).isEqualTo(400);
+    }
+
+    JsonNode min = post("/listings", Map.of(
+        "title", "Min cena", "description", "x", "priceCzk", new BigDecimal("0.01"),
+        "category", "Jiné", "condition", "dobrý", "city", "Praha"), acc.token());
+    assertThat(min.get("priceCzk").decimalValue()).isEqualByComparingTo("0.01");
+
+    JsonNode max = post("/listings", Map.of(
+        "title", "Max cena", "description", "x", "priceCzk", new BigDecimal("100000000.00"),
+        "category", "Jiné", "condition", "dobrý", "city", "Praha"), acc.token());
+    assertThat(max.get("priceCzk").decimalValue()).isEqualByComparingTo("100000000.00");
   }
 
   @Test
@@ -343,6 +386,55 @@ class CoreApiIT extends AbstractIntegrationTest {
     java.util.List<Integer> out = new java.util.ArrayList<>();
     for (JsonNode n : page.get("data")) out.add(n.get("priceCzk").asInt());
     return out;
+  }
+
+  private static java.util.List<String> decimalPricesOf(JsonNode page) {
+    java.util.List<String> out = new java.util.ArrayList<>();
+    for (JsonNode n : page.get("data")) {
+      out.add(n.get("priceCzk").decimalValue().setScale(2).toPlainString());
+    }
+    return out;
+  }
+
+  @Test
+  void decimalSearchFilterAndCursorWork() {
+    Account acc = registerAccount("decimal-search@t.cz", "private");
+    fillSellerProfile(acc.token(), "private");
+    String cat = "Decimal test 9931";
+    java.util.Map<String, Long> ids = new java.util.HashMap<>();
+    for (Object[] item : new Object[][]{
+        {"Dec A", "100.20"}, {"Dec B", "100.05"}, {"Dec C", "100.20"},
+        {"Dec D", "99.99"}, {"Dec E", "100.10"}}) {
+      long id = post("/listings", Map.of(
+          "title", (String) item[0], "description", "x", "priceCzk", new BigDecimal((String) item[1]),
+          "category", cat, "condition", "dobrý", "city", "Olomouc"), acc.token()).get("id").asLong();
+      ids.put((String) item[0], id);
+    }
+    String base = "/listings/search?category=" + urlencode(cat);
+
+    JsonNode filtered = get(base + "&minPrice=100.05&maxPrice=100.20&sort=priceAsc&limit=50", null);
+    assertThat(idsOf(filtered)).containsExactlyInAnyOrder(ids.get("Dec A"), ids.get("Dec B"),
+        ids.get("Dec C"), ids.get("Dec E"));
+    assertThat(decimalPricesOf(get(base + "&minPrice=100.06&sort=priceAsc&limit=50", null)))
+        .containsExactly("100.10", "100.20", "100.20");
+
+    JsonNode p1 = get(base + "&sort=priceAsc&limit=2", null);
+    assertThat(decimalPricesOf(p1)).containsExactly("99.99", "100.05");
+    JsonNode p2 = get(base + "&sort=priceAsc&limit=2&cursor=" + p1.get("nextCursor").asText(), null);
+    assertThat(decimalPricesOf(p2)).containsExactly("100.10", "100.20");
+    JsonNode p3 = get(base + "&sort=priceAsc&limit=2&cursor=" + p2.get("nextCursor").asText(), null);
+    assertThat(decimalPricesOf(p3)).containsExactly("100.20");
+
+    java.util.Set<Long> seen = new java.util.HashSet<>();
+    String cursor = null;
+    for (int page = 0; page < 4; page++) {
+      JsonNode pg = get(base + "&sort=priceDesc&limit=2"
+          + (cursor == null ? "" : "&cursor=" + cursor), null);
+      for (long id : idsOf(pg)) assertThat(seen.add(id)).isTrue();
+      cursor = pg.get("nextCursor").isNull() ? null : pg.get("nextCursor").asText();
+      if (cursor == null) break;
+    }
+    assertThat(seen).hasSize(5);
   }
 
   @Test

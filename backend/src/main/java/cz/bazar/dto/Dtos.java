@@ -1,6 +1,7 @@
 package cz.bazar.dto;
 
 import jakarta.validation.constraints.*;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 
@@ -27,12 +28,13 @@ public class Dtos {
       @Size(max = 30) String taxId, @Size(max = 20) String ico,
       @Size(max = 40) String iban, Boolean selfCertification) {}
 
-  public record Dac7Status(long salesCount, long totalAmountCzk, boolean isReportable) {}
+  public record Dac7Status(long salesCount, BigDecimal totalAmountCzk, boolean isReportable) {}
 
   public record ListingCreate(
       @NotBlank @Size(min = 1, max = 200) String title,
       @NotBlank @Size(min = 1, max = 10000) String description,
-      @Min(1) @Max(100_000_000) int priceCzk,
+      @NotNull @DecimalMin("0.01") @DecimalMax("100000000.00")
+      @Digits(integer = 9, fraction = 2) BigDecimal priceCzk,
       @NotBlank @Size(min = 1, max = 50) String category,
       @NotBlank @Size(min = 1, max = 50) String condition,
       @NotBlank @Size(min = 1, max = 120) String city,
@@ -41,7 +43,8 @@ public class Dtos {
   public record ListingUpdate(
       @Size(min = 1, max = 200) String title,
       @Size(min = 1, max = 10000) String description,
-      @Min(1) @Max(100_000_000) Integer priceCzk,
+      @DecimalMin("0.01") @DecimalMax("100000000.00")
+      @Digits(integer = 9, fraction = 2) BigDecimal priceCzk,
       @Size(min = 1, max = 50) String category,
       @Size(min = 1, max = 50) String condition,
       @Size(min = 1, max = 120) String city,

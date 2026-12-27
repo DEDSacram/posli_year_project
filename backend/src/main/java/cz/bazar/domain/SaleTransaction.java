@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 
 @Setter
@@ -19,8 +20,8 @@ public class SaleTransaction {
   private Long buyerId;
   @Column(name = "seller_id", nullable = false)
   private Long sellerId;
-  @Column(name = "price_czk", nullable = false)
-  private Integer priceCzk;
+  @Column(name = "price_czk", nullable = false, precision = 11, scale = 2)
+  private BigDecimal priceCzk;
   @Column(nullable = false)
   private String status = "reserved";
   @Column(name = "seller_type_snapshot", nullable = false)

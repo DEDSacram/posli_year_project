@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 
+import java.math.BigDecimal;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.*;
@@ -58,6 +59,33 @@ class TransactionLifecycleIT extends AbstractIntegrationTest {
     assertThat(exchange(HttpMethod.POST, "/transactions/" + txId + "/review",
         Map.of("rating", 1, "text", "znovu"), buyer.token()).getStatusCode().value())
         .isEqualTo(409);
+  }
+
+  @Test
+  void decimalPricesAreSnapshottedAndSummedInOverview() {
+    Account seller = registerAccount("dec-tx-seller@t.cz", "private");
+    fillSellerProfile(seller.token(), "private");
+    Account buyer = registerAccount("dec-tx-buyer@t.cz", "private");
+
+    long listingA = post("/listings", Map.of(
+        "title", "Desetinná věc A", "description", "Popis", "priceCzk", new BigDecimal("1999.90"),
+        "category", "Jiné", "condition", "dobrý", "city", "Praha"), seller.token())
+        .get("id").asLong();
+    long listingB = post("/listings", Map.of(
+        "title", "Desetinná věc B", "description", "Popis", "priceCzk", new BigDecimal("150.10"),
+        "category", "Jiné", "condition", "dobrý", "city", "Praha"), seller.token())
+        .get("id").asLong();
+
+    JsonNode txA = post("/transactions", Map.of("listingId", listingA), buyer.token());
+    assertThat(txA.get("priceCzk").decimalValue()).isEqualByComparingTo("1999.90");
+    post("/transactions/" + txA.get("id").asLong() + "/complete", null, seller.token());
+
+    JsonNode txB = post("/transactions", Map.of("listingId", listingB), buyer.token());
+    assertThat(txB.get("priceCzk").decimalValue()).isEqualByComparingTo("150.10");
+    post("/transactions/" + txB.get("id").asLong() + "/complete", null, seller.token());
+
+    JsonNode asSeller = get("/transactions/overview", seller.token()).get("asSeller");
+    assertThat(asSeller.get("revenueCzk").decimalValue()).isEqualByComparingTo("2150.00");
   }
 
   @Test

@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 
 @Setter
@@ -21,7 +22,7 @@ public class Favorite {
   private Long listingId;
   @Column(name = "created_at")
   private OffsetDateTime createdAt;
-  @Column(name = "price_at_save")
-  private Integer priceAtSave;
+  @Column(name = "price_at_save", precision = 11, scale = 2)
+  private BigDecimal priceAtSave;
 
 }

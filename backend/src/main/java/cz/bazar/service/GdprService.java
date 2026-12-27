@@ -63,7 +63,8 @@ public class GdprService {
     m.put("listings", listings.findBySellerIdOrderByIdDesc(uid, big)
         .stream().map(l -> Map.of(
             "id", l.getId(), "title", l.getTitle(), "status", l.getStatus(),
-            "priceCzk", l.getPriceCzk(), "category", l.getCategory(),
+            "priceCzk", l.getPriceCzk() == null ? null : l.getPriceCzk().setScale(PriceRules.SCALE),
+            "category", l.getCategory(),
             "createdAt", String.valueOf(l.getCreatedAt()))).toList());
     m.put("favorites", favorites.findByUserIdOrderByIdDesc(uid).stream()
         .map(f -> f.getListingId()).toList());
@@ -74,7 +75,7 @@ public class GdprService {
           x.put("listingId", t.getListingId());
           x.put("buyerId", t.getBuyerId());
           x.put("sellerId", t.getSellerId());
-          x.put("priceCzk", t.getPriceCzk());
+          x.put("priceCzk", t.getPriceCzk() == null ? null : t.getPriceCzk().setScale(PriceRules.SCALE));
           x.put("status", t.getStatus());
           x.put("sellerType", t.getSellerTypeSnapshot());
           x.put("completedAt", String.valueOf(t.getCompletedAt()));
@@ -113,8 +114,8 @@ public class GdprService {
           x.put("type", n.getType());
           x.put("listingId", n.getListingId());
           x.put("title", n.getTitle());
-          x.put("oldPriceCzk", n.getOldPriceCzk());
-          x.put("newPriceCzk", n.getNewPriceCzk());
+          x.put("oldPriceCzk", n.getOldPriceCzk() == null ? null : n.getOldPriceCzk().setScale(PriceRules.SCALE));
+          x.put("newPriceCzk", n.getNewPriceCzk() == null ? null : n.getNewPriceCzk().setScale(PriceRules.SCALE));
           x.put("readAt", String.valueOf(n.getReadAt()));
           x.put("createdAt", String.valueOf(n.getCreatedAt()));
           return x;

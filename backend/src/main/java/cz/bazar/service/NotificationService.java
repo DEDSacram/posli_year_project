@@ -13,6 +13,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -81,8 +82,8 @@ public class NotificationService {
    * @return počet vytvořených upozornění
    */
   @Transactional
-  public int notifyPriceDrop(Listing listing, int oldPrice, int newPrice) {
-    if (newPrice >= oldPrice) return 0;
+  public int notifyPriceDrop(Listing listing, BigDecimal oldPrice, BigDecimal newPrice) {
+    if (newPrice.compareTo(oldPrice) >= 0) return 0;
     OffsetDateTime now = OffsetDateTime.now();
     String title = "Zlevnění: " + listing.getTitle();
     int created = 0;

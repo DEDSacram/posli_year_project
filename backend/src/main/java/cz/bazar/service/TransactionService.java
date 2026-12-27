@@ -177,7 +177,7 @@ public class TransactionService {
     m.put("listingTitle", listingTitle);
     m.put("buyerId", t.getBuyerId());
     m.put("sellerId", t.getSellerId());
-    m.put("priceCzk", t.getPriceCzk());
+    m.put("priceCzk", t.getPriceCzk() == null ? null : t.getPriceCzk().setScale(PriceRules.SCALE));
     m.put("status", t.getStatus());
     m.put("sellerType", t.getSellerTypeSnapshot());
     m.put("completedAt", t.getCompletedAt());

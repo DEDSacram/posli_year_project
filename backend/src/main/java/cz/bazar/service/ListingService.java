@@ -18,6 +18,7 @@ import cz.bazar.repository.SaleTransactionRepository;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.*;
 import javax.imageio.ImageIO;
@@ -42,7 +43,7 @@ public class ListingService {
     l.setSellerId(me.getId());
     l.setTitle(r.title().strip());
     l.setDescription(r.description().strip());
-    l.setPriceCzk(r.priceCzk());
+    l.setPriceCzk(PriceRules.normalize(r.priceCzk()));
     l.setCategory(r.category());
     l.setConditionValue(r.condition());
     l.setCity(r.city());
@@ -74,12 +75,12 @@ public class ListingService {
       l.setDescription(r.description().strip());
     }
     if (r.priceCzk() != null) {
-      if (r.priceCzk() < 1) throw ApiException.badRequest("INVALID_PRICE", "Cena musí být alespoň 1 Kč.");
-      int oldPrice = l.getPriceCzk();
-      l.setPriceCzk(r.priceCzk());
+      BigDecimal newPrice = PriceRules.normalize(r.priceCzk());
+      BigDecimal oldPrice = l.getPriceCzk();
+      l.setPriceCzk(newPrice);
       // Upozornění na zlevnění těm, kdo mají inzerát v oblíbených (jen při poklesu ceny).
-      if (r.priceCzk() < oldPrice) {
-        notificationService.notifyPriceDrop(l, oldPrice, r.priceCzk());
+      if (newPrice.compareTo(oldPrice) < 0) {
+        notificationService.notifyPriceDrop(l, oldPrice, newPrice);
       }
     }
     if (r.category() != null) {
@@ -297,7 +298,7 @@ public class ListingService {
     }
     List<Listing> rows = listings.findByStatusAndCategory("active", cat,
         PageRequest.of(0, 200));
-    List<Integer> prices = rows.stream().map(Listing::getPriceCzk)
+    List<BigDecimal> prices = rows.stream().map(Listing::getPriceCzk)
         .filter(Objects::nonNull).sorted().toList();
     out.put("sampleSize", prices.size());
     out.put("medianPriceCzk", prices.isEmpty() ? null : prices.get(prices.size() / 2));
@@ -370,7 +371,7 @@ public class ListingService {
       m.put("sellerName", sellerNames.get(l.getSellerId()));
       m.put("title", l.getTitle());
       m.put("description", l.getDescription());
-      m.put("priceCzk", l.getPriceCzk());
+      m.put("priceCzk", l.getPriceCzk().setScale(PriceRules.SCALE));
       m.put("category", l.getCategory());
       m.put("condition", l.getConditionValue());
       m.put("city", l.getCity());

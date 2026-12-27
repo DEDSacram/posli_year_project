@@ -14,6 +14,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -61,7 +62,7 @@ class TransactionServiceTest {
     t.setListingId(7L);
     t.setBuyerId(1L);
     t.setSellerId(2L);
-    t.setPriceCzk(1500);
+    t.setPriceCzk(new BigDecimal("1500.00"));
     t.setStatus(status);
     t.setSellerTypeSnapshot(sellerType);
     t.setCompletedAt(completedAt);
@@ -242,7 +243,7 @@ class TransactionServiceTest {
     Listing l = new Listing();
     l.setId(7L);
     l.setSellerId(2L);
-    l.setPriceCzk(1500);
+    l.setPriceCzk(new BigDecimal("1500.00"));
     l.setStatus("active");
     l.setSellerTypeSnapshot("private");
     when(listings.findByIdForUpdate(7L)).thenReturn(Optional.of(l));
@@ -274,7 +275,7 @@ class TransactionServiceTest {
     Listing l = new Listing();
     l.setId(7L);
     l.setSellerId(2L);
-    l.setPriceCzk(4200);
+    l.setPriceCzk(new BigDecimal("4200.00"));
     l.setStatus("active");
     l.setSellerTypeSnapshot("trader");
     when(listings.findByIdForUpdate(7L)).thenReturn(Optional.of(l));
@@ -284,7 +285,7 @@ class TransactionServiceTest {
 
     var out = service.reserve(7L);
 
-    assertThat(out.getPriceCzk()).isEqualTo(4200);
+    assertThat(out.getPriceCzk()).isEqualByComparingTo("4200");
     assertThat(out.getSellerTypeSnapshot()).isEqualTo("trader");
   }
 
@@ -296,7 +297,7 @@ class TransactionServiceTest {
     when(transactions.countByStatusForSeller(1L)).thenReturn(List.<Object[]>of(
         new Object[]{"completed", 4L}, new Object[]{"reserved", 2L},
         new Object[]{"cancelled", 1L}, new Object[]{"withdrawn", 1L}));
-    when(transactions.sumCompletedBySeller(1L)).thenReturn(9800L);
+    when(transactions.sumCompletedBySeller(1L)).thenReturn(new BigDecimal("9800.00"));
     Object[] stats = {4.75d, 8L};
     when(reviews.ratingStats(1L))
         .thenReturn(new ArrayList<Object[]>(Collections.singletonList(stats)));
@@ -307,7 +308,7 @@ class TransactionServiceTest {
 
     assertThat(seller).containsEntry("completed", 4L).containsEntry("reserved", 2L)
         .containsEntry("cancelled", 1L).containsEntry("withdrawn", 1L)
-        .containsEntry("revenueCzk", 9800L)
+        .containsEntry("revenueCzk", new BigDecimal("9800.00"))
         .containsEntry("ratingAverage", 4.8).containsEntry("ratingCount", 8L);
   }
 
@@ -317,7 +318,7 @@ class TransactionServiceTest {
     when(transactions.countByStatusForBuyer(1L))
         .thenReturn(java.util.Collections.singletonList(new Object[]{"completed", 1L}));
     when(transactions.countByStatusForSeller(1L)).thenReturn(List.<Object[]>of());
-    when(transactions.sumCompletedBySeller(1L)).thenReturn(0L);
+    when(transactions.sumCompletedBySeller(1L)).thenReturn(BigDecimal.ZERO);
     when(reviews.ratingStats(1L)).thenReturn(new java.util.ArrayList<>());
 
     var out = service.overview();
@@ -371,7 +372,7 @@ class TransactionServiceTest {
 
     var m = service.toMap(tx("completed", "private", OffsetDateTime.now()));
 
-    assertThat(m).containsEntry("hasReview", true).containsEntry("priceCzk", 1500);
+    assertThat(m).containsEntry("hasReview", true).containsEntry("priceCzk", new BigDecimal("1500.00"));
   }
 
   // ---------- jedna rezervace / jeden prodej na inzerát ----------
@@ -382,7 +383,7 @@ class TransactionServiceTest {
     Listing l = new Listing();
     l.setId(7L);
     l.setSellerId(2L);
-    l.setPriceCzk(1500);
+    l.setPriceCzk(new BigDecimal("1500.00"));
     l.setStatus("active");
     when(listings.findByIdForUpdate(7L)).thenReturn(Optional.of(l));
     when(transactions.findFirstByListingIdAndBuyerIdAndStatusOrderByIdDesc(7L, 1L, "reserved"))

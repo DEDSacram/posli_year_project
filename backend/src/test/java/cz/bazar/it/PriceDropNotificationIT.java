@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 
@@ -153,6 +154,34 @@ class PriceDropNotificationIT extends AbstractIntegrationTest {
     // značka 200, ale cizí upozornění se neoznačí (dotaz je omezen na vlastní řádky)
     post("/notifications/" + id + "/read", null, intruder);
     assertThat(get("/notifications/unread-count", owner).get("unread").asInt()).isEqualTo(1);
+  }
+
+  @Test
+  void decimalPriceDropIsStoredExactlyAndDeduplicated() {
+    String seller = registerUser("seller-dec-drop@t.cz", "private");
+    fillSellerProfile(seller, "private");
+    long listingId = post("/listings", Map.of(
+        "title", "Desetinné zlevnění", "description", "x", "priceCzk", new BigDecimal("2000.00"),
+        "category", "Jiné", "condition", "dobrý", "city", "Praha"), seller)
+        .get("id").asLong();
+
+    String buyer = registerUser("buyer-dec-drop@t.cz", "private");
+    post("/favorites/" + listingId, null, buyer);
+
+    exchange(HttpMethod.PUT, "/listings/" + listingId,
+        Map.of("priceCzk", new BigDecimal("1499.50")), seller);
+    exchange(HttpMethod.PUT, "/listings/" + listingId,
+        Map.of("priceCzk", new BigDecimal("1499.50")), seller);
+
+    JsonNode notes = get("/notifications", buyer);
+    assertThat(notes.get("data")).hasSize(1);
+    JsonNode n = notes.get("data").get(0);
+    assertThat(n.get("oldPriceCzk").decimalValue()).isEqualByComparingTo("2000.00");
+    assertThat(n.get("newPriceCzk").decimalValue()).isEqualByComparingTo("1499.50");
+
+    JsonNode fav = get("/favorites/mine", buyer).get("data").get(0);
+    assertThat(fav.get("savedPriceCzk").decimalValue()).isEqualByComparingTo("2000.00");
+    assertThat(fav.get("priceDrop").decimalValue()).isEqualByComparingTo("500.50");
   }
 
   @Test

@@ -10,6 +10,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
 
+import java.math.BigDecimal;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -47,7 +48,7 @@ class IntegrityRaceTest {
     l.setId(7L);
     l.setSellerId(2L);
     l.setStatus("active");
-    l.setPriceCzk(500);
+    l.setPriceCzk(new BigDecimal("500.00"));
     when(listings.findById(7L)).thenReturn(Optional.of(l));
     when(favorites.existsByUserIdAndListingId(1L, 7L)).thenReturn(false);
     when(txOps.insertFavorite(any())).thenThrow(new DataIntegrityViolationException("dup"));

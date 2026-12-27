@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 
 @Setter
@@ -19,8 +20,8 @@ public class Listing {
   private String title;
   @Column(nullable = false)
   private String description;
-  @Column(name = "price_czk", nullable = false)
-  private Integer priceCzk;
+  @Column(name = "price_czk", nullable = false, precision = 11, scale = 2)
+  private BigDecimal priceCzk;
   @Column(nullable = false)
   private String category;
   @Column(name = "condition", nullable = false)

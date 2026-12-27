@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import cz.bazar.dto.Dtos.Page;
 import cz.bazar.exception.ApiException;
 
+import java.math.BigDecimal;
 import java.util.*;
 
 import cz.bazar.domain.ListingImage;
@@ -31,7 +32,7 @@ public class SearchService {
   private ListingImageRepository images;
 
   /** Rozparsovaný kurzor: klíč řazení poslední položky stránky + její id. */
-  record ParsedCursor(double key, long id) {}
+  record ParsedCursor(BigDecimal priceKey, Double scoreKey, long id) {}
 
   /**
    * Stránkovací kurzor podle řazení: `newest` = holé id (zpětně kompatibilní),
@@ -45,13 +46,16 @@ public class SearchService {
       if ("newest".equals(sort)) {
         String idPart = cursor.contains(":")
             ? cursor.substring(cursor.lastIndexOf(':') + 1) : cursor;
-        return new ParsedCursor(0, Long.parseLong(idPart.trim()));
+        return new ParsedCursor(null, null, Long.parseLong(idPart.trim()));
       }
       int sep = cursor.lastIndexOf(':');
       if (sep <= 0) throw new NumberFormatException("bez klíče");
-      double key = Double.parseDouble(cursor.substring(0, sep).trim());
+      String keyPart = cursor.substring(0, sep).trim();
       long id = Long.parseLong(cursor.substring(sep + 1).trim());
-      return new ParsedCursor(key, id);
+      if ("priceAsc".equals(sort) || "priceDesc".equals(sort)) {
+        return new ParsedCursor(new BigDecimal(keyPart), null, id);
+      }
+      return new ParsedCursor(null, Double.parseDouble(keyPart), id);
     } catch (NumberFormatException e) {
       throw ApiException.badRequest("INVALID_CURSOR", "Neplatný kurzor stránkování.");
     }
@@ -62,7 +66,7 @@ public class SearchService {
    * p_queries se vazou jako parametr, nikdy konkatenaci.
    */
   @SuppressWarnings("unchecked")
-  public Page<Map<String, Object>> search(String q, String category, Integer minPrice, Integer maxPrice,
+  public Page<Map<String, Object>> search(String q, String category, BigDecimal minPrice, BigDecimal maxPrice,
                                           Double lat, Double lon, Double radiusKm, String sort,
                                           String cursor, int limit) {
     if (q != null && q.length() > 200) throw ApiException.badRequest("QUERY_TOO_LONG", "Dotaz je delší než 200 znaků.");
@@ -91,8 +95,8 @@ public class SearchService {
     // s dotazem proto stránkujeme v Javě nad seřazenými dávkami (níže).
     // Bez dotazu je skóre všude 0, takže stačí klíč id.
     String cursorCond = parsed == null || relevanceHasQ ? "" : switch (sort) {
-      case "priceAsc" -> " and (l.price_czk > :curKey or (l.price_czk = :curKey and l.id < :curId)) ";
-      case "priceDesc" -> " and (l.price_czk < :curKey or (l.price_czk = :curKey and l.id < :curId)) ";
+      case "priceAsc" -> " and (l.price_czk > CAST(:curKey AS NUMERIC) or (l.price_czk = CAST(:curKey AS NUMERIC) and l.id < :curId)) ";
+      case "priceDesc" -> " and (l.price_czk < CAST(:curKey AS NUMERIC) or (l.price_czk = CAST(:curKey AS NUMERIC) and l.id < :curId)) ";
       default -> " and l.id < :curId ";
     };
 
@@ -119,7 +123,7 @@ public class SearchService {
         from listings l
         where l.status = 'active'""" + bm25Cond + """
           and (CAST(:cat AS TEXT) is null or l.category = CAST(:cat AS TEXT))
-          and l.price_czk between CAST(:min AS INTEGER) and CAST(:max AS INTEGER)
+          and l.price_czk between CAST(:min AS NUMERIC) and CAST(:max AS NUMERIC)
           and (CAST(:lat AS DOUBLE PRECISION) is null or (l.lat is not null and l.lon is not null and earth_distance(
                 ll_to_earth(l.lat, l.lon), ll_to_earth(CAST(:lat AS DOUBLE PRECISION), CAST(:lon AS DOUBLE PRECISION))) <= CAST(:radiusM AS DOUBLE PRECISION)))
         """ + cursorCond + " order by " + orderBy + " limit :limit"
@@ -132,15 +136,15 @@ public class SearchService {
         query.setParameter("like", q.replace("\\", "").replace("%", "").replace("_", ""));
       }
       query.setParameter("cat", (category == null || category.isBlank()) ? null : category);
-      query.setParameter("min", minPrice == null ? 0 : minPrice);
-      query.setParameter("max", maxPrice == null ? Integer.MAX_VALUE : maxPrice);
+      query.setParameter("min", minPrice == null ? BigDecimal.ZERO : minPrice);
+      query.setParameter("max", maxPrice == null ? PriceRules.MAX_PRICE : maxPrice);
       query.setParameter("lat", lat);
       query.setParameter("lon", lon);
       query.setParameter("radiusM", radiusKm == null ? null : radiusKm * 1000.0);
       if (parsed != null && !relevanceHasQ) {
         // :curKey existuje v SQL jen pro cenova razeni
         if ("priceAsc".equals(sort) || "priceDesc".equals(sort)) {
-          query.setParameter("curKey", parsed.key());
+          query.setParameter("curKey", parsed.priceKey());
         }
         query.setParameter("curId", parsed.id());
       }
@@ -157,8 +161,8 @@ public class SearchService {
           for (Object[] r : rows) {
             double score = r[13] == null ? 0.0 : ((Number) r[13]).doubleValue();
             long id = ((Number) r[0]).longValue();
-            if (parsed == null || score < parsed.key()
-                || (score == parsed.key() && id < parsed.id())) {
+            if (parsed == null || score < parsed.scoreKey()
+                || (score == parsed.scoreKey() && id < parsed.id())) {
               kept.add(r);
             }
           }
@@ -181,7 +185,7 @@ public class SearchService {
   }
 
   @SuppressWarnings("unchecked")
-  private Page<Map<String, Object>> fallback(String q, String category, Integer minPrice, Integer maxPrice,
+  private Page<Map<String, Object>> fallback(String q, String category, BigDecimal minPrice, BigDecimal maxPrice,
                                              Double lat, Double lon, Double radiusKm, String sort,
                                              ParsedCursor parsed, int limit) {
     String orderBy = switch (sort) {
@@ -190,8 +194,8 @@ public class SearchService {
       default -> "l.id desc";
     };
     String cursorCond = parsed == null ? "" : switch (sort) {
-      case "priceAsc" -> " and (l.price_czk > :curKey or (l.price_czk = :curKey and l.id < :curId)) ";
-      case "priceDesc" -> " and (l.price_czk < :curKey or (l.price_czk = :curKey and l.id < :curId)) ";
+      case "priceAsc" -> " and (l.price_czk > CAST(:curKey AS NUMERIC) or (l.price_czk = CAST(:curKey AS NUMERIC) and l.id < :curId)) ";
+      case "priceDesc" -> " and (l.price_czk < CAST(:curKey AS NUMERIC) or (l.price_czk = CAST(:curKey AS NUMERIC) and l.id < :curId)) ";
       default -> " and l.id < :curId ";
     };
     String geoCond = lat == null ? "" : """
@@ -209,13 +213,13 @@ public class SearchService {
         where l.status = 'active'
           and (CAST(:q AS TEXT) is null or CAST(:q AS TEXT) = '' or l.title ilike '%' || CAST(:q AS TEXT) || '%' or l.description ilike '%' || CAST(:q AS TEXT) || '%')
           and (CAST(:cat AS TEXT) is null or l.category = CAST(:cat AS TEXT))
-          and l.price_czk between CAST(:min AS INTEGER) and CAST(:max AS INTEGER)
+          and l.price_czk between CAST(:min AS NUMERIC) and CAST(:max AS NUMERIC)
         """ + geoCond + cursorCond + " order by " + orderBy + " limit :limit";
     Query query = em.createNativeQuery(sql);
     query.setParameter("q", q == null ? "" : q.replace("%", "").replace("_", ""));
     query.setParameter("cat", (category == null || category.isBlank()) ? null : category);
-    query.setParameter("min", minPrice == null ? 0 : minPrice);
-    query.setParameter("max", maxPrice == null ? Integer.MAX_VALUE : maxPrice);
+    query.setParameter("min", minPrice == null ? BigDecimal.ZERO : minPrice);
+    query.setParameter("max", maxPrice == null ? PriceRules.MAX_PRICE : maxPrice);
     if (lat != null) {
       query.setParameter("lat", lat);
       query.setParameter("lon", lon);
@@ -224,7 +228,7 @@ public class SearchService {
     if (parsed != null) {
       // :curKey existuje ve fallback SQL jen pro cenova razeni
       if ("priceAsc".equals(sort) || "priceDesc".equals(sort)) {
-        query.setParameter("curKey", parsed.key());
+        query.setParameter("curKey", parsed.priceKey());
       }
       query.setParameter("curId", parsed.id());
     }
@@ -248,7 +252,7 @@ public class SearchService {
       Object[] last = page.get(page.size() - 1);
       long lastId = ((Number) last[0]).longValue();
       next = switch (sort) {
-        case "priceAsc", "priceDesc" -> ((Number) last[4]).intValue() + ":" + lastId;
+        case "priceAsc", "priceDesc" -> PriceRules.format(decimal(last[4])) + ":" + lastId;
         case "newest" -> String.valueOf(lastId);
         default -> Double.toString(((Number) last[13]).doubleValue()) + ":" + lastId;
       };
@@ -263,7 +267,7 @@ public class SearchService {
       m.put("sellerName", names.get(((Number) r[1]).longValue()));
       m.put("title", r[2]);
       m.put("description", r[3]);
-      m.put("priceCzk", ((Number) r[4]).intValue());
+      m.put("priceCzk", decimal(r[4]).setScale(PriceRules.SCALE));
       m.put("category", r[5]);
       m.put("condition", r[6]);
       m.put("city", r[7] == null ? null : r[7]);
@@ -278,6 +282,11 @@ public class SearchService {
       data.add(m);
     }
     return new Page<>(data, next);
+  }
+
+  private static BigDecimal decimal(Object value) {
+    if (value == null) return null;
+    return value instanceof BigDecimal b ? b : new BigDecimal(value.toString());
   }
 
   private Map<Long, String> sellerNames(List<Object[]> rows) {
