@@ -1,5 +1,6 @@
-import { useRef, type DragEvent, type ReactElement } from "react";
+import { useRef, useState, type DragEvent, type ReactElement } from "react";
 import { toast } from "./toast";
+import { compressImage } from "../imageUtils";
 
 /** Fotka čekající na nahrání — pořadí v poli je pořadí nahrávání na backend. */
 export interface PendingImage {
@@ -10,19 +11,27 @@ export interface PendingImage {
 
 export const MAX_PHOTOS = 10;
 const MAX_SIZE = 5 * 1024 * 1024;
+/** Horní strop pro vstup — nad touto velikostí se fotka dekódováním předělat nedá rozumně. */
+const MAX_INPUT_SIZE = 25 * 1024 * 1024;
 const ALLOWED = ["image/jpeg", "image/png", "image/webp"];
 
 let uid = 0;
 
+/**
+ * Validace při výběru/vložení — typ souboru a rozumný strop velikosti.
+ * Velikost 5 MB se posuzuje až PO automatické kompresi (compressImage),
+ * velké fotky tedy není potřeba odmítat.
+ */
 export function imageFileError(f: File): string {
   if (!ALLOWED.includes(f.type)) return `"${f.name}": povolen je pouze JPEG, PNG nebo WebP.`;
-  if (f.size > MAX_SIZE) return `"${f.name}": soubor je větší než 5 MB.`;
+  if (f.size > MAX_INPUT_SIZE) return `"${f.name}": soubor je příliš velký i pro automatické zmenšení (max 25 MB).`;
   return "";
 }
 
 /**
  * Sdílený výběr fotek: náhledy, změna pořadí (← →), mazání.
- * První fotka je hlavní (`sortOrder = 0` na backendu).
+ * Fotky se před zařazením automaticky zmenšují (compressImage) — postupně,
+ * ať se nepřetěžuje paměť. První fotka je hlavní (`sortOrder = 0` na backendu).
  */
 export default function ImagePicker({
   items,
@@ -32,25 +41,68 @@ export default function ImagePicker({
   onChange: (next: PendingImage[]) => void;
 }): ReactElement {
   const inputRef = useRef<HTMLInputElement>(null);
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  const [busy, setBusy] = useState(false);
+  const busyCount = useRef(0);
 
   const add = (list: File[]) => {
     const errors: string[] = [];
-    const next = [...items];
+    const accepted: File[] = [];
+    let count = itemsRef.current.length;
     for (const f of list) {
       const e = imageFileError(f);
       if (e) {
         errors.push(e);
         continue;
       }
-      if (next.length >= MAX_PHOTOS) {
+      if (count >= MAX_PHOTOS) {
         errors.push(`Lze přidat nejvýš ${MAX_PHOTOS} fotek.`);
         break;
       }
-      next.push({ key: `${Date.now()}-${uid++}`, file: f, url: URL.createObjectURL(f) });
+      count++;
+      accepted.push(f);
     }
     if (errors.length) toast(errors.join("\n"), "error");
-    onChange(next);
     if (inputRef.current) inputRef.current.value = "";
+    if (accepted.length) void process(accepted);
+  };
+
+  /** Komprimace vybraných souborů jeden po druhém; hotové fotky přibývají postupně. */
+  const process = async (files: File[]) => {
+    busyCount.current += files.length;
+    setBusy(true);
+    const errors: string[] = [];
+    try {
+      for (const f of files) {
+        let file: File;
+        try {
+          file = await compressImage(f);
+        } catch (err) {
+          errors.push(`"${f.name}": ${err instanceof Error ? err.message : "obrázek se nepodařilo zpracovat."}`);
+          continue;
+        }
+        // Pojistka po kompresi — compressImage cílí na 4 MB, 5 MB je limit backendu.
+        if (file.size > MAX_SIZE) {
+          errors.push(`"${f.name}": soubor je i po automatickém zmenšení větší než 5 MB.`);
+          continue;
+        }
+        if (itemsRef.current.length >= MAX_PHOTOS) {
+          errors.push(`Lze přidat nejvýš ${MAX_PHOTOS} fotek.`);
+          break;
+        }
+        const next = [
+          ...itemsRef.current,
+          { key: `${Date.now()}-${uid++}`, file, url: URL.createObjectURL(file) },
+        ];
+        itemsRef.current = next;
+        onChange(next);
+      }
+    } finally {
+      busyCount.current -= files.length;
+      setBusy(busyCount.current > 0);
+      if (errors.length) toast(errors.join("\n"), "error");
+    }
   };
 
   const removeAt = (i: number) => {
@@ -141,10 +193,23 @@ export default function ImagePicker({
             <button
               type="button"
               onClick={() => inputRef.current?.click()}
+              aria-busy={busy || undefined}
               className="w-full aspect-square rounded-lg border-2 border-dashed border-gray-300 hover:border-navy text-gray-400 hover:text-navy flex flex-col items-center justify-center gap-1 text-xs font-medium"
             >
-              <span className="text-2xl leading-none">+</span>
-              Přidat fotky
+              {busy ? (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className="w-5 h-5 border-2 border-gray-300 border-t-navy rounded-full animate-spin"
+                  />
+                  Zpracovávám…
+                </>
+              ) : (
+                <>
+                  <span className="text-2xl leading-none">+</span>
+                  Přidat fotky
+                </>
+              )}
             </button>
             {/* Stejná výška jako řádek šipek pod fotkou — dlaždice pak lícují. */}
             <div className="mt-1 h-[22px]" aria-hidden="true" />
@@ -160,8 +225,8 @@ export default function ImagePicker({
         className="hidden"
       />
       <p className="text-gray-400 text-xs mt-1">
-        JPEG / PNG / WebP, max 5 MB za soubor. Pořadí změníte šipkami. Jde i přetáhnout nebo vložit ze
-        schránky (Ctrl+V).
+        JPEG / PNG / WebP — fotky se automaticky zmenší pro web (max 2048 px). Pořadí změníte šipkami.
+        Jde i přetáhnout nebo vložit ze schránky (Ctrl+V).
       </p>
     </div>
   );
