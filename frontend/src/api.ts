@@ -253,9 +253,6 @@ export const api = {
   deleteListingImage: (id: Id, imgId: Id) =>
     request<unknown>(`/listings/${id}/images/${imgId}`, { method: "DELETE", auth: true }),
   rightsInfo: (id: Id) => request<RightsInfo>(`/listings/${id}/rights-info`, { auth: true }),
-  suggest: (title: string, category: string) =>
-    request<{ categoryGuess?: string | null; medianPriceCzk?: number | null; sampleSize?: number | null }>(
-      `/listings/suggest?title=${encodeURIComponent(title)}&category=${encodeURIComponent(category)}`),
 
   // ---------- oblíbené ----------
   favoriteIds: () => request<{ ids: number[] }>("/favorites/ids", { auth: true }),

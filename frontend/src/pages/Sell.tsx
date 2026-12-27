@@ -357,12 +357,7 @@ export default function Sell(): ReactElement {
           </p>
         )}
 
-        <SmartFill
-          title={form.title}
-          category={form.category}
-          photos={photos}
-          onApply={(patch) => setForm((f) => ({ ...f, ...patch }))}
-        />
+        <SmartFill />
 
         <Field
           label="Název"
