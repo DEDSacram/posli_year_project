@@ -1116,7 +1116,7 @@ jste právě prohlíželi (uloženo jen v tomto prohlížeči).
 
 #### Hledání
 
-Klikněte na **Vyhledávací pole** v hlavičce nebo na **Kategorie**. Můžete
+Klikněte na **Hledat** na úvodní stránce (nebo na **Kategorie** v hlavičce). Můžete
 kombinovat:
 
 - **Slovo nebo jeho část** — napište `kůň` a najdete i „Vintage koňárna“.
