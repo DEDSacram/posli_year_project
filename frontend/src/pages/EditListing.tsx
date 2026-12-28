@@ -273,6 +273,7 @@ export default function EditListing(): ReactElement {
                   <ListingImageView
                     listingId={listingId}
                     image={img}
+                    variant="thumb"
                     alt=""
                     className="w-full h-full object-cover"
                   />

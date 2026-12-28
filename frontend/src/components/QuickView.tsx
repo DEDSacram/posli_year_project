@@ -64,6 +64,7 @@ export default function QuickView({
             <ListingImage
               listingId={item.id}
               image={images[0]}
+              variant="medium"
               alt={item.title}
               className="w-full h-full object-cover"
             />

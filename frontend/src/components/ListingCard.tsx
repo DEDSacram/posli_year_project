@@ -59,6 +59,7 @@ export default function ListingCard({
             <ListingImage
               listingId={item.id}
               image={images[0]}
+              variant="thumb"
               alt={item.title}
               className="absolute inset-0 w-full h-full object-cover"
               loading="lazy"
@@ -146,6 +147,7 @@ export default function ListingCard({
                 <ListingImage
                   listingId={item.id}
                   image={t}
+                  variant="thumb"
                   alt=""
                   className="w-full h-full object-cover"
                   loading="lazy"

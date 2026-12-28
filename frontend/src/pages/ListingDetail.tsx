@@ -279,6 +279,7 @@ export default function ListingDetail(): ReactElement {
                   <ListingImage
                     listingId={item.id}
                     image={images[active] ?? images[0]}
+                    variant="medium"
                     alt={item.title}
                     className="w-full h-full object-cover"
                   />
@@ -301,6 +302,7 @@ export default function ListingDetail(): ReactElement {
                     <ListingImage
                       listingId={item.id}
                       image={t}
+                      variant="thumb"
                       alt=""
                       className="w-full h-full object-cover"
                     />

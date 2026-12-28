@@ -27,6 +27,14 @@ export interface AuthResponse extends Tokens {
 export interface ListingImage {
   id: number;
   mime: string;
+  /** Pořadí v galerii inzerátu. */
+  sortOrder?: number;
+  /** Dostupnost odvozených velikostí; backend při čtení fallbackuje thumb → medium → full. */
+  hasThumb?: boolean;
+  hasMedium?: boolean;
+  /** Rozměry plné fotky (jen u fotek nahraných po migraci V17). */
+  width?: number | null;
+  height?: number | null;
 }
 
 export interface Listing {

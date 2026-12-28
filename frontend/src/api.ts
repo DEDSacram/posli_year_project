@@ -345,6 +345,9 @@ async function upload<T>(path: string, file: File): Promise<T> {
   return request<T>(path, { method: "POST", form, auth: true });
 }
 
+/** Velikost fotky z backendu: thumb (karty), medium (detail), full (lightbox). */
+export type ImageVariant = "thumb" | "medium" | "full";
+
 /** Veřejná URL obrázku inzerátu (backend drží binární data v `listing_images`). */
 export const imageUrl = (listingId: Id, img: { id: number }): string =>
   `${API_URL}/listings/${listingId}/images/${img.id}`;
@@ -353,19 +356,25 @@ export const imageUrl = (listingId: Id, img: { id: number }): string =>
  * Načte obrázek inzerátu přes fetch s Authorization a vrátí blob URL.
  * Prohlížeč totiž k `<img src>` nedokáže přidat vlastní hlavičku, takže
  * dokončené (neveřejné) inzeráty by jinak dostaly od backendu 404.
+ *
+ * `variant` volí odvozenou velikost (thumb/medium); full = bez parametru.
+ * Backend fallbackuje na menší/full velikost, takže staré fotky bez variant
+ * fungují stejně.
  */
 export async function fetchListingImageUrl(
-  listingId: Id, img: { id: number }, retried = false,
+  listingId: Id, img: { id: number }, variant?: ImageVariant, retried = false,
 ): Promise<string> {
   const t = loadTokens();
   const headers: Record<string, string> = {};
   if (t?.token) headers.Authorization = `Bearer ${t.token}`;
-  const res = await fetch(`${API_URL}/listings/${listingId}/images/${img.id}`, { headers, credentials: "include" });
+  const url = imageUrl(listingId, img)
+    + (variant && variant !== "full" ? `?variant=${variant}` : "");
+  const res = await fetch(url, { headers, credentials: "include" });
 
   // Stejně jako u ostatních volání: jednou zkusíme obnovit vypršelý token.
   if (res.status === 401 && !retried) {
     const next = await refreshTokens();
-    if (next?.token) return fetchListingImageUrl(listingId, img, true);
+    if (next?.token) return fetchListingImageUrl(listingId, img, variant, true);
   }
   if (!res.ok) throw new ApiError(res.status, `Obrázek se nepodařilo načíst (${res.status}).`);
   return URL.createObjectURL(await res.blob());
