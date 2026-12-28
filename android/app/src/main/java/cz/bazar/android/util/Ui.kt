@@ -2,6 +2,7 @@ package cz.bazar.android.util
 
 import android.app.Activity
 import android.widget.Toast
+import cz.bazar.android.R
 import retrofit2.Call
 import retrofit2.Callback
 import retrofit2.Response
@@ -42,7 +43,7 @@ abstract class Ui<T>(
         activity.runOnUiThread {
             if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
             settle()
-            toast("Síťová chyba: ${t.message}")
+            toast(activity.getString(R.string.error_network, t.message))
         }
     }
 

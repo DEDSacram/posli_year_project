@@ -127,7 +127,7 @@ class DetailActivity : AppCompatActivity() {
                 val body = response.body()
                 if (!response.isSuccessful || body == null) {
                     val err = findViewById<TextView>(R.id.detail_error)
-                    err.text = J.errMsg(response, "Inzerát nenačten")
+                    err.text = J.errMsg(response, getString(R.string.error_listing_not_loaded))
                     err.visibility = View.VISIBLE
                     titleView.text = ""
                     return
@@ -139,7 +139,7 @@ class DetailActivity : AppCompatActivity() {
 
             override fun onFailure(call: Call<JsonObject>, t: Throwable) {
                 val err = findViewById<TextView>(R.id.detail_error)
-                err.text = "Síťová chyba: ${t.message}"
+                err.text = getString(R.string.error_network, t.message)
                 err.visibility = View.VISIBLE
                 titleView.text = ""
             }
@@ -153,11 +153,12 @@ class DetailActivity : AppCompatActivity() {
         this.title = titleText
         val description = J.str(data, "description")
         findViewById<TextView>(R.id.desc_box).text = description
-        findViewById<TextView>(R.id.facts).text = buildString {
-            append("Stav: ").append(J.str(data, "condition"))
-            append("   Kategorie: ").append(Catalog.catLabel(J.str(data, "category")))
-            append("   Lokalita: ").append(J.str(data, "city"))
-        }
+        findViewById<TextView>(R.id.facts).text = getString(
+            R.string.detail_facts,
+            J.str(data, "condition"),
+            Catalog.catLabel(this, J.str(data, "category")),
+            J.str(data, "city"),
+        )
         findViewById<TextView>(R.id.price).text = J.price(J.dec(data, "priceCzk"))
 
         val sellerId = J.lng(data, "sellerId")
@@ -165,7 +166,7 @@ class DetailActivity : AppCompatActivity() {
         val owner = client.isLoggedIn() && me == sellerId
         val status = J.str(data, "status").ifEmpty { "active" }
         val isActive = status == "active"
-        val statusLabel = Catalog.listingStatusLabel(status)
+        val statusLabel = Catalog.listingStatusLabel(this, status)
 
         val statusBadge = findViewById<TextView>(R.id.status_badge)
         if (isActive) {
@@ -183,7 +184,7 @@ class DetailActivity : AppCompatActivity() {
         val inactiveNotice = findViewById<TextView>(R.id.inactive_notice_box)
         val inactiveActions = findViewById<View>(R.id.inactive_actions)
         if (!owner && !isActive) {
-            inactiveNotice.text = "Tento inzerát už není aktivní ($statusLabel) — nelze ho koupit ani na něj reagovat."
+            inactiveNotice.text = getString(R.string.detail_inactive, statusLabel)
             inactiveNotice.visibility = View.VISIBLE
             inactiveActions.visibility = View.VISIBLE
         } else {
@@ -195,7 +196,7 @@ class DetailActivity : AppCompatActivity() {
         ownerActions.visibility = if (owner) View.VISIBLE else View.GONE
         val ownerNotice = findViewById<TextView>(R.id.owner_inactive_notice)
         if (owner && !isActive) {
-            ownerNotice.text = "Inzerát je ve stavu „$statusLabel“ — nelze ho už upravovat."
+            ownerNotice.text = getString(R.string.detail_not_editable, statusLabel)
             ownerNotice.visibility = View.VISIBLE
         } else ownerNotice.visibility = View.GONE
         findViewById<View>(R.id.btn_edit).visibility = if (owner && isActive) View.VISIBLE else View.GONE
@@ -242,7 +243,7 @@ class DetailActivity : AppCompatActivity() {
                 background = ContextCompat.getDrawable(this@DetailActivity, R.drawable.bg_thumb_normal)
                 clipToOutline = true
                 setPadding(dp(2), dp(2), dp(2), dp(2))
-                contentDescription = "Fotka ${idx + 1}"
+                contentDescription = getString(R.string.photo_n, idx + 1)
                 setOnClickListener { selectPhoto(idx) }
             }
             val iv = AspectImageView(this).apply {
@@ -292,7 +293,7 @@ class DetailActivity : AppCompatActivity() {
     private fun renderSeller(data: JsonObject, sellerId: Long) {
         val name = J.str(data, "sellerName").ifEmpty { "#$sellerId" }
         val sellerView = findViewById<TextView>(R.id.seller)
-        sellerView.text = "Prodejce: $name"
+        sellerView.text = getString(R.string.seller_label, name)
         sellerView.setOnClickListener { ProfileActivity.open(this, sellerId) }
     }
 
@@ -325,13 +326,13 @@ class DetailActivity : AppCompatActivity() {
                 ).apply { marginEnd = dp(4) }
                 row.addView(chip)
             }
-            if (J.bool(b, "trader")) addChip("Obchodník", R.drawable.bg_chip_navy, R.color.white)
-            else addChip("Soukromník", R.drawable.bg_chip_gray, R.color.text_primary)
-            if (J.bool(b, "verifiedTrader")) addChip("✓ Ověřený obchodník", R.drawable.bg_chip_navy, R.color.white)
-            if (J.bool(b, "trustedSeller")) addChip("Důvěryhodný prodejce", R.drawable.bg_chip_gold, R.color.white)
-            if (J.bool(b, "highlyRated")) addChip("Vysoké hodnocení", R.drawable.bg_chip_gold, R.color.white)
-            if (J.bool(b, "experienced")) addChip("Zkušený prodejce", R.drawable.bg_chip_gold, R.color.white)
-            if (J.bool(b, "cleanRecord")) addChip("Bez stížností", R.drawable.bg_chip_green, R.color.white)
+            if (J.bool(b, "trader")) addChip(getString(R.string.seller_type_trader), R.drawable.bg_chip_navy, R.color.white)
+            else addChip(getString(R.string.seller_type_private), R.drawable.bg_chip_gray, R.color.text_primary)
+            if (J.bool(b, "verifiedTrader")) addChip(getString(R.string.badge_verified_trader), R.drawable.bg_chip_navy, R.color.white)
+            if (J.bool(b, "trustedSeller")) addChip(getString(R.string.badge_trusted_seller), R.drawable.bg_chip_gold, R.color.white)
+            if (J.bool(b, "highlyRated")) addChip(getString(R.string.badge_high_rating), R.drawable.bg_chip_gold, R.color.white)
+            if (J.bool(b, "experienced")) addChip(getString(R.string.badge_experienced), R.drawable.bg_chip_gold, R.color.white)
+            if (J.bool(b, "cleanRecord")) addChip(getString(R.string.badge_no_complaints), R.drawable.bg_chip_green, R.color.white)
             scroll.visibility = if (row.childCount > 0) View.VISIBLE else View.GONE
         }
     }
@@ -348,7 +349,7 @@ class DetailActivity : AppCompatActivity() {
                 // Backend (ChatService.interest) vrací počet různých zájemců jako `interestCount`.
                 val count = J.lng(body, "interestCount")
                 if (count > 0L) {
-                    badge.text = "🔥 ${count}× má zájem"
+                    badge.text = getString(R.string.detail_interest_count, count)
                     badge.visibility = View.VISIBLE
                 }
             }
@@ -377,7 +378,7 @@ class DetailActivity : AppCompatActivity() {
                 box.setPadding(dp(12), dp(10), dp(12), dp(10))
                 box.addView(Widgets.tv(
                     this@DetailActivity,
-                    if (applies) "14denní odstoupení platí" else "Bez odstoupení",
+                    if (applies) getString(R.string.detail_withdrawal_applies) else getString(R.string.detail_no_withdrawal),
                     14f, if (applies) R.color.navydeep else R.color.text_primary, true,
                 ))
                 box.addView(Widgets.tv(
@@ -465,7 +466,7 @@ class DetailActivity : AppCompatActivity() {
     }
 
     private fun paintFavorite() {
-        val label = if (isFav) "✓ V oblíbených" else "Přidat do oblíbených"
+        val label = if (isFav) getString(R.string.in_fav_check) else getString(R.string.add_fav)
         findViewById<MaterialButton>(R.id.btn_fav).text = label
         findViewById<MaterialButton>(R.id.btn_inactive_fav).text = label
     }
@@ -483,11 +484,11 @@ class DetailActivity : AppCompatActivity() {
 
     private fun copyShareLink() {
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newPlainText("Odkaz na inzerát", listingShareUrl()))
+        cm.setPrimaryClip(ClipData.newPlainText(getString(R.string.detail_share_title), listingShareUrl()))
         val button = findViewById<MaterialButton>(R.id.btn_share)
-        button.text = "✓ Odkaz zkopírován"
+        button.text = getString(R.string.detail_link_copied)
         button.postDelayed({
-            if (!isFinishing && !isDestroyed) button.text = "🔗 Sdílet odkaz"
+            if (!isFinishing && !isDestroyed) button.text = getString(R.string.detail_share_link)
         }, 2000)
     }
 
@@ -498,7 +499,7 @@ class DetailActivity : AppCompatActivity() {
         try {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         } catch (_: Exception) {
-            Toast.makeText(this, "WhatsApp se nepodařilo otevřít.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, getString(R.string.detail_error_whatsapp), Toast.LENGTH_LONG).show()
         }
     }
 
@@ -513,14 +514,14 @@ class DetailActivity : AppCompatActivity() {
             try {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://lens.google.com/upload")))
             } catch (_: Exception) {
-                Toast.makeText(this, "Google Lens se nepodařilo otevřít.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, getString(R.string.detail_error_lens), Toast.LENGTH_LONG).show()
             }
             return
         }
         val idx = currentPhotoIndex.coerceIn(0, galleryIds.lastIndex)
         // Pro rozpoznání v Google Lens stačí medium (≤ 1280 px) — rychlejší než originál.
         val lensUrl = photoUrl(idx, ImageVariant.MEDIUM)
-        Toast.makeText(this, "Připravuji fotku pro Google Lens…", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, getString(R.string.detail_lens_preparing), Toast.LENGTH_SHORT).show()
         Thread {
             try {
                 val outDir = File(cacheDir, "shared_images").apply { mkdirs() }
@@ -545,7 +546,7 @@ class DetailActivity : AppCompatActivity() {
             } catch (_: Exception) {
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
-                        Toast.makeText(this, "Nepodařilo se připravit fotku pro Google Lens", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this, getString(R.string.detail_error_lens_photo), Toast.LENGTH_LONG).show()
                     }
                 }
             }
@@ -571,21 +572,21 @@ class DetailActivity : AppCompatActivity() {
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        startActivity(Intent.createChooser(fallback, "Vyhledat obrázek"))
+        startActivity(Intent.createChooser(fallback, getString(R.string.detail_search_image)))
     }
 
     private fun confirmDelete() {
         com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-            .setTitle("Opravdu smazat inzerát?")
-            .setMessage("Inzerát zmizí z katalogu. Tuto akci nelze vrátit.")
+            .setTitle(getString(R.string.confirm_delete_listing))
+            .setMessage(getString(R.string.delete_listing_warning))
             .setPositiveButton(R.string.delete_listing) { _, _ ->
-                client.api().deleteListing(listingId).enqueue(object : Ui<JsonObject>(this, "Smazání selhalo") {
+                client.api().deleteListing(listingId).enqueue(object : Ui<JsonObject>(this, getString(R.string.error_delete_failed)) {
                     override fun ok(body: JsonObject) {
                         MainActivity.openHome(this@DetailActivity)
                     }
                 })
             }
-            .setNegativeButton("Zrušit", null)
+            .setNegativeButton(getString(R.string.cancel), null)
             .show()
     }
 
@@ -663,19 +664,19 @@ class DetailActivity : AppCompatActivity() {
         val txPos = findViewById<Spinner>(R.id.review_tx).selectedItemPosition
         val txId = eligibleTxIds.getOrNull(txPos)
         if (txId == null) {
-            Toast.makeText(this, "Vyberte nákup.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, getString(R.string.detail_pick_purchase), Toast.LENGTH_LONG).show()
             return
         }
         val text = findViewById<EditText>(R.id.review_text).text.toString().trim()
         if (text.isEmpty()) {
-            Toast.makeText(this, "Napište text recenze.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, getString(R.string.review_text_required), Toast.LENGTH_LONG).show()
             return
         }
         val rating = 5 - findViewById<Spinner>(R.id.review_rating).selectedItemPosition.coerceIn(0, 4)
         val button = findViewById<MaterialButton>(R.id.btn_send_review)
         button.isEnabled = false
         client.api().review(txId, mapOf("rating" to rating, "text" to text)).enqueue(
-            object : Ui<JsonObject>(this, "Recenzi se nepodařilo odeslat") {
+            object : Ui<JsonObject>(this, getString(R.string.error_review_send)) {
                 override fun settle() = run { button.isEnabled = true }
 
                 override fun ok(body: JsonObject) {
@@ -691,7 +692,7 @@ class DetailActivity : AppCompatActivity() {
                             J.str(it, "status").ifEmpty { "active" } == "active",
                         )
                     }
-                    Toast.makeText(this@DetailActivity, "Recenze odeslána.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@DetailActivity, getString(R.string.review_sent), Toast.LENGTH_SHORT).show()
                 }
             },
         )
@@ -712,7 +713,7 @@ class DetailActivity : AppCompatActivity() {
         button.isEnabled = false
         client.api().report(
             mapOf("targetType" to "listing", "targetId" to listingId, "reason" to reason),
-        ).enqueue(object : Ui<JsonObject>(this, "Hlášení selhalo") {
+        ).enqueue(object : Ui<JsonObject>(this, getString(R.string.detail_error_report)) {
             override fun settle() = run { button.isEnabled = true }
 
             override fun ok(body: JsonObject) {

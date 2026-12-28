@@ -65,7 +65,7 @@ class AuthActivity : AppCompatActivity() {
 
         sellerType.adapter = cz.bazar.android.util.Widgets.spinnerAdapter(
             this,
-            listOf("Soukromník", "Obchodník (IČO + doklad + čestné prohlášení)"),
+            listOf(getString(R.string.seller_type_private), getString(R.string.seller_type_trader_long)),
         )
 
         authMode.addOnButtonCheckedListener { _, checkedId, isChecked ->
@@ -98,9 +98,9 @@ class AuthActivity : AppCompatActivity() {
         registerMode = register
         registerFields.visibility = if (register) View.VISIBLE else View.GONE
         passwordHint.visibility = if (register) View.VISIBLE else View.GONE
-        authTitle.text = if (register) "Registrace" else "Přihlášení"
+        authTitle.text = if (register) getString(R.string.auth_register_title) else getString(R.string.auth_login_title)
         submit.setText(if (register) R.string.register else R.string.login)
-        footerSwitch.text = if (register) "Máte účet? Přihlaste se" else "Nemáte účet? Zaregistrujte se"
+        footerSwitch.text = if (register) getString(R.string.auth_switch_to_login) else getString(R.string.auth_switch_to_register)
         errorView.visibility = View.GONE
         paintTabs()
     }
@@ -128,23 +128,18 @@ class AuthActivity : AppCompatActivity() {
         errorView.visibility = View.GONE
         val emailValue = email.text.toString().trim()
         val passwordValue = password.text.toString()
-        val commonError = listOf(
-            Validate.email(emailValue),
-            Validate.password(passwordValue),
-        ).firstOrNull { it.isNotEmpty() }
+        val commonError = Validate.email(emailValue) ?: Validate.password(passwordValue)
         if (commonError != null) {
-            showError(commonError)
+            showError(commonError.text(this))
             return
         }
         if (registerMode) {
             val first = firstName.text.toString().trim()
             val last = lastName.text.toString().trim()
-            val nameError = listOf(
-                Validate.personName("Jméno", first),
-                Validate.personName("Příjmení", last),
-            ).firstOrNull { it.isNotEmpty() }
+            val nameError = Validate.personName(R.string.field_first_name, first)
+                ?: Validate.personName(R.string.field_last_name, last)
             if (nameError != null) {
-                showError(nameError)
+                showError(nameError.text(this))
                 return
             }
             val displayName = "$first $last"
@@ -155,12 +150,12 @@ class AuthActivity : AppCompatActivity() {
                 "displayName" to displayName,
                 "sellerType" to seller,
             )
-            busy(true, "Registruji…")
-            client.api().register(body).enqueue(authCallback("Registrace selhala", "Registruji…"))
+            busy(true, getString(R.string.registering))
+            client.api().register(body).enqueue(authCallback(getString(R.string.error_register), getString(R.string.registering)))
         } else {
             val body = mapOf("email" to emailValue, "password" to passwordValue)
-            busy(true, "Přihlašuji…")
-            client.api().login(body).enqueue(authCallback("Přihlášení selhalo", "Přihlašuji…"))
+            busy(true, getString(R.string.logging_in))
+            client.api().login(body).enqueue(authCallback(getString(R.string.error_login), getString(R.string.logging_in)))
         }
     }
 

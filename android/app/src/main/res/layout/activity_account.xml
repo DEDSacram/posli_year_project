@@ -26,7 +26,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="10dp"
-                android:text="Můj účet" />
+                android:text="@string/account" />
 
             <TextView
                 android:id="@+id/msg"
@@ -61,7 +61,7 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Přehled obchodů"
+                    android:text="@string/account_deals_title"
                     android:textColor="@color/navydeep"
                     android:textSize="17sp"
                     android:textStyle="bold" />
@@ -80,7 +80,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:text="📦 Zobrazit moje obchody a hodnocení" />
+                    android:text="@string/account_show_deals" />
             </LinearLayout>
 
             <!-- Daňový profil prodejce -->
@@ -95,7 +95,7 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Daňový profil prodejce"
+                    android:text="@string/seller_info"
                     android:textColor="@color/navydeep"
                     android:textSize="17sp"
                     android:textStyle="bold" />
@@ -105,7 +105,7 @@
                     android:labelFor="@id/seller_type"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Typ prodejce" />
+                    android:text="@string/label_seller_type" />
 
                 <Spinner
                     android:id="@+id/seller_type"
@@ -118,14 +118,14 @@
                     android:labelFor="@id/dob"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Datum narození *" />
+                    android:text="@string/label_dob" />
 
                 <EditText
                     android:id="@+id/dob"
                     style="@style/Bazar.Input"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:hint="např. 1990-05-05 (RRRR-MM-DD)"
+                    android:hint="@string/hint_dob"
                     android:inputType="date"
                     android:maxLines="1" />
 
@@ -145,14 +145,14 @@
                             android:labelFor="@id/first_name"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="Jméno *" />
+                            android:text="@string/label_first_name" />
 
                         <EditText
                             android:id="@+id/first_name"
                             style="@style/Bazar.Input"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:hint="např. Jan"
+                            android:hint="@string/hint_first_name"
                             android:inputType="textPersonName"
                             android:maxLines="1" />
                     </LinearLayout>
@@ -169,14 +169,14 @@
                             android:labelFor="@id/last_name"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="Příjmení *" />
+                            android:text="@string/label_last_name" />
 
                         <EditText
                             android:id="@+id/last_name"
                             style="@style/Bazar.Input"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:hint="např. Novák"
+                            android:hint="@string/hint_last_name"
                             android:inputType="textPersonName"
                             android:maxLines="1" />
                     </LinearLayout>
@@ -187,14 +187,14 @@
                     android:labelFor="@id/street"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Ulice a číslo *" />
+                    android:text="@string/label_street" />
 
                 <EditText
                     android:id="@+id/street"
                     style="@style/Bazar.Input"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:hint="např. Dlouhá 12"
+                    android:hint="@string/hint_street"
                     android:inputType="textPostalAddress"
                     android:maxLines="1" />
 
@@ -214,14 +214,14 @@
                             android:labelFor="@id/city"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="Město *" />
+                            android:text="@string/label_city" />
 
                         <EditText
                             android:id="@+id/city"
                             style="@style/Bazar.Input"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:hint="např. Praha"
+                            android:hint="@string/hint_city"
                             android:inputType="textCapWords"
                             android:maxLines="1" />
                     </LinearLayout>
@@ -238,14 +238,14 @@
                             android:labelFor="@id/zip"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="PSČ *" />
+                            android:text="@string/label_zip" />
 
                         <EditText
                             android:id="@+id/zip"
                             style="@style/Bazar.Input"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:hint="např. 110 00"
+                            android:hint="@string/hint_zip"
                             android:inputType="text"
                             android:maxLines="1" />
                     </LinearLayout>
@@ -267,14 +267,14 @@
                             android:labelFor="@id/country"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="Země *" />
+                            android:text="@string/label_country" />
 
                         <EditText
                             android:id="@+id/country"
                             style="@style/Bazar.Input"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:hint="např. CZ"
+                            android:hint="@string/hint_country"
                             android:inputType="textCapCharacters"
                             android:maxLines="1" />
                     </LinearLayout>
@@ -291,14 +291,14 @@
                             android:labelFor="@id/tax_id"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="DIČ (volitelné)" />
+                            android:text="@string/label_tax_id" />
 
                         <EditText
                             android:id="@+id/tax_id"
                             style="@style/Bazar.Input"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:hint="např. CZ12345678"
+                            android:hint="@string/hint_tax_id"
                             android:inputType="textCapCharacters"
                             android:maxLines="1" />
                     </LinearLayout>
@@ -309,14 +309,14 @@
                     android:labelFor="@id/ico"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="IČO (povinné pro obchodníka)" />
+                    android:text="@string/label_ico" />
 
                 <EditText
                     android:id="@+id/ico"
                     style="@style/Bazar.Input"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:hint="např. 12345678"
+                    android:hint="@string/hint_ico"
                     android:inputType="number"
                     android:maxLines="1" />
 
@@ -325,14 +325,14 @@
                     android:labelFor="@id/iban"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="IBAN *" />
+                    android:text="@string/label_iban" />
 
                 <EditText
                     android:id="@+id/iban"
                     style="@style/Bazar.Input"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:hint="např. CZ65 0800 0000 1920 0014 5399"
+                    android:hint="@string/hint_iban"
                     android:inputType="textCapCharacters"
                     android:maxLines="1" />
 
@@ -340,7 +340,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="Kontrolujeme formát i kontrolní součet okamžitě při psaní."
+                    android:text="@string/iban_help"
                     android:textColor="@color/text_light"
                     android:textSize="11sp" />
 
@@ -349,7 +349,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="Čestné prohlášení (povinné pro obchodníka)" />
+                    android:text="@string/label_self_cert" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/save_profile"
@@ -357,7 +357,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="Uložit profil" />
+                    android:text="@string/save_profile" />
 
                 <!-- Ověření obchodníka (DSA) — jen pro typ obchodník -->
                 <LinearLayout
@@ -377,7 +377,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
-                        android:text="Ověření obchodníka (DSA)"
+                        android:text="@string/verification_title"
                         android:textColor="@color/text_primary"
                         android:textSize="14sp"
                         android:textStyle="bold" />
@@ -397,7 +397,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
-                        android:text="Nebyl vybrán žádný soubor."
+                        android:text="@string/no_file_selected"
                         android:textColor="@color/text_muted"
                         android:textSize="12sp" />
 
@@ -414,7 +414,7 @@
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
                             android:minHeight="42dp"
-                            android:text="Vybrat soubor"
+                            android:text="@string/pick_file"
                             android:textSize="13sp" />
 
                         <com.google.android.material.button.MaterialButton
@@ -425,7 +425,7 @@
                             android:layout_weight="1"
                             android:layout_marginStart="6dp"
                             android:minHeight="42dp"
-                            android:text="Nahrát doklad"
+                            android:text="@string/upload_document"
                             android:textSize="13sp" />
                     </LinearLayout>
 
@@ -433,7 +433,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:text="Obrázek nebo PDF, max 5 MB. Obchodník musí mít IČO, doklad a čestné prohlášení. Doklad posoudí administrátor; zobrazuje se veřejně jen jeho stav, ne obsah."
+                        android:text="@string/account_verif_help"
                         android:textColor="@color/text_muted"
                         android:textSize="11sp" />
                 </LinearLayout>
@@ -451,7 +451,7 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Moje inzeráty"
+                    android:text="@string/my_listings"
                     android:textColor="@color/navydeep"
                     android:textSize="17sp"
                     android:textStyle="bold" />
@@ -469,7 +469,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:text="Načíst další inzeráty"
+                    android:text="@string/load_more_listings"
                     android:visibility="gone" />
             </LinearLayout>
 
@@ -486,7 +486,7 @@
                     android:id="@+id/favorites_title"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Uložené inzeráty"
+                    android:text="@string/saved_listings"
                     android:textColor="@color/navydeep"
                     android:textSize="17sp"
                     android:textStyle="bold" />
@@ -496,7 +496,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="Zatím žádné. U inzerátu klikněte na „Přidat do oblíbených“."
+                    android:text="@string/saved_listings_empty"
                     android:textColor="@color/text_muted"
                     android:textSize="13sp" />
 
@@ -506,7 +506,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:text="♡ Zobrazit uložené"
+                    android:text="@string/account_show_saved"
                     android:visibility="gone" />
             </LinearLayout>
 
@@ -522,7 +522,7 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Oprávnění pro web"
+                    android:text="@string/account_consents_title"
                     android:textColor="@color/navydeep"
                     android:textSize="17sp"
                     android:textStyle="bold" />
@@ -537,7 +537,7 @@
                 <Spinner
                     android:id="@+id/consent_purpose"
                     style="@style/Bazar.Spinner"
-                    android:contentDescription="Účel souhlasu"
+                    android:contentDescription="@string/consent_purpose_description"
                     android:layout_width="match_parent"
                     android:layout_height="44dp"
                     android:layout_marginTop="10dp" />
@@ -554,7 +554,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:checked="true"
-                        android:text="povolit" />
+                        android:text="@string/consent_allow" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btn_save_consent"
@@ -563,7 +563,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="8dp"
                         android:minHeight="40dp"
-                        android:text="Uložit volbu"
+                        android:text="@string/consent_save"
                         android:textSize="13sp" />
                 </LinearLayout>
             </LinearLayout>
@@ -580,7 +580,7 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Moje data"
+                    android:text="@string/my_data"
                     android:textColor="@color/navydeep"
                     android:textSize="17sp"
                     android:textStyle="bold" />
@@ -598,7 +598,7 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:minHeight="42dp"
-                        android:text="Export dat (JSON)"
+                        android:text="@string/export_data_json"
                         android:textSize="13sp" />
 
                     <com.google.android.material.button.MaterialButton
@@ -609,7 +609,7 @@
                         android:layout_weight="1"
                         android:layout_marginStart="6dp"
                         android:minHeight="42dp"
-                        android:text="Smazat účet"
+                        android:text="@string/delete_account"
                         android:textSize="13sp" />
                 </LinearLayout>
 
@@ -617,7 +617,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
-                    android:text="Export stáhne vaše osobní údaje ve strojově čitelném formátu JSON. Smazání účtu jej anonymizuje; daňový profil zůstává ze zákona (DAC7)."
+                    android:text="@string/account_data_help"
                     android:textColor="@color/text_muted"
                     android:textSize="11sp" />
             </LinearLayout>

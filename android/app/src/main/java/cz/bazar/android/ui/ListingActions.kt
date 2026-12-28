@@ -26,13 +26,13 @@ object ListingActions {
     fun buy(activity: Activity, client: BazarClient, item: JsonObject, onFinished: () -> Unit = {}) {
         if (!requireLogin(activity, client)) return
         val id = J.lng(item, "id")
-        apiCall(activity, client.api().reserve(mapOf("listingId" to id)), "Rezervace selhala") { tx ->
+        apiCall(activity, client.api().reserve(mapOf("listingId" to id)), activity.getString(R.string.error_reserve)) { tx ->
             val txId = J.lng(tx, "id")
             client.api().conversation(mapOf("listingId" to id)).enqueue(object : Callback<JsonObject> {
                 override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
                     val conv = response.body()
                     if (!response.isSuccessful || conv == null) {
-                        toast(activity, J.errMsg(response, "Chat selhal"))
+                        toast(activity, J.errMsg(response, activity.getString(R.string.error_chat)))
                         return
                     }
                     val convId = J.lng(conv, "id")
@@ -64,7 +64,7 @@ object ListingActions {
 
                 override fun onFailure(call: Call<JsonObject>, t: Throwable) {
                     activity.runOnUiThread {
-                        Toast.makeText(activity, "Síťová chyba: ${t.message}", Toast.LENGTH_LONG).show()
+                        Toast.makeText(activity, activity.getString(R.string.error_network, t.message), Toast.LENGTH_LONG).show()
                     }
                 }
             })
@@ -79,7 +79,7 @@ object ListingActions {
             override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
                 val conv = response.body()
                 if (!response.isSuccessful || conv == null) {
-                    activity.runOnUiThread { Toast.makeText(activity, J.errMsg(response, "Chat selhal"), Toast.LENGTH_LONG).show() }
+                    activity.runOnUiThread { Toast.makeText(activity, J.errMsg(response, activity.getString(R.string.error_chat)), Toast.LENGTH_LONG).show() }
                     return
                 }
                 val convId = J.lng(conv, "id")
@@ -89,7 +89,7 @@ object ListingActions {
                     }
                     return
                 }
-                client.api().message(mapOf("conversationId" to convId, "bodyText" to Catalog.INTEREST_TEMPLATE))
+                client.api().message(mapOf("conversationId" to convId, "bodyText" to activity.getString(R.string.msg_interest)))
                     .enqueue(object : Callback<JsonObject> {
                         override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
                             activity.runOnUiThread {
@@ -106,7 +106,7 @@ object ListingActions {
             }
 
             override fun onFailure(call: Call<JsonObject>, t: Throwable) {
-                activity.runOnUiThread { Toast.makeText(activity, "Síťová chyba: ${t.message}", Toast.LENGTH_LONG).show() }
+                activity.runOnUiThread { Toast.makeText(activity, activity.getString(R.string.error_network, t.message), Toast.LENGTH_LONG).show() }
             }
         })
     }
@@ -123,7 +123,7 @@ object ListingActions {
             override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
                 val conv = response.body()
                 if (!response.isSuccessful || conv == null) {
-                    activity.runOnUiThread { Toast.makeText(activity, J.errMsg(response, "Chat selhal"), Toast.LENGTH_LONG).show() }
+                    activity.runOnUiThread { Toast.makeText(activity, J.errMsg(response, activity.getString(R.string.error_chat)), Toast.LENGTH_LONG).show() }
                     return
                 }
                 val convId = J.lng(conv, "id")
@@ -145,7 +145,7 @@ object ListingActions {
             }
 
             override fun onFailure(call: Call<JsonObject>, t: Throwable) {
-                activity.runOnUiThread { Toast.makeText(activity, "Síťová chyba: ${t.message}", Toast.LENGTH_LONG).show() }
+                activity.runOnUiThread { Toast.makeText(activity, activity.getString(R.string.error_network, t.message), Toast.LENGTH_LONG).show() }
             }
         })
     }
@@ -169,7 +169,7 @@ object ListingActions {
             override fun onFailure(call: Call<JsonObject>, t: Throwable) {
                 activity.runOnUiThread {
                     if (!activity.isFinishing && !activity.isDestroyed)
-                        Toast.makeText(activity, "Síťová chyba: ${t.message}", Toast.LENGTH_LONG).show()
+                        Toast.makeText(activity, activity.getString(R.string.error_network, t.message), Toast.LENGTH_LONG).show()
                 }
             }
         })

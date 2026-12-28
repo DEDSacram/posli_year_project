@@ -25,7 +25,7 @@
                 android:id="@+id/name"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Načítám…"
+                android:text="@string/loading"
                 android:textColor="@color/navydeep"
                 android:textSize="26sp"
                 android:textStyle="bold" />
@@ -75,7 +75,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="20dp"
                 android:layout_marginBottom="8dp"
-                android:text="Recenze"
+                android:text="@string/reviews"
                 android:textColor="@color/navydeep"
                 android:textSize="19sp"
                 android:textStyle="bold" />
@@ -107,7 +107,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
                     android:padding="4dp"
-                    android:text="Přehled obchodů a získané hodnocení →"
+                    android:text="@string/profile_deals_link"
                     android:textColor="@color/brand"
                     android:textSize="14sp"
                     android:textStyle="bold" />
@@ -117,7 +117,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="18dp"
-                android:text="Prodejce zveřejňuje jen město, nikoli přesnou adresu. Přesnou polohu lze zobrazit pouze s jeho souhlasem při vložení inzerátu."
+                android:text="@string/profile_location_note"
                 android:textColor="@color/text_light"
                 android:textSize="12sp" />
         </LinearLayout>

@@ -18,6 +18,7 @@ import androidx.appcompat.widget.AppCompatImageView
 import androidx.fragment.app.DialogFragment
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
+import cz.bazar.android.R
 import cz.bazar.android.api.BazarClient
 import cz.bazar.android.util.ImageLoader
 
@@ -91,7 +92,7 @@ class GalleryLightboxDialog : DialogFragment() {
             setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
             setBackgroundColor(0x66000000)
             setPadding(24, 24, 24, 24)
-            contentDescription = "Zavřít"
+            contentDescription = getString(R.string.close)
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -150,10 +151,10 @@ class GalleryLightboxDialog : DialogFragment() {
                 setOnClickListener { onClick() }
             }
 
-        val prev = arrow("‹", "Předchozí", Gravity.CENTER_VERTICAL or Gravity.START) {
+        val prev = arrow("‹", getString(R.string.previous), Gravity.CENTER_VERTICAL or Gravity.START) {
             if (imageUrls.isNotEmpty()) pager.setCurrentItem((pager.currentItem - 1 + imageUrls.size) % imageUrls.size, true)
         }
-        val next = arrow("›", "Další", Gravity.CENTER_VERTICAL or Gravity.END) {
+        val next = arrow("›", getString(R.string.next), Gravity.CENTER_VERTICAL or Gravity.END) {
             if (imageUrls.isNotEmpty()) pager.setCurrentItem((pager.currentItem + 1) % imageUrls.size, true)
         }
         if (imageUrls.size <= 1) {

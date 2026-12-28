@@ -1,88 +1,100 @@
 package cz.bazar.android.util
 
+import android.content.Context
+import androidx.annotation.StringRes
+import cz.bazar.android.R
+
 /**
  * Kontrola vstupů před odesláním do API — stejná pravidla jako na webu
  * (`frontend/src/components/validation.ts`), aby se chyby hlásily hned
  * a bez zbytečného síťového požadavku. Čisté funkce → snadno testovatelné.
+ *
+ * Každá kontrola vrací `null`, když je hodnota v pořádku, jinak [Problem] —
+ * odkaz na hlášku ve `strings.xml`, kterou obrazovka přeloží přes [Problem.text].
+ * Díky tomu Validate nepotřebuje Context a testy běží na čistém JVM.
  */
 object Validate {
 
-    /** Chybová hláška, nebo prázdný řetězec, když je hodnota v pořádku. */
-    fun email(value: String): String {
-        val v = value.trim()
-        return if (EMAIL.matches(v)) "" else "Zadejte platný e-mail (např. jan.novak@email.cz)."
+    /** Chyba kontroly: hláška ze `strings.xml`, případně s názvem pole (např. „Jméno je povinné.“). */
+    data class Problem(@StringRes val message: Int, @StringRes val field: Int? = null) {
+        fun text(ctx: Context): String =
+            if (field == null) ctx.getString(message) else ctx.getString(message, ctx.getString(field))
     }
 
-    fun password(value: String): String =
-        if (value.length >= 8) "" else "Heslo musí mít aspoň 8 znaků."
+    fun email(value: String): Problem? {
+        val v = value.trim()
+        return if (EMAIL.matches(v)) null else Problem(R.string.err_email)
+    }
 
-    fun displayName(value: String): String {
+    fun password(value: String): Problem? =
+        if (value.length >= 8) null else Problem(R.string.err_password)
+
+    fun displayName(value: String): Problem? {
         val v = value.trim()
         return when {
-            v.isEmpty() -> "Zobrazované jméno je povinné."
-            v.length < 2 -> "Jméno je příliš krátké."
-            else -> ""
+            v.isEmpty() -> Problem(R.string.err_display_name_required)
+            v.length < 2 -> Problem(R.string.err_display_name_short)
+            else -> null
         }
     }
 
     /** Jméno a příjmení — stejné pravidlo jako web `vPersonName`. */
-    fun personName(label: String, value: String): String {
+    fun personName(@StringRes label: Int, value: String): Problem? {
         val v = value.trim()
         return when {
-            v.isEmpty() -> "$label je povinné."
-            v.length < 2 -> "$label je příliš krátké."
-            !PERSON_NAME.matches(v) -> "$label smí obsahovat jen písmena, mezery a pomlčky."
-            else -> ""
+            v.isEmpty() -> Problem(R.string.err_field_required, label)
+            v.length < 2 -> Problem(R.string.err_field_short, label)
+            !PERSON_NAME.matches(v) -> Problem(R.string.err_person_name_chars, label)
+            else -> null
         }
     }
 
-    fun title(value: String): String {
+    fun title(value: String): Problem? {
         val v = value.trim()
         return when {
-            v.isEmpty() -> "Název je povinné."
-            v.length < 3 -> "Název musí mít aspoň 3 znaky."
-            else -> ""
+            v.isEmpty() -> Problem(R.string.err_title_required)
+            v.length < 3 -> Problem(R.string.err_title_short)
+            else -> null
         }
     }
 
-    fun description(value: String): String {
+    fun description(value: String): Problem? {
         val v = value.trim()
         return when {
-            v.isEmpty() -> "Popis je povinný."
-            v.length < 10 -> "Popis musí mít aspoň 10 znaků."
-            else -> ""
+            v.isEmpty() -> Problem(R.string.err_description_required)
+            v.length < 10 -> Problem(R.string.err_description_short)
+            else -> null
         }
     }
 
-    fun price(value: String): String {
+    fun price(value: String): Problem? {
         val raw = value.trim()
-        if (raw.isEmpty()) return "Cena je povinná."
-        if (raw.startsWith("-")) return "Cena musí být alespoň 0,01 Kč."
-        val parsed = Czk.parse(raw)
-            ?: return "Cena musí být číslo s nejvýš 2 desetinnými místy (např. 1999,90)."
-        if (parsed < Czk.MIN) return "Cena musí být alespoň 0,01 Kč."
-        if (parsed > Czk.MAX) return "Cena může být nejvýš 100 000 000 Kč."
-        return ""
+        if (raw.isEmpty()) return Problem(R.string.err_price_required)
+        if (raw.startsWith("-")) return Problem(R.string.err_price_min)
+        val parsed = Czk.parse(raw) ?: return Problem(R.string.err_price_format)
+        if (parsed < Czk.MIN) return Problem(R.string.err_price_min)
+        if (parsed > Czk.MAX) return Problem(R.string.err_price_max)
+        return null
     }
 
     /** Volitelná cena (filtr vyhledávání): prázdná hodnota je platná. */
-    fun optionalPrice(value: String): String =
-        if (value.isBlank()) "" else price(value)
+    fun optionalPrice(value: String): Problem? =
+        if (value.isBlank()) null else price(value)
 
     /** Kategorie / stav musí být vybrané (první položka spinneru je prázdná). */
-    fun requiredChoice(label: String, value: String): String =
-        if (value.isBlank()) "$label je povinné." else ""
+    fun requiredChoice(@StringRes label: Int, value: String): Problem? =
+        if (value.isBlank()) Problem(R.string.err_field_required, label) else null
 
-    fun city(value: String): String =
-        if (value.trim().length < 2) "Zadejte město." else ""
+    fun city(value: String): Problem? =
+        if (value.trim().length < 2) Problem(R.string.err_city) else null
 
     /** PSČ ve tvaru 12345 nebo 123 45. */
-    fun postalCode(value: String): String {
+    fun postalCode(value: String): Problem? {
         val v = value.trim()
         return when {
-            v.isEmpty() -> "PSČ je povinné."
-            POSTAL.matches(v) -> ""
-            else -> "PSČ má tvar 110 00."
+            v.isEmpty() -> Problem(R.string.err_zip_required)
+            POSTAL.matches(v) -> null
+            else -> Problem(R.string.err_zip_format)
         }
     }
 
@@ -106,30 +118,30 @@ object Validate {
         return rem == 1L
     }
 
-    fun iban(value: String): String {
+    fun iban(value: String): Problem? {
         val c = ibanCompact(value)
-        if (c.isEmpty()) return "IBAN je povinný."
+        if (c.isEmpty()) return Problem(R.string.err_iban_required)
         if (c.startsWith("CZ") && !Regex("^CZ\\d{22}$").matches(c)) {
-            return "Český IBAN má tvar CZ + 22 číslic (celkem 24 znaků)."
+            return Problem(R.string.err_iban_cz_format)
         }
-        if (!IBAN_FORMAT.matches(c)) return "IBAN má špatný formát (2 písmena, 2 číslice, pak 11–30 znaků)."
-        if (!ibanValid(c)) return "IBAN neprošel kontrolním součtem."
-        return ""
+        if (!IBAN_FORMAT.matches(c)) return Problem(R.string.err_iban_format)
+        if (!ibanValid(c)) return Problem(R.string.err_iban_checksum)
+        return null
     }
 
     /** Datum narození: formát RRRR-MM-DD a věk alespoň 15 let (stejné pravidlo jako web i backend). */
-    fun dateOfBirth(value: String): String {
+    fun dateOfBirth(value: String): Problem? {
         val v = value.trim()
-        if (v.isEmpty()) return "Datum narození je povinné."
+        if (v.isEmpty()) return Problem(R.string.err_dob_required)
         val dob = try {
             java.time.LocalDate.parse(v)
         } catch (e: Exception) {
-            return "Datum ve tvaru RRRR-MM-DD (např. 1990-05-05)."
+            return Problem(R.string.err_dob_format)
         }
         val today = java.time.LocalDate.now()
-        if (!dob.isBefore(today)) return "Datum narození musí být v minulosti."
-        if (dob.isAfter(today.minusYears(15))) return "Musí vám být alespoň 15 let."
-        return ""
+        if (!dob.isBefore(today)) return Problem(R.string.err_dob_future)
+        if (dob.isAfter(today.minusYears(15))) return Problem(R.string.err_dob_age)
+        return null
     }
 
     private val EMAIL = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$")

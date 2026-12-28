@@ -17,8 +17,9 @@ import android.widget.ProgressBar
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
+import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.google.android.material.button.MaterialButton
 import com.google.gson.JsonObject
@@ -28,11 +29,11 @@ import cz.bazar.android.util.Dates
 import cz.bazar.android.util.J
 import cz.bazar.android.util.PendingFile
 import cz.bazar.android.util.Widgets
+import java.util.Calendar
 import okhttp3.ResponseBody
 import retrofit2.Call
 import retrofit2.Callback
 import retrofit2.Response
-import java.util.Calendar
 
 /**
  * Administrace — šest sekcí podle webu (moderace, námitky, ověření, uživatelé,
@@ -41,15 +42,15 @@ import java.util.Calendar
  */
 class AdminActivity : AppCompatActivity() {
 
-    private data class Section(val key: String, val title: String)
+    private data class Section(val key: String, @StringRes val title: Int)
 
     private val sections = listOf(
-        Section("moderation", "Moderační fronta"),
-        Section("disputes", "Námitky na hodnocení"),
-        Section("verifications", "Ověření obchodníků"),
-        Section("users", "Uživatelé"),
-        Section("audit", "Audit log"),
-        Section("dac7", "Daňové výkazy (DAC7)"),
+        Section("moderation", R.string.queue_title),
+        Section("disputes", R.string.disputes_title),
+        Section("verifications", R.string.verifications_title),
+        Section("users", R.string.users_title),
+        Section("audit", R.string.audit_title),
+        Section("dac7", R.string.admin_dac7_title),
     )
 
     private lateinit var client: BazarClient
@@ -77,9 +78,9 @@ class AdminActivity : AppCompatActivity() {
         if (uri != null && bytes != null) {
             try {
                 contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                Toast.makeText(this, "Staženo: ${name ?: "export"}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, getString(R.string.admin_downloaded, name ?: "export"), Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
-                showError("Export se nepodařilo uložit: ${e.message}")
+                showError(getString(R.string.error_export_save, e.message))
             }
         }
     }
@@ -102,7 +103,7 @@ class AdminActivity : AppCompatActivity() {
         }
         if (!client.isAdmin()) {
             findViewById<View>(R.id.tabs_scroll).visibility = View.GONE
-            panel.addView(Widgets.tv(this, "Administrace je dostupná jen administrátorům.", 15f, R.color.text_primary))
+            panel.addView(Widgets.tv(this, getString(R.string.admin_only), 15f, R.color.text_primary))
             return
         }
         // Po otočení telefonu pokračovat ve stejné sekci se stejnými filtry.
@@ -146,7 +147,7 @@ class AdminActivity : AppCompatActivity() {
         val dp = { v: Int -> Widgets.dp(this, v) }
         for (section in sections) {
             val tab = TextView(this).apply {
-                text = section.title
+                text = getString(section.title)
                 textSize = 13f
                 setTypeface(typeface, Typeface.BOLD)
                 setPadding(dp(11), dp(6), dp(11), dp(6))
@@ -218,7 +219,7 @@ class AdminActivity : AppCompatActivity() {
                 runOnUiThread {
                     if (!active(mySeq)) return@runOnUiThread
                     progress.visibility = View.GONE
-                    showError("Síťová chyba: ${t.message}")
+                    showError(getString(R.string.error_network, t.message))
                 }
             }
         })
@@ -270,18 +271,18 @@ class AdminActivity : AppCompatActivity() {
     // ---------- moderační fronta ----------
 
     private fun loadModeration(mySeq: Int) {
-        callApi(client.api().queue(50), "Moderační fronta se nenačetla", mySeq) { body ->
-            sectionHeader("Moderační fronta")
+        callApi(client.api().queue(50), getString(R.string.admin_error_queue), mySeq) { body ->
+            sectionHeader(getString(R.string.queue_title))
             val rows = J.data(body)
             if (rows.isEmpty()) {
-                emptyText("Fronta je prázdná.")
+                emptyText(getString(R.string.empty_queue))
                 return@callApi
             }
             val dp = { v: Int -> Widgets.dp(this, v) }
             for (r in rows) {
                 val id = J.lng(r, "id")
                 val card = rowCard()
-                val trusted = if (J.bool(r, "trustedFlagger")) " (důvěryhodný hlásič)" else ""
+                val trusted = if (J.bool(r, "trustedFlagger")) getString(R.string.admin_trusted_flagger) else ""
                 card.addView(Widgets.tv(
                     this,
                     "#$id · ${J.str(r, "targetType")}:${J.lng(r, "targetId")} · ${ellipsis(J.str(r, "reason"), 70)}$trusted",
@@ -290,8 +291,8 @@ class AdminActivity : AppCompatActivity() {
                 card.addView(Widgets.tv(this, Dates.dateTime(J.str(r, "createdAt")), 11f, R.color.text_light).apply {
                     setPadding(0, dp(2), 0, dp(4))
                 })
-                val keep = Widgets.button(this, "Ponechat", Widgets.Btn.OUTLINE, small = true)
-                val remove = Widgets.button(this, "Odstranit", Widgets.Btn.PRIMARY, small = true)
+                val keep = Widgets.button(this, getString(R.string.keep), Widgets.Btn.OUTLINE, small = true)
+                val remove = Widgets.button(this, getString(R.string.remove), Widgets.Btn.PRIMARY, small = true)
                 keep.setOnClickListener {
                     decideReport(id, "approve")
                 }
@@ -313,17 +314,17 @@ class AdminActivity : AppCompatActivity() {
 
     private fun decideReport(id: Long, decision: String) {
         val call = if (decision == "remove") client.api().remove(id) else client.api().approve(id)
-        runAction(call, "Rozhodnutí selhalo")
+        runAction(call, getString(R.string.error_decision))
     }
 
     // ---------- námitky ----------
 
     private fun loadDisputes(mySeq: Int) {
-        callApi(client.api().disputes(50), "Námitky se nenačetly", mySeq) { body ->
+        callApi(client.api().disputes(50), getString(R.string.admin_error_disputes), mySeq) { body ->
             val rows = J.data(body)
-            sectionHeader("Námitky na hodnocení" + if (rows.isNotEmpty()) " (${rows.size} otevřených)" else "")
+            sectionHeader(getString(R.string.disputes_title) + if (rows.isNotEmpty()) getString(R.string.admin_disputes_open_count, rows.size) else "")
             if (rows.isEmpty()) {
-                emptyText("Žádné otevřené námitky.")
+                emptyText(getString(R.string.no_open_disputes))
                 return@callApi
             }
             val dp = { v: Int -> Widgets.dp(this, v) }
@@ -332,16 +333,16 @@ class AdminActivity : AppCompatActivity() {
                 val card = rowCard()
                 card.addView(Widgets.tv(
                     this,
-                    "#$id · recenze #${J.lng(d, "reviewId")} · prodejce #${J.lng(d, "disputerId")} · ${Dates.dateTime(J.str(d, "createdAt"))}",
+                    getString(R.string.admin_dispute_row, id, J.lng(d, "reviewId"), J.lng(d, "disputerId"), Dates.dateTime(J.str(d, "createdAt"))),
                     12f, R.color.text_muted,
                 ))
                 card.addView(Widgets.tv(this, J.str(d, "reason"), 14f, R.color.text_primary).apply {
                     setPadding(0, dp(4), 0, dp(4))
                 })
-                val note = input("Poznámka k rozhodnutí (volitelné, uloží se do auditu)…")
+                val note = input(getString(R.string.admin_decision_note_hint))
                 card.addView(note)
-                val uphold = Widgets.button(this, "Potvrdit námitku", Widgets.Btn.PRIMARY, small = true)
-                val reject = Widgets.button(this, "Zamítnout", Widgets.Btn.OUTLINE, small = true)
+                val uphold = Widgets.button(this, getString(R.string.uphold), Widgets.Btn.PRIMARY, small = true)
+                val reject = Widgets.button(this, getString(R.string.reject), Widgets.Btn.OUTLINE, small = true)
                 uphold.setOnClickListener {
                     resolveDispute(id, "uphold", note.text.toString().trim())
                 }
@@ -360,7 +361,7 @@ class AdminActivity : AppCompatActivity() {
             }
             panel.addView(Widgets.tv(
                 this,
-                "Potvrzení námitky recenzi odstraní a nepočítá se do hodnocení prodejce; zamítnutí ji ponechá v platnosti.",
+                getString(R.string.admin_dispute_info),
                 11f, R.color.text_muted,
             ))
         }
@@ -369,35 +370,35 @@ class AdminActivity : AppCompatActivity() {
     private fun resolveDispute(id: Long, decision: String, note: String) {
         val body = mutableMapOf("decision" to decision)
         if (note.isNotBlank()) body["note"] = note
-        runAction(client.api().resolveDispute(id, body), "Rozhodnutí selhalo")
+        runAction(client.api().resolveDispute(id, body), getString(R.string.error_decision))
     }
 
     // ---------- ověření obchodníků ----------
 
     private fun loadVerifications(mySeq: Int) {
-        callApi(client.api().verifications(), "Ověření se nenačetla", mySeq) { body ->
+        callApi(client.api().verifications(), getString(R.string.admin_error_verifications), mySeq) { body ->
             val rows = J.data(body)
-            sectionHeader("Ověření obchodníků")
+            sectionHeader(getString(R.string.verifications_title))
             if (rows.isEmpty()) {
-                emptyText("Žádný obchodník nečeká na posouzení dokladu.")
+                emptyText(getString(R.string.admin_no_pending_verifications))
                 return@callApi
             }
             val dp = { v: Int -> Widgets.dp(this, v) }
             for (v in rows) {
                 val userId = J.lng(v, "userId")
                 val card = rowCard()
-                val ico = if (J.bool(v, "hasIco")) "IČo má" else "IČo chybí"
-                val cert = if (J.bool(v, "selfCert")) "čestné prohlášení ano" else "čestné prohlášení ne"
+                val ico = if (J.bool(v, "hasIco")) getString(R.string.admin_ico_yes) else getString(R.string.admin_ico_no)
+                val cert = if (J.bool(v, "selfCert")) getString(R.string.admin_self_cert_yes) else getString(R.string.admin_self_cert_no)
                 val name = J.str(v, "displayName").ifEmpty { "#$userId" }
                 card.addView(Widgets.tv(
                     this,
                     "$name · #$userId · $ico · $cert · ${Dates.dateTime(J.str(v, "submittedAt"))}",
                     13f, R.color.text_primary,
                 ))
-                val note = input("Poznámka pro prodejce (zobrazí se v jeho účtu)…")
+                val note = input(getString(R.string.admin_seller_note_hint))
                 card.addView(note)
-                val approve = Widgets.button(this, "Potvrdit", Widgets.Btn.NAVY, small = true)
-                val reject = Widgets.button(this, "Odmítnout", Widgets.Btn.PRIMARY, small = true)
+                val approve = Widgets.button(this, getString(R.string.confirm), Widgets.Btn.NAVY, small = true)
+                val reject = Widgets.button(this, getString(R.string.reject_verification), Widgets.Btn.PRIMARY, small = true)
                 approve.setOnClickListener {
                     decideVerification(userId, true, note.text.toString().trim())
                 }
@@ -416,7 +417,7 @@ class AdminActivity : AppCompatActivity() {
             }
             panel.addView(Widgets.tv(
                 this,
-                "Po potvrzení se u prodejce objeví odznak „Ověřený obchodník“. Obsah dokladu se nikdy nezobrazuje — ukládá se šifrovaně a je dostupný jen pro rozhodnutí.",
+                getString(R.string.admin_verification_info),
                 11f, R.color.text_muted,
             ))
         }
@@ -425,14 +426,14 @@ class AdminActivity : AppCompatActivity() {
     private fun decideVerification(userId: Long, approve: Boolean, note: String) {
         val body = mapOf("note" to note)
         val call = if (approve) client.api().approveVerification(userId, body) else client.api().rejectVerification(userId, body)
-        runAction(call, "Rozhodnutí selhalo")
+        runAction(call, getString(R.string.error_decision))
     }
 
     // ---------- uživatelé ----------
 
     private fun loadUsers(mySeq: Int) {
         val dp = { v: Int -> Widgets.dp(this, v) }
-        panel.addView(Widgets.tv(this, "Uživatelé", 18f, R.color.navydeep, true))
+        panel.addView(Widgets.tv(this, getString(R.string.users_title), 18f, R.color.navydeep, true))
         val searchRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -441,11 +442,11 @@ class AdminActivity : AppCompatActivity() {
                 LinearLayout.LayoutParams.WRAP_CONTENT,
             ).apply { topMargin = dp(4); bottomMargin = dp(8) }
         }
-        val queryInput = input("Hledat podle e-mailu nebo jména…")
+        val queryInput = input(getString(R.string.search_users_hint))
         queryInput.setText(userQuery)
         queryInput.inputType = InputType.TYPE_CLASS_TEXT
         queryInput.imeOptions = EditorInfo.IME_ACTION_SEARCH
-        val searchBtn = Widgets.button(this, "Hledat", Widgets.Btn.OUTLINE, small = true)
+        val searchBtn = Widgets.button(this, getString(R.string.search_btn), Widgets.Btn.OUTLINE, small = true)
         fun doSearch() {
             userQuery = queryInput.text.toString().trim()
             hideKeyboard()
@@ -461,11 +462,11 @@ class AdminActivity : AppCompatActivity() {
         searchRow.addView(searchBtn)
         panel.addView(searchRow)
 
-        callApi(client.api().users(userQuery, 50), "Uživatelé se nenačetli", mySeq) { body ->
+        callApi(client.api().users(userQuery, 50), getString(R.string.admin_error_users), mySeq) { body ->
             progress.visibility = View.GONE
             val rows = J.data(body)
             if (rows.isEmpty()) {
-                emptyText("Žádní uživatelé.")
+                emptyText(getString(R.string.admin_no_users))
                 return@callApi
             }
             for (u in rows) {
@@ -483,10 +484,10 @@ class AdminActivity : AppCompatActivity() {
                 val text = buildString {
                     append(J.str(u, "displayName")).append(" · ").append(J.str(u, "email"))
                     append(" · ").append(J.str(u, "sellerType"))
-                    if (J.bool(u, "isAdmin")) append(" · admin")
-                    if (J.bool(u, "deleted")) append(" · smazaný účet")
+                    if (J.bool(u, "isAdmin")) append(getString(R.string.admin_user_is_admin))
+                    if (J.bool(u, "deleted")) append(getString(R.string.admin_user_deleted))
                     if (J.bool(u, "blocked")) {
-                        append(" · zablokován")
+                        append(getString(R.string.admin_user_blocked))
                         val reason = J.str(u, "blockReason")
                         if (reason.isNotBlank()) append(": $reason")
                     }
@@ -496,13 +497,13 @@ class AdminActivity : AppCompatActivity() {
                 })
                 if (!J.bool(u, "isAdmin")) {
                     if (J.bool(u, "blocked")) {
-                        val unblock = Widgets.button(this, "Odblokovat", Widgets.Btn.OUTLINE, small = true)
+                        val unblock = Widgets.button(this, getString(R.string.unblock_user), Widgets.Btn.OUTLINE, small = true)
                         unblock.setOnClickListener {
-                            runAction(client.api().unblockUser(id), "Odblokování selhalo")
+                            runAction(client.api().unblockUser(id), getString(R.string.admin_error_unblock))
                         }
                         card.addView(unblock)
                     } else {
-                        val block = Widgets.button(this, "Blokovat", Widgets.Btn.OUTLINE_BRAND, small = true)
+                        val block = Widgets.button(this, getString(R.string.block_user), Widgets.Btn.OUTLINE_BRAND, small = true)
                         block.setOnClickListener { showBlockDialog(id, J.str(u, "email")) }
                         card.addView(block)
                     }
@@ -518,17 +519,17 @@ class AdminActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), 0)
         }
-        wrapper.addView(Widgets.tv(this, "Důvod se zapíše do audit logu. Uživatel se nebude moci přihlásit ani obnovit token.", 13f, R.color.text_muted))
-        wrapper.addView(Widgets.label(this, "Důvod blokace"))
-        val reason = input("např. opakované podvádění")
+        wrapper.addView(Widgets.tv(this, getString(R.string.admin_block_info), 13f, R.color.text_muted))
+        wrapper.addView(Widgets.label(this, getString(R.string.admin_block_reason)))
+        val reason = input(getString(R.string.admin_block_reason_hint))
         reason.inputType = InputType.TYPE_CLASS_TEXT
         wrapper.addView(reason)
 
         val dialog = com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-            .setTitle("Blokovat účet $email?")
+            .setTitle(getString(R.string.admin_block_confirm, email))
             .setView(wrapper)
-            .setPositiveButton("Blokovat", null)
-            .setNegativeButton("Zrušit", null)
+            .setPositiveButton(getString(R.string.block_user), null)
+            .setNegativeButton(getString(R.string.cancel), null)
             .create()
         dialog.setOnShowListener {
             val positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
@@ -544,7 +545,7 @@ class AdminActivity : AppCompatActivity() {
                 val text = reason.text.toString().trim()
                 if (text.isEmpty()) return@setOnClickListener
                 dialog.dismiss()
-                runAction(client.api().blockUser(userId, mapOf("reason" to text)), "Blokace selhala")
+                runAction(client.api().blockUser(userId, mapOf("reason" to text)), getString(R.string.admin_error_block))
             }
         }
         dialog.show()
@@ -554,7 +555,7 @@ class AdminActivity : AppCompatActivity() {
 
     private fun loadAudit(mySeq: Int) {
         val dp = { v: Int -> Widgets.dp(this, v) }
-        panel.addView(Widgets.tv(this, "Audit log", 18f, R.color.navydeep, true))
+        panel.addView(Widgets.tv(this, getString(R.string.audit_title), 18f, R.color.navydeep, true))
         val filterRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -563,12 +564,12 @@ class AdminActivity : AppCompatActivity() {
                 LinearLayout.LayoutParams.WRAP_CONTENT,
             ).apply { topMargin = dp(4); bottomMargin = dp(8) }
         }
-        val filterInput = input("Filtrovat podle akce (např. TRADER_VERIFICATION_APPROVED)…")
+        val filterInput = input(getString(R.string.admin_audit_filter_hint))
         filterInput.setText(auditAction)
         filterInput.typeface = Typeface.MONOSPACE
         filterInput.inputType = InputType.TYPE_CLASS_TEXT
         filterInput.imeOptions = EditorInfo.IME_ACTION_SEARCH
-        val filterBtn = Widgets.button(this, "Filtrovat", Widgets.Btn.OUTLINE, small = true)
+        val filterBtn = Widgets.button(this, getString(R.string.filter), Widgets.Btn.OUTLINE, small = true)
         fun doFilter() {
             auditAction = filterInput.text.toString().trim()
             hideKeyboard()
@@ -584,11 +585,11 @@ class AdminActivity : AppCompatActivity() {
         filterRow.addView(filterBtn)
         panel.addView(filterRow)
 
-        callApi(client.api().audit(50, auditAction.takeIf { it.isNotBlank() }), "Audit se nenačetl", mySeq) { body ->
+        callApi(client.api().audit(50, auditAction.takeIf { it.isNotBlank() }), getString(R.string.admin_error_audit), mySeq) { body ->
             progress.visibility = View.GONE
             val rows = J.data(body)
             if (rows.isEmpty()) {
-                emptyText("Záznamy nejsou.")
+                emptyText(getString(R.string.admin_audit_empty))
                 return@callApi
             }
             for (a in rows) {
@@ -610,7 +611,7 @@ class AdminActivity : AppCompatActivity() {
                 val left = Widgets.tv(this, leftText, 11f, R.color.text_primary).apply {
                     typeface = Typeface.MONOSPACE
                 }
-                val right = Widgets.tv(this, "aktor #${if (actorId > 0) actorId else "—"}", 11f, R.color.text_light).apply {
+                val right = Widgets.tv(this, getString(R.string.admin_audit_actor, if (actorId > 0) actorId else "—"), 11f, R.color.text_light).apply {
                     typeface = Typeface.MONOSPACE
                 }
                 row.addView(left, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
@@ -630,7 +631,7 @@ class AdminActivity : AppCompatActivity() {
 
     private fun renderDac7(mySeq: Int) {
         val dp = { v: Int -> Widgets.dp(this, v) }
-        panel.addView(Widgets.tv(this, "Daňové výkazy (DAC7)", 18f, R.color.navydeep, true))
+        panel.addView(Widgets.tv(this, getString(R.string.admin_dac7_title), 18f, R.color.navydeep, true))
 
         val summaryBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -640,9 +641,9 @@ class AdminActivity : AppCompatActivity() {
             ).apply { bottomMargin = dp(8) }
         }
         panel.addView(summaryBox)
-        summaryBox.addView(Widgets.tv(this, "Načítám souhrn…", 13f, R.color.text_muted))
+        summaryBox.addView(Widgets.tv(this, getString(R.string.admin_loading_summary), 13f, R.color.text_muted))
 
-        val yearInput = input("Rok")
+        val yearInput = input(getString(R.string.year))
         yearInput.setText(year)
         yearInput.inputType = InputType.TYPE_CLASS_NUMBER
         yearInput.imeOptions = EditorInfo.IME_ACTION_DONE
@@ -698,8 +699,8 @@ class AdminActivity : AppCompatActivity() {
                 LinearLayout.LayoutParams.WRAP_CONTENT,
             ).apply { topMargin = dp(8) }
         }
-        val summaryBtn = Widgets.button(this, "Souhrn prodejců", Widgets.Btn.NAVY, small = true)
-        val detailBtn = Widgets.button(this, "Detail prodejů", Widgets.Btn.OUTLINE, small = true)
+        val summaryBtn = Widgets.button(this, getString(R.string.download_summary), Widgets.Btn.NAVY, small = true)
+        val detailBtn = Widgets.button(this, getString(R.string.download_detail), Widgets.Btn.OUTLINE, small = true)
         summaryBtn.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
             marginEnd = dp(6)
         }
@@ -718,7 +719,7 @@ class AdminActivity : AppCompatActivity() {
 
         val note = Widgets.tv(
             this,
-            "Výkaz obsahuje prodejce nad prahem 30 prodejů nebo 50 000 Kč obratu ročně. Výkaz se generuje automaticky každý 5. ledna a jeho vyhotovení je v auditu.",
+            getString(R.string.admin_dac7_info),
             11f, R.color.text_muted,
         ).apply {
             setPadding(0, dp(6), 0, 0)
@@ -738,7 +739,7 @@ class AdminActivity : AppCompatActivity() {
                     val body = response.body()
                     if (!response.isSuccessful || body == null) {
                         box.removeAllViews()
-                        box.addView(Widgets.tv(this@AdminActivity, J.errMsg(response, "Souhrn se nenačetl"), 13f, R.color.brand))
+                        box.addView(Widgets.tv(this@AdminActivity, J.errMsg(response, getString(R.string.admin_error_summary)), 13f, R.color.brand))
                         return@runOnUiThread
                     }
                     paintDac7Summary(box, body)
@@ -749,7 +750,7 @@ class AdminActivity : AppCompatActivity() {
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     box.removeAllViews()
-                    box.addView(Widgets.tv(this@AdminActivity, "Síťová chyba: ${t.message}", 13f, R.color.brand))
+                    box.addView(Widgets.tv(this@AdminActivity, getString(R.string.error_network, t.message), 13f, R.color.brand))
                 }
             }
         })
@@ -761,10 +762,10 @@ class AdminActivity : AppCompatActivity() {
         val countThreshold = J.lng(s, "countThreshold").takeIf { it > 0 } ?: 30
         val amountThreshold = J.lng(s, "amountThresholdCzk").takeIf { it > 0 } ?: 50000
         val stats = listOf(
-            "Rok" to J.integer(s, "year").toString(),
-            "Prodejců" to J.integer(s, "sellerCount").toString(),
-            "Nad prahem" to J.integer(s, "reportableSellerCount").toString(),
-            "Prodejů / obrat" to "${J.lng(s, "totalSales")} · ${J.price(J.dec(s, "totalAmountCzk"))}",
+            getString(R.string.year) to J.integer(s, "year").toString(),
+            getString(R.string.admin_dac7_sellers) to J.integer(s, "sellerCount").toString(),
+            getString(R.string.admin_dac7_over_threshold) to J.integer(s, "reportableSellerCount").toString(),
+            getString(R.string.admin_dac7_sales_turnover) to "${J.lng(s, "totalSales")} · ${J.price(J.dec(s, "totalAmountCzk"))}",
         )
         for (rowIdx in 0..1) {
             val row = LinearLayout(this).apply {
@@ -806,7 +807,7 @@ class AdminActivity : AppCompatActivity() {
                     runOnUiThread {
                         if (isFinishing || isDestroyed) return@runOnUiThread
                         button.isEnabled = true
-                        showError(J.errMsg(response, "Export selhal"))
+                        showError(J.errMsg(response, getString(R.string.error_export_failed)))
                     }
                     return
                 }
@@ -823,14 +824,14 @@ class AdminActivity : AppCompatActivity() {
                             } catch (e: Exception) {
                                 PendingFile.clear(this@AdminActivity, PENDING_DOWNLOAD)
                                 pendingDownloadName = null
-                                showError("Export se nepodařilo spustit: ${e.message}")
+                                showError(getString(R.string.error_export_start, e.message))
                             }
                         }
                     } catch (e: Exception) {
                         runOnUiThread {
                             if (isFinishing || isDestroyed) return@runOnUiThread
                             button.isEnabled = true
-                            showError("Export se nepodařilo stáhnout: ${e.message}")
+                            showError(getString(R.string.error_export_download, e.message))
                         }
                     }
                 }.start()
@@ -840,7 +841,7 @@ class AdminActivity : AppCompatActivity() {
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     button.isEnabled = true
-                    showError("Síťová chyba: ${t.message}")
+                    showError(getString(R.string.error_network, t.message))
                 }
             }
         })
@@ -875,7 +876,7 @@ class AdminActivity : AppCompatActivity() {
 
             override fun onFailure(call: Call<JsonObject>, t: Throwable) {
                 runOnUiThread {
-                    if (!isFinishing && !isDestroyed) showError("Síťová chyba: ${t.message}")
+                    if (!isFinishing && !isDestroyed) showError(getString(R.string.error_network, t.message))
                 }
             }
         })

@@ -62,9 +62,9 @@ class EditActivity : AppCompatActivity() {
     private lateinit var btnProfileLocation: TextView
 
     private val categoryValues = Catalog.CATEGORY_VALUES.toMutableList()
-    private val categoryLabels = Catalog.SELL_CATEGORY_LABELS.toMutableList()
+    private val categoryLabels by lazy { Catalog.sellCategoryLabels(this).toMutableList() }
     private val conditionValues = Catalog.CONDITION_VALUES.toMutableList()
-    private val conditionLabels = Catalog.CONDITION_LABELS.toMutableList()
+    private val conditionLabels by lazy { Catalog.conditionLabels(this).toMutableList() }
 
     private val images = ArrayList<JsonObject>()
     private val uploadedUris = HashSet<Uri>()
@@ -170,13 +170,13 @@ class EditActivity : AppCompatActivity() {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     val item = response.body()
                     if (!response.isSuccessful || item == null) {
-                        showError(J.errMsg(response, "Inzerát nenačten"))
+                        showError(J.errMsg(response, getString(R.string.error_listing_not_loaded)))
                         saveButton.isEnabled = false
                         return@runOnUiThread
                     }
                     val me = client.userId()
                     if (me == null || J.lng(item, "sellerId") != me) {
-                        Toast.makeText(this@EditActivity, "Nejste vlastníkem inzerátu.", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this@EditActivity, getString(R.string.edit_not_owner), Toast.LENGTH_LONG).show()
                         finish()
                         return@runOnUiThread
                     }
@@ -210,7 +210,7 @@ class EditActivity : AppCompatActivity() {
 
             override fun onFailure(call: Call<JsonObject>, t: Throwable) {
                 runOnUiThread {
-                    if (!isFinishing && !isDestroyed) showError("Síťová chyba: ${t.message}")
+                    if (!isFinishing && !isDestroyed) showError(getString(R.string.error_network, t.message))
                 }
             }
         })
@@ -258,7 +258,7 @@ class EditActivity : AppCompatActivity() {
     private fun updateProfileButton() {
         val postal = profilePostal
         if (postal != null && !location.hasPosition) {
-            btnProfileLocation.text = "Použít polohu z profilu (PSČ $postal)"
+            btnProfileLocation.text = getString(R.string.edit_use_profile_location, postal)
             btnProfileLocation.visibility = View.VISIBLE
         } else {
             btnProfileLocation.visibility = View.GONE
@@ -268,7 +268,7 @@ class EditActivity : AppCompatActivity() {
     private fun useProfileLocation() {
         val postal = profilePostal ?: return
         val clean = postal.replace(Regex("\\s"), "")
-        client.api().zip(clean).enqueue(object : Ui<JsonObject>(this, "PSČ nenalezeno") {
+        client.api().zip(clean).enqueue(object : Ui<JsonObject>(this, getString(R.string.error_zip_not_found)) {
             override fun ok(body: JsonObject) {
                 location.setPosition(J.dbl(body, "lat", 0.0), J.dbl(body, "lon", 0.0), J.str(body, "city"))
                 updateProfileButton()
@@ -307,7 +307,7 @@ class EditActivity : AppCompatActivity() {
                 layoutParams = FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP or Gravity.END).apply {
                     setMargins(0, dp(3), dp(3), 0)
                 }
-                contentDescription = "Smazat fotku"
+                contentDescription = getString(R.string.photo_delete_long)
                 setOnClickListener { confirmDeletePhoto(imgId) }
             })
             existingPhotos.addView(box)
@@ -316,14 +316,14 @@ class EditActivity : AppCompatActivity() {
 
     private fun confirmDeletePhoto(imgId: Long) {
         com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-            .setTitle("Smazat fotku?")
-            .setPositiveButton("Smazat fotku") { _, _ -> deletePhoto(imgId) }
-            .setNegativeButton("Zrušit", null)
+            .setTitle(getString(R.string.photo_delete_confirm))
+            .setPositiveButton(getString(R.string.photo_delete_long)) { _, _ -> deletePhoto(imgId) }
+            .setNegativeButton(getString(R.string.cancel), null)
             .show()
     }
 
     private fun deletePhoto(imgId: Long) {
-        client.api().deleteImage(listingId, imgId).enqueue(object : Ui<JsonObject>(this, "Fotku se nepodařilo smazat") {
+        client.api().deleteImage(listingId, imgId).enqueue(object : Ui<JsonObject>(this, getString(R.string.error_photo_delete)) {
             override fun ok(body: JsonObject) {
                 images.removeAll { J.lng(it, "id") == imgId }
                 renderExisting()
@@ -343,16 +343,16 @@ class EditActivity : AppCompatActivity() {
         val priceValue = field(R.id.price).text.toString().trim()
         val catValue = categoryValues.getOrElse(category.selectedItemPosition) { "" }
         val condValue = conditionValues.getOrElse(condition.selectedItemPosition) { "" }
-        val error = listOf(
+        val error = listOfNotNull(
             Validate.title(titleValue),
             Validate.description(descValue),
             Validate.price(priceValue),
-            Validate.requiredChoice("Kategorie", catValue),
-            Validate.requiredChoice("Stav", condValue),
+            Validate.requiredChoice(R.string.category_label, catValue),
+            Validate.requiredChoice(R.string.condition_label, condValue),
             Validate.city(cityValue),
-        ).firstOrNull { it.isNotEmpty() }
+        ).firstOrNull()
         if (error != null) {
-            showError("Zkontrolujte zvýrazněná pole: $error")
+            showError(getString(R.string.form_check_fields, error.text(this)))
             return
         }
         showError("")
@@ -379,7 +379,7 @@ class EditActivity : AppCompatActivity() {
                         uploadNext()
                     } else {
                         setSaving(false)
-                        showError(parseError(response, "Uložení selhalo"))
+                        showError(parseError(response, getString(R.string.error_save_failed)))
                     }
                 }
             }
@@ -388,7 +388,7 @@ class EditActivity : AppCompatActivity() {
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     setSaving(false)
-                    showError("Síťová chyba: ${t.message}")
+                    showError(getString(R.string.error_network, t.message))
                 }
             }
         })
@@ -422,7 +422,7 @@ class EditActivity : AppCompatActivity() {
                                     uploadNext()
                                 } else {
                                     setSaving(false)
-                                    showError(parseError(response, "Fotka se nenahrála"))
+                                    showError(parseError(response, getString(R.string.error_photo_upload)))
                                 }
                             }
                         }
@@ -431,7 +431,7 @@ class EditActivity : AppCompatActivity() {
                             runOnUiThread {
                                 if (isFinishing || isDestroyed) return@runOnUiThread
                                 setSaving(false)
-                                showError("Síťová chyba: ${t.message}")
+                                showError(getString(R.string.error_network, t.message))
                             }
                         }
                     })
@@ -444,7 +444,7 @@ class EditActivity : AppCompatActivity() {
         saving = value
         progress.visibility = if (value) View.VISIBLE else View.GONE
         saveButton.isEnabled = !value
-        saveButton.text = if (value) "Ukládám…" else "Uložit změny"
+        saveButton.text = if (value) getString(R.string.saving) else getString(R.string.save_changes)
     }
 
     private fun parseError(response: Response<*>, fallback: String): String {

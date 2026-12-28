@@ -189,7 +189,7 @@ class ChatActivity : AppCompatActivity() {
         request(
             client.api().conversationSummary(),
             silent = silent,
-            errFallback = "Konverzace nenačteny",
+            errFallback = getString(R.string.chat_error_conversations),
             done = { listInFlight = false },
         ) { body ->
             convs.clear()
@@ -267,8 +267,8 @@ class ChatActivity : AppCompatActivity() {
         val myId = client.userId()
         val buyerId = buyerIds[openConv]
         val roleLabel = when {
-            myId != null && buyerId != null && myId == buyerId -> "Prodejce"
-            buyerId != null -> "Kupující"
+            myId != null && buyerId != null && myId == buyerId -> getString(R.string.role_seller)
+            buyerId != null -> getString(R.string.role_buyer)
             else -> null
         }
         val other = J.str(summary, "otherDisplayName").ifEmpty { getString(R.string.chat_other) }
@@ -288,7 +288,7 @@ class ChatActivity : AppCompatActivity() {
             if (!rolesLoaded) loadConversationRoles()
             return
         }
-        val replies = if (myId == buyerId) Catalog.BUYER_QUICK_REPLIES else Catalog.SELLER_QUICK_REPLIES
+        val replies = Catalog.quickReplies(this, buyer = myId == buyerId)
         val pad = dp(12)
         for (reply in replies) {
             val chip = TextView(this).apply {
@@ -322,7 +322,7 @@ class ChatActivity : AppCompatActivity() {
         request(
             client.api().messages(convId, null, MESSAGE_PAGE),
             silent = silent,
-            errFallback = "Zprávy nenačteny",
+            errFallback = getString(R.string.chat_error_messages),
             done = { messagesInFlight = false },
         ) { page ->
             if (convId != openConv) return@request
@@ -357,7 +357,7 @@ class ChatActivity : AppCompatActivity() {
         val oldestId = lines.firstOrNull()?.id ?: return
         loadingOlder = true
         btnLoadOlder.isEnabled = false
-        findViewById<TextView>(R.id.btn_load_older).text = "Načítám…"
+        findViewById<TextView>(R.id.btn_load_older).text = getString(R.string.loading)
         val convId = openConv
         client.api().messages(convId, oldestId, MESSAGE_PAGE).enqueue(object : Callback<JsonObject> {
             override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
@@ -366,7 +366,7 @@ class ChatActivity : AppCompatActivity() {
                     loadingOlder = false
                     val btn = findViewById<TextView>(R.id.btn_load_older)
                     btn.isEnabled = true
-                    btn.text = "Načíst starší zprávy"
+                    btn.text = getString(R.string.load_older_messages)
                     if (convId != openConv) return@runOnUiThread
                     val body = response.body()
                     if (!response.isSuccessful || body == null) return@runOnUiThread
@@ -389,7 +389,7 @@ class ChatActivity : AppCompatActivity() {
                     if (!isFinishing && !isDestroyed) {
                         val btn = findViewById<TextView>(R.id.btn_load_older)
                         btn.isEnabled = true
-                        btn.text = "Načíst starší zprávy"
+                        btn.text = getString(R.string.load_older_messages)
                     }
                 }
             }
@@ -408,7 +408,7 @@ class ChatActivity : AppCompatActivity() {
         if (text.isEmpty() || !isThreadOpen()) return
         sendButton.isEnabled = false
         client.api().message(mapOf("conversationId" to openConv, "bodyText" to text)).enqueue(
-            object : Ui<JsonObject>(this, "Zpráva se neposlala") {
+            object : Ui<JsonObject>(this, getString(R.string.chat_error_send)) {
                 override fun settle() {
                     sendButton.isEnabled = true
                 }

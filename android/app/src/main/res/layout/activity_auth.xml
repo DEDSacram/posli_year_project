@@ -34,14 +34,14 @@
                     android:layout_height="120dp"
                     android:src="@drawable/logo_full"
                     android:scaleType="fitCenter"
-                    android:contentDescription="poslitodal – bazar jednoduše" />
+                    android:contentDescription="@string/brand_logo_description" />
 
                 <TextView
                     android:id="@+id/auth_title"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:text="Přihlášení"
+                    android:text="@string/auth_login_title"
                     android:textColor="@color/navydeep"
                     android:textSize="22sp"
                     android:textStyle="bold" />
@@ -61,7 +61,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="Přihlášení" />
+                        android:text="@string/auth_login_title" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/tab_register"
@@ -69,7 +69,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="Registrace" />
+                        android:text="@string/auth_register_title" />
                 </com.google.android.material.button.MaterialButtonToggleGroup>
 
                 <TextView
@@ -88,14 +88,14 @@
                     android:labelFor="@id/email"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="E-mail *" />
+                    android:text="@string/label_email" />
 
                 <EditText
                     android:id="@+id/email"
                     style="@style/Bazar.Input"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:hint="např. jan.novak@email.cz"
+                    android:hint="@string/hint_email"
                     android:inputType="textEmailAddress"
                     android:autofillHints="email"
                     android:maxLines="1" />
@@ -105,14 +105,14 @@
                     android:labelFor="@id/password"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Heslo *" />
+                    android:text="@string/label_password" />
 
                 <EditText
                     android:id="@+id/password"
                     style="@style/Bazar.Input"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:hint="Vaše heslo"
+                    android:hint="@string/hint_password"
                     android:inputType="textPassword"
                     android:autofillHints="password"
                     android:maxLines="1" />
@@ -122,7 +122,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="3dp"
-                    android:text="Alespoň 8 znaků."
+                    android:text="@string/password_help"
                     android:textColor="@color/text_light"
                     android:textSize="12sp"
                     android:visibility="gone" />
@@ -139,14 +139,14 @@
                         android:labelFor="@id/first_name"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Jméno *" />
+                        android:text="@string/label_first_name" />
 
                     <EditText
                         android:id="@+id/first_name"
                         style="@style/Bazar.Input"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:hint="např. Jan"
+                        android:hint="@string/hint_first_name"
                         android:inputType="textPersonName"
                         android:autofillHints="givenName"
                         android:maxLines="1" />
@@ -156,14 +156,14 @@
                         android:labelFor="@id/last_name"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Příjmení *" />
+                        android:text="@string/label_last_name" />
 
                     <EditText
                         android:id="@+id/last_name"
                         style="@style/Bazar.Input"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:hint="např. Novák"
+                        android:hint="@string/hint_last_name"
                         android:inputType="textPersonName"
                         android:autofillHints="familyName"
                         android:maxLines="1" />
@@ -173,7 +173,7 @@
                         android:labelFor="@id/seller_type"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Typ prodejce" />
+                        android:text="@string/label_seller_type" />
 
                     <Spinner
                         android:id="@+id/seller_type"
@@ -186,7 +186,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
-                        android:text="Registrací souhlasíte se zpracováním e-mailu a hesla pro účely účtu. Daňové údaje vyplníte až v sekci Můj účet."
+                        android:text="@string/auth_register_consent"
                         android:textColor="@color/text_muted"
                         android:textSize="12sp" />
                 </LinearLayout>
@@ -197,7 +197,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="14dp"
-                    android:text="Přihlásit" />
+                    android:text="@string/login" />
 
                 <ProgressBar
                     android:id="@+id/progress"
@@ -213,7 +213,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
                     android:gravity="center"
-                    android:text="Nemáte účet? Zaregistrujte se"
+                    android:text="@string/auth_switch_to_register"
                     android:textColor="@color/navy"
                     android:textSize="14sp"
                     android:padding="6dp" />

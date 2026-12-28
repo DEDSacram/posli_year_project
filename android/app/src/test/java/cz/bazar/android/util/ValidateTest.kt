@@ -1,7 +1,10 @@
 package cz.bazar.android.util
 
+import cz.bazar.android.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -10,101 +13,106 @@ class ValidateTest {
 
     @Test
     fun `email accepts valid addresses`() {
-        assertEquals("", Validate.email("jan.novak@email.cz"))
-        assertEquals("", Validate.email("  a@b.co  "))
+        assertNull(Validate.email("jan.novak@email.cz"))
+        assertNull(Validate.email("  a@b.co  "))
     }
 
     @Test
     fun `email rejects malformed addresses`() {
-        assertTrue(Validate.email("").isNotEmpty())
-        assertTrue(Validate.email("jan@").isNotEmpty())
-        assertTrue(Validate.email("jan@email").isNotEmpty())
-        assertTrue(Validate.email("jan email@email.cz").isNotEmpty())
+        assertNotNull(Validate.email(""))
+        assertNotNull(Validate.email("jan@"))
+        assertNotNull(Validate.email("jan@email"))
+        assertNotNull(Validate.email("jan email@email.cz"))
     }
 
     @Test
     fun `password requires eight characters`() {
-        assertTrue(Validate.password("kratke").isNotEmpty())
-        assertEquals("", Validate.password("dlouheheslo"))
+        assertNotNull(Validate.password("kratke"))
+        assertNull(Validate.password("dlouheheslo"))
     }
 
     @Test
     fun `displayName requires at least two characters`() {
-        assertTrue(Validate.displayName("").isNotEmpty())
-        assertTrue(Validate.displayName("J").isNotEmpty())
-        assertEquals("", Validate.displayName("Jan"))
+        assertNotNull(Validate.displayName(""))
+        assertNotNull(Validate.displayName("J"))
+        assertNull(Validate.displayName("Jan"))
     }
 
     @Test
     fun `personName accepts letters and spaces and rejects symbols`() {
-        assertEquals("", Validate.personName("Jméno", "Jan"))
-        assertEquals("", Validate.personName("Příjmení", "Nováková-Černá"))
-        assertTrue(Validate.personName("Jméno", "").isNotEmpty())
-        assertTrue(Validate.personName("Jméno", "J").isNotEmpty())
-        assertTrue(Validate.personName("Jméno", "Jan 123").isNotEmpty())
+        assertNull(Validate.personName(R.string.field_first_name, "Jan"))
+        assertNull(Validate.personName(R.string.field_last_name, "Nováková-Černá"))
+        assertNotNull(Validate.personName(R.string.field_first_name, ""))
+        assertNotNull(Validate.personName(R.string.field_first_name, "J"))
+        assertNotNull(Validate.personName(R.string.field_first_name, "Jan 123"))
+        // Hláška nese i název pole, aby obrazovka mohla vypsat „Jméno je povinné.“
+        assertEquals(
+            Validate.Problem(R.string.err_field_required, R.string.field_first_name),
+            Validate.personName(R.string.field_first_name, ""),
+        )
     }
 
     @Test
     fun `requiredChoice requires selected spinner value`() {
-        assertTrue(Validate.requiredChoice("Kategorie", "").isNotEmpty())
-        assertEquals("", Validate.requiredChoice("Kategorie", "sport"))
+        assertNotNull(Validate.requiredChoice(R.string.category_label, ""))
+        assertNull(Validate.requiredChoice(R.string.category_label, "sport"))
     }
 
     @Test
     fun `price rejects unrealistically high value`() {
-        assertTrue(Validate.price("100000001").isNotEmpty())
-        assertEquals("", Validate.price("100000000"))
+        assertNotNull(Validate.price("100000001"))
+        assertNull(Validate.price("100000000"))
     }
 
     @Test
     fun `title requires at least three characters`() {
-        assertTrue(Validate.title("ab").isNotEmpty())
-        assertEquals("", Validate.title("Stole"))
+        assertNotNull(Validate.title("ab"))
+        assertNull(Validate.title("Stole"))
     }
 
     @Test
     fun `description requires at least ten characters`() {
-        assertTrue(Validate.description("krátké").isNotEmpty())
-        assertEquals("", Validate.description("Dřevěný stůl v dobrém stavu."))
+        assertNotNull(Validate.description("krátké"))
+        assertNull(Validate.description("Dřevěný stůl v dobrém stavu."))
     }
 
     @Test
     fun `price accepts crowns with up to two decimals in range`() {
-        assertEquals("", Validate.price("1500"))
-        assertEquals("", Validate.price(" 42 "))
-        assertEquals("", Validate.price("1999,90"))
-        assertEquals("", Validate.price("1999.9"))
-        assertEquals("", Validate.price("0,01"))
-        assertEquals("", Validate.price("100 000 000,00"))
-        assertTrue(Validate.price("").isNotEmpty())
-        assertTrue(Validate.price("0").isNotEmpty())
-        assertTrue(Validate.price("0,00").isNotEmpty())
-        assertTrue(Validate.price("-5").isNotEmpty())
-        assertTrue(Validate.price("12.345").isNotEmpty())
-        assertTrue(Validate.price("1,230").isNotEmpty())
-        assertTrue(Validate.price("100000000,01").isNotEmpty())
-        assertTrue(Validate.price("abc").isNotEmpty())
+        assertNull(Validate.price("1500"))
+        assertNull(Validate.price(" 42 "))
+        assertNull(Validate.price("1999,90"))
+        assertNull(Validate.price("1999.9"))
+        assertNull(Validate.price("0,01"))
+        assertNull(Validate.price("100 000 000,00"))
+        assertNotNull(Validate.price(""))
+        assertNotNull(Validate.price("0"))
+        assertNotNull(Validate.price("0,00"))
+        assertNotNull(Validate.price("-5"))
+        assertNotNull(Validate.price("12.345"))
+        assertNotNull(Validate.price("1,230"))
+        assertNotNull(Validate.price("100000000,01"))
+        assertNotNull(Validate.price("abc"))
     }
 
     @Test
     fun `optionalPrice allows empty filter`() {
-        assertEquals("", Validate.optionalPrice(""))
-        assertEquals("", Validate.optionalPrice("1500,50"))
-        assertTrue(Validate.optionalPrice("1,234").isNotEmpty())
+        assertNull(Validate.optionalPrice(""))
+        assertNull(Validate.optionalPrice("1500,50"))
+        assertNotNull(Validate.optionalPrice("1,234"))
     }
 
     @Test
     fun `city requires two characters`() {
-        assertTrue(Validate.city("P").isNotEmpty())
-        assertEquals("", Validate.city("Praha"))
+        assertNotNull(Validate.city("P"))
+        assertNull(Validate.city("Praha"))
     }
 
     @Test
     fun `postalCode accepts both czech formats`() {
-        assertEquals("", Validate.postalCode("11000"))
-        assertEquals("", Validate.postalCode("110 00"))
-        assertTrue(Validate.postalCode("1100").isNotEmpty())
-        assertTrue(Validate.postalCode("").isNotEmpty())
+        assertNull(Validate.postalCode("11000"))
+        assertNull(Validate.postalCode("110 00"))
+        assertNotNull(Validate.postalCode("1100"))
+        assertNotNull(Validate.postalCode(""))
     }
 
     @Test
@@ -123,22 +131,22 @@ class ValidateTest {
 
     @Test
     fun `iban reports czech specific problems`() {
-        assertTrue(Validate.iban("").isNotEmpty())
-        assertTrue(Validate.iban("CZ6508").isNotEmpty())
-        assertTrue(Validate.iban("CZ6508000000192000145398").contains("součtem"))
-        assertEquals("", Validate.iban("CZ6508000000192000145399"))
+        assertNotNull(Validate.iban(""))
+        assertNotNull(Validate.iban("CZ6508"))
+        assertEquals(R.string.err_iban_checksum, Validate.iban("CZ6508000000192000145398")?.message)
+        assertNull(Validate.iban("CZ6508000000192000145399"))
         // obecný IBAN mimo CZ prochází stejným mod-97 jako web
-        assertEquals("", Validate.iban("DE89370400440532013000"))
+        assertNull(Validate.iban("DE89370400440532013000"))
     }
 
     @Test
     fun `dateOfBirth requires past date and age 15`() {
         val today = java.time.LocalDate.now()
-        assertTrue(Validate.dateOfBirth("").isNotEmpty())
-        assertTrue(Validate.dateOfBirth("ne-datum").isNotEmpty())
-        assertTrue(Validate.dateOfBirth(today.plusDays(1).toString()).isNotEmpty())
-        assertTrue(Validate.dateOfBirth(today.minusYears(10).toString()).isNotEmpty())
-        assertEquals("", Validate.dateOfBirth(today.minusYears(30).toString()))
-        assertEquals("", Validate.dateOfBirth("1990-05-05"))
+        assertNotNull(Validate.dateOfBirth(""))
+        assertNotNull(Validate.dateOfBirth("ne-datum"))
+        assertNotNull(Validate.dateOfBirth(today.plusDays(1).toString()))
+        assertNotNull(Validate.dateOfBirth(today.minusYears(10).toString()))
+        assertNull(Validate.dateOfBirth(today.minusYears(30).toString()))
+        assertNull(Validate.dateOfBirth("1990-05-05"))
     }
 }

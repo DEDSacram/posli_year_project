@@ -26,7 +26,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="Konverzace"
+            android:text="@string/chats"
             android:textColor="@color/navydeep"
             android:textSize="17sp"
             android:textStyle="bold"
@@ -42,7 +42,7 @@
             android:minHeight="38dp"
             android:paddingStart="10dp"
             android:paddingEnd="10dp"
-            android:text="Otevřít inzerát →"
+            android:text="@string/chat_open_listing_link"
             android:textSize="12sp"
             android:visibility="gone" />
     </LinearLayout>
@@ -97,7 +97,7 @@
             android:layout_gravity="center_horizontal"
             android:layout_marginBottom="4dp"
             android:minHeight="36dp"
-            android:text="Načíst starší zprávy"
+            android:text="@string/load_older_messages"
             android:textSize="12sp"
             android:visibility="gone" />
 

@@ -44,7 +44,7 @@ class ProfileActivity : AppCompatActivity() {
             this,
             client,
             reviewsBox,
-            "Zatím žádné viditelné recenze.",
+            getString(R.string.profile_no_reviews),
         ) { loadReviews() }
 
         findViewById<View>(R.id.btn_deals).setOnClickListener { DealsActivity.open(this) }
@@ -65,15 +65,15 @@ class ProfileActivity : AppCompatActivity() {
     }
 
     private fun loadProfile() {
-        client.api().user(sellerId).enqueue(object : Ui<JsonObject>(this, "Profil nenačten") {
+        client.api().user(sellerId).enqueue(object : Ui<JsonObject>(this, getString(R.string.error_profile_not_loaded)) {
             override fun ok(body: JsonObject) {
                 findViewById<TextView>(R.id.name).text = J.str(body, "displayName").ifEmpty { "#$sellerId" }
                 val created = J.str(body, "createdAt")
-                findViewById<TextView>(R.id.joined).text = "Na bazaru od ${Dates.day(created)}"
+                findViewById<TextView>(R.id.joined).text = getString(R.string.profile_member_since, Dates.day(created))
             }
 
             override fun httpError(response: Response<JsonObject>) {
-                findViewById<TextView>(R.id.name).text = "Profil nenačten"
+                findViewById<TextView>(R.id.name).text = getString(R.string.error_profile_not_loaded)
             }
         })
     }
@@ -107,13 +107,13 @@ class ProfileActivity : AppCompatActivity() {
                 ).apply { marginEnd = dp(4) }
                 row.addView(chip)
             }
-            if (J.bool(b, "trader")) addChip("Obchodník", R.drawable.bg_chip_navy, R.color.white)
-            else addChip("Soukromník", R.drawable.bg_chip_gray, R.color.text_primary)
-            if (J.bool(b, "verifiedTrader")) addChip("✓ Ověřený obchodník", R.drawable.bg_chip_navy, R.color.white)
-            if (J.bool(b, "trustedSeller")) addChip("Důvěryhodný prodejce", R.drawable.bg_chip_gold, R.color.white)
-            if (J.bool(b, "highlyRated")) addChip("Vysoké hodnocení", R.drawable.bg_chip_gold, R.color.white)
-            if (J.bool(b, "experienced")) addChip("Zkušený prodejce", R.drawable.bg_chip_gold, R.color.white)
-            if (J.bool(b, "cleanRecord")) addChip("Bez stížností", R.drawable.bg_chip_green, R.color.white)
+            if (J.bool(b, "trader")) addChip(getString(R.string.seller_type_trader), R.drawable.bg_chip_navy, R.color.white)
+            else addChip(getString(R.string.seller_type_private), R.drawable.bg_chip_gray, R.color.text_primary)
+            if (J.bool(b, "verifiedTrader")) addChip(getString(R.string.badge_verified_trader), R.drawable.bg_chip_navy, R.color.white)
+            if (J.bool(b, "trustedSeller")) addChip(getString(R.string.badge_trusted_seller), R.drawable.bg_chip_gold, R.color.white)
+            if (J.bool(b, "highlyRated")) addChip(getString(R.string.badge_high_rating), R.drawable.bg_chip_gold, R.color.white)
+            if (J.bool(b, "experienced")) addChip(getString(R.string.badge_experienced), R.drawable.bg_chip_gold, R.color.white)
+            if (J.bool(b, "cleanRecord")) addChip(getString(R.string.badge_no_complaints), R.drawable.bg_chip_green, R.color.white)
             scroll.visibility = if (row.childCount > 0) View.VISIBLE else View.GONE
         }
     }
@@ -139,9 +139,9 @@ class ProfileActivity : AppCompatActivity() {
         ownerBox.visibility = if (isOwner) View.VISIBLE else View.GONE
         if (isOwner) {
             val text = if (ratingCount > 0) {
-                "Vaše hodnocení: ${SellerInfoCache.stars(ratingAverage)} (${ratingCount}×)"
+                getString(R.string.profile_your_rating, SellerInfoCache.stars(ratingAverage), ratingCount)
             } else {
-                "Vaše hodnocení: zatím bez hodnocení"
+                getString(R.string.profile_your_rating_none)
             }
             findViewById<TextView>(R.id.owner_rating).text = text
         }

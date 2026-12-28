@@ -4,8 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
-import cz.bazar.android.api.BazarClient
 import com.google.gson.JsonObject
+import cz.bazar.android.R
+import cz.bazar.android.api.BazarClient
 
 /**
  * Oblíbené sjednocené pro hosta (lokální SharedPreferences) i přihlášeného
@@ -107,13 +108,13 @@ object Favorites {
                     notifyChanged(context)
                     main.post { onDone(!currentlyFavorite) }
                 } else {
-                    val msg = J.errMsg(response, "Akce selhala")
+                    val msg = J.errMsg(response, context.getString(R.string.error_action_failed))
                     main.post { onError(msg) }
                 }
             }
 
             override fun onFailure(call: retrofit2.Call<JsonObject>, t: Throwable) {
-                main.post { onError("Síťová chyba: ${t.message}") }
+                main.post { onError(context.getString(R.string.error_network, t.message)) }
             }
         })
     }

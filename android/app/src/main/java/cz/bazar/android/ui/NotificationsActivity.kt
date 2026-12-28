@@ -53,7 +53,7 @@ class NotificationsActivity : AppCompatActivity() {
 
         findViewById<MaterialButton>(R.id.read_all).setOnClickListener {
             client.api().markAllNotificationsRead().enqueue(
-                object : Ui<JsonObject>(this, "Označení selhalo") {
+                object : Ui<JsonObject>(this, getString(R.string.error_mark_read)) {
                     override fun ok(body: JsonObject) {
                         Toast.makeText(
                             this@NotificationsActivity,
@@ -82,7 +82,7 @@ class NotificationsActivity : AppCompatActivity() {
                     val body = response.body()
                     if (!response.isSuccessful || body == null) {
                         list.removeAllViews()
-                        empty.text = J.errMsg(response, "Upozornění se nenačetla")
+                        empty.text = J.errMsg(response, getString(R.string.notifications_error_load))
                         empty.visibility = View.VISIBLE
                         return@runOnUiThread
                     }
@@ -95,7 +95,7 @@ class NotificationsActivity : AppCompatActivity() {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     progress.visibility = View.GONE
                     list.removeAllViews()
-                    empty.text = "Síťová chyba: ${t.message}"
+                    empty.text = getString(R.string.error_network, t.message)
                     empty.visibility = View.VISIBLE
                 }
             }
@@ -133,7 +133,7 @@ class NotificationsActivity : AppCompatActivity() {
             }
             val title = Widgets.tv(
                 this,
-                (if (isUnread) "● " else "○ ") + J.str(n, "title").ifEmpty { "Zlevnění inzerátu" },
+                (if (isUnread) "● " else "○ ") + J.str(n, "title").ifEmpty { getString(R.string.price_drop_title) },
                 14f,
                 R.color.text_primary,
                 isUnread,
@@ -142,7 +142,7 @@ class NotificationsActivity : AppCompatActivity() {
             val old = J.dec(n, "oldPriceCzk")
             val new = J.dec(n, "newPriceCzk")
             val subtitle = if (old != null && new != null && old.signum() > 0 && new.signum() > 0) {
-                "Cena klesla z ${J.price(old)} na ${J.price(new)}"
+                getString(R.string.price_drop_text, J.price(old), J.price(new))
             } else ""
             if (subtitle.isNotEmpty()) {
                 card.addView(Widgets.tv(this, subtitle, 12f, R.color.text_muted).apply {

@@ -22,7 +22,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Uložené inzeráty"
+                android:text="@string/saved_listings"
                 android:textColor="@color/navydeep"
                 android:textSize="24sp"
                 android:textStyle="bold" />
@@ -32,7 +32,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:padding="8dp"
-                android:text="Odebrat vše"
+                android:text="@string/fav_remove_all"
                 android:textColor="@color/text_muted"
                 android:textSize="13sp"
                 android:visibility="gone" />
@@ -62,7 +62,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:text="Načítám…"
+            android:text="@string/loading"
             android:textColor="@color/text_muted"
             android:visibility="gone" />
 
@@ -90,7 +90,7 @@
                 android:layout_marginTop="4dp"
                 android:paddingTop="2dp"
                 android:paddingBottom="2dp"
-                android:text="Odebrat nedostupné"
+                android:text="@string/fav_remove_unavailable"
                 android:textColor="@color/navy"
                 android:textSize="13sp"
                 android:textStyle="bold" />
@@ -117,7 +117,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:text="Zatím tu nic nemáte"
+                android:text="@string/fav_empty_title"
                 android:textColor="@color/text_primary"
                 android:textSize="17sp"
                 android:textStyle="bold" />
@@ -128,7 +128,7 @@
                 android:layout_marginTop="4dp"
                 android:layout_marginBottom="12dp"
                 android:gravity="center"
-                android:text="U inzerátu klikněte na „Přidat do oblíbených“ a najdete ho tady."
+                android:text="@string/fav_empty_text"
                 android:textColor="@color/text_muted"
                 android:textSize="13sp" />
 
@@ -137,7 +137,7 @@
                 style="@style/Bazar.Button.Navy"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Procházet inzeráty" />
+                android:text="@string/browse_listings" />
         </LinearLayout>
 
         <LinearLayout
@@ -151,7 +151,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:text="Žádný z uložených inzerátů už není dostupný."
+            android:text="@string/fav_all_unavailable"
             android:textColor="@color/text_muted"
             android:textSize="14sp"
             android:visibility="gone" />

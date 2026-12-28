@@ -74,7 +74,7 @@ class AccountActivity : AppCompatActivity() {
     private val pickDocument = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             pickedDocUri = uri
-            docPicked.text = "Vybrán soubor: ${displayName(uri)}"
+            docPicked.text = getString(R.string.account_file_selected, displayName(uri))
             uploadDoc.isEnabled = true
             showError("")
         }
@@ -87,9 +87,9 @@ class AccountActivity : AppCompatActivity() {
         if (uri != null && bytes != null) {
             try {
                 contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                showMessage("Export uložen.")
+                showMessage(getString(R.string.account_export_saved))
             } catch (e: Exception) {
-                showError("Export se nepodařilo uložit: ${e.message}")
+                showError(getString(R.string.error_export_save, e.message))
             }
         }
     }
@@ -124,7 +124,7 @@ class AccountActivity : AppCompatActivity() {
             return
         }
 
-        sellerType.adapter = Widgets.spinnerAdapter(this, listOf("Soukromník", "Obchodník"))
+        sellerType.adapter = Widgets.spinnerAdapter(this, listOf(getString(R.string.seller_type_private), getString(R.string.seller_type_trader)))
         sellerType.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
                 verificationBox.visibility = if (position == 1) View.VISIBLE else View.GONE
@@ -133,7 +133,7 @@ class AccountActivity : AppCompatActivity() {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
         }
 
-        consentPurpose.adapter = Widgets.spinnerAdapter(this, Catalog.CONSENT_PURPOSES.map { it.second.first })
+        consentPurpose.adapter = Widgets.spinnerAdapter(this, Catalog.CONSENT_PURPOSES.map { getString(it.label) })
 
         findViewById<View>(R.id.btn_deals).setOnClickListener { DealsActivity.open(this) }
         findViewById<View>(R.id.save_profile).setOnClickListener { saveProfile() }
@@ -154,7 +154,7 @@ class AccountActivity : AppCompatActivity() {
         savedInstanceState?.let { state ->
             BundleCompat.getParcelable(state, STATE_DOC_URI, Uri::class.java)?.let { uri ->
                 pickedDocUri = uri
-                docPicked.text = "Vybrán soubor: ${displayName(uri)}"
+                docPicked.text = getString(R.string.account_file_selected, displayName(uri))
                 uploadDoc.isEnabled = true
             }
         }
@@ -223,7 +223,7 @@ class AccountActivity : AppCompatActivity() {
 
             override fun onFailure(call: Call<JsonObject>, t: Throwable) {
                 runOnUiThread {
-                    if (!isFinishing && !isDestroyed) showError("Síťová chyba: ${t.message}")
+                    if (!isFinishing && !isDestroyed) showError(getString(R.string.error_network, t.message))
                 }
             }
         })
@@ -239,11 +239,11 @@ class AccountActivity : AppCompatActivity() {
                 if (!response.isSuccessful || o == null) return
                 val reportable = J.bool(o, "isReportable")
                 view.text = buildString {
-                    append("Prodeje letos: ").append(J.lng(o, "salesCount"))
-                    append(" · obrat: ").append(J.price(J.dec(o, "totalAmountCzk"))).append(" · ")
+                    append(getString(R.string.account_sales_this_year)).append(J.lng(o, "salesCount"))
+                    append(getString(R.string.account_turnover_sep)).append(J.price(J.dec(o, "totalAmountCzk"))).append(" · ")
                     append(
-                        if (reportable) "reportovatelné pro úřady (30+ prodejů nebo 2 000 €)"
-                        else "pod prahem hlášení",
+                        if (reportable) getString(R.string.account_dac7_reportable)
+                        else getString(R.string.account_dac7_below),
                     )
                 }
                 view.setTextColor(ContextCompat.getColor(this@AccountActivity, if (reportable) R.color.brand else R.color.green_dark))
@@ -261,13 +261,13 @@ class AccountActivity : AppCompatActivity() {
                 val hasDoc = J.bool(o, "hasDocument")
                 val status = J.str(o, "status")
                 val text = when {
-                    !hasDoc -> "Zatím nemáte nahraný žádný doklad. Pro ověření nahrajte obrázek nebo PDF."
-                    status == "verified" -> "Administrátor váš doklad potvrdil — u profilu máte odznak „Ověřený obchodník“."
-                    status == "rejected" -> "Administrátor doklad odmítl. Nahrajte ho prosím znovu."
-                    else -> "Doklad čeká na posouzení administrátorem. Prodejovat můžete i bez potvrzení."
+                    !hasDoc -> getString(R.string.account_verif_none)
+                    status == "verified" -> getString(R.string.account_verif_verified)
+                    status == "rejected" -> getString(R.string.account_verif_rejected)
+                    else -> getString(R.string.account_verif_pending)
                 }
                 val note = J.str(o, "note")
-                verificationView.text = if (note.isBlank()) text else "$text — poznámka: $note"
+                verificationView.text = if (note.isBlank()) text else getString(R.string.account_verif_with_note, text, note)
                 val bg = when {
                     hasDoc && status == "verified" -> R.drawable.bg_box_green_bg to R.color.green_dark
                     hasDoc && status == "rejected" -> R.drawable.bg_box_amber_bg to R.color.amber_dark
@@ -275,7 +275,7 @@ class AccountActivity : AppCompatActivity() {
                 }
                 verificationView.setBackgroundResource(bg.first)
                 verificationView.setTextColor(ContextCompat.getColor(this@AccountActivity, bg.second))
-                uploadDoc.text = if (hasDoc) "Nahrát nový doklad" else "Nahrát doklad"
+                uploadDoc.text = if (hasDoc) getString(R.string.account_upload_new_document) else getString(R.string.upload_document)
             }
 
             override fun onFailure(call: Call<JsonObject>, t: Throwable) = Unit
@@ -325,18 +325,18 @@ class AccountActivity : AppCompatActivity() {
         val zip = text(R.id.zip)
         val country = text(R.id.country).ifEmpty { "CZ" }
         val iban = text(R.id.iban)
-        val error = listOf(
-            Validate.personName("Jméno", first),
-            Validate.personName("Příjmení", last),
+        val error = listOfNotNull(
+            Validate.personName(R.string.field_first_name, first),
+            Validate.personName(R.string.field_last_name, last),
             Validate.dateOfBirth(dob),
-            if (street.isEmpty()) "Ulice je povinná." else "",
+            if (street.isEmpty()) Validate.Problem(R.string.error_street_required) else null,
             Validate.city(city),
             Validate.postalCode(zip),
-            if (country.isEmpty()) "Země je povinná." else "",
+            if (country.isEmpty()) Validate.Problem(R.string.error_country_required) else null,
             Validate.iban(iban),
-        ).firstOrNull { it.isNotEmpty() }
+        ).firstOrNull()
         if (error != null) {
-            showError(error)
+            showError(error.text(this))
             return
         }
         val body = LinkedHashMap<String, Any?>()
@@ -363,12 +363,12 @@ class AccountActivity : AppCompatActivity() {
                     save.isEnabled = true
                     val saved = response.body()
                     if (response.isSuccessful && saved != null) {
-                        showMessage("Daňový profil uložen.")
+                        showMessage(getString(R.string.account_tax_profile_saved))
                         verificationBox.visibility = if (sellerType.selectedItemPosition == 1) View.VISIBLE else View.GONE
                         loadDac7Status()
                         loadVerification()
                     } else {
-                        showError(J.errMsg(response, "Uložení selhalo"))
+                        showError(J.errMsg(response, getString(R.string.error_save_failed)))
                     }
                 }
             }
@@ -377,7 +377,7 @@ class AccountActivity : AppCompatActivity() {
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     save.isEnabled = true
-                    showError("Síťová chyba: ${t.message}")
+                    showError(getString(R.string.error_network, t.message))
                 }
             }
         })
@@ -407,7 +407,7 @@ class AccountActivity : AppCompatActivity() {
                 }
                 val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
                 if (bytes == null) {
-                    runOnUiThread { uploadFailed("Čtení souboru selhalo.") }
+                    runOnUiThread { uploadFailed(getString(R.string.error_file_read)) }
                     return@Thread
                 }
                 if (bytes.size > 5 * 1024 * 1024) {
@@ -427,23 +427,23 @@ class AccountActivity : AppCompatActivity() {
                                 val body = response.body()
                                 if (response.isSuccessful && body != null) {
                                     pickedDocUri = null
-                                    docPicked.text = "Nebyl vybrán žádný soubor."
+                                    docPicked.text = getString(R.string.no_file_selected)
                                     uploadDoc.isEnabled = false
                                     showMessage(getString(R.string.document_uploaded))
                                     loadVerification()
                                 } else {
-                                    uploadFailed(J.errMsg(response, "Nahrání selhalo"))
+                                    uploadFailed(J.errMsg(response, getString(R.string.error_upload)))
                                 }
                             }
                         }
 
                         override fun onFailure(call: Call<JsonObject>, t: Throwable) {
-                            runOnUiThread { uploadFailed("Síťová chyba: ${t.message}") }
+                            runOnUiThread { uploadFailed(getString(R.string.error_network, t.message)) }
                         }
                     })
                 }
             } catch (e: Exception) {
-                runOnUiThread { uploadFailed("Čtení souboru selhalo: ${e.message}") }
+                runOnUiThread { uploadFailed(getString(R.string.error_file_read_detail, e.message)) }
             }
         }.start()
     }
@@ -459,14 +459,14 @@ class AccountActivity : AppCompatActivity() {
         if (mineLoading) return
         mineLoading = true
         mineMore.isEnabled = false
-        mineMore.text = "Načítám…"
+        mineMore.text = getString(R.string.loading)
         client.api().myListings(cursor, 50).enqueue(object : Callback<JsonObject> {
             override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     mineLoading = false
                     mineMore.isEnabled = true
-                    mineMore.text = "Načíst další inzeráty"
+                    mineMore.text = getString(R.string.load_more_listings)
                     val body = response.body()
                     if (!response.isSuccessful || body == null) {
                         if (!append) renderMine()
@@ -490,7 +490,7 @@ class AccountActivity : AppCompatActivity() {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     mineLoading = false
                     mineMore.isEnabled = true
-                    mineMore.text = "Načíst další inzeráty"
+                    mineMore.text = getString(R.string.load_more_listings)
                 }
             }
         })
@@ -505,8 +505,8 @@ class AccountActivity : AppCompatActivity() {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(0, dp(6), 0, dp(2))
             }
-            row.addView(Widgets.tv(this, "Zatím žádné. ", 13f, R.color.text_muted))
-            row.addView(Widgets.tv(this, "Prodat", 13f, R.color.brand, true).apply {
+            row.addView(Widgets.tv(this, getString(R.string.account_listings_empty), 13f, R.color.text_muted))
+            row.addView(Widgets.tv(this, getString(R.string.tab_sell), 13f, R.color.brand, true).apply {
                 setPadding(dp(4), dp(4), dp(4), dp(4))
                 setOnClickListener { MainActivity.openTab(this@AccountActivity, R.id.tab_sell) }
             })
@@ -534,11 +534,11 @@ class AccountActivity : AppCompatActivity() {
             row.addView(link, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
 
             if (active) {
-                val edit = Widgets.tv(this, "Upravit", 13f, R.color.navy, true).apply {
+                val edit = Widgets.tv(this, getString(R.string.edit), 13f, R.color.navy, true).apply {
                     setPadding(dp(8), dp(4), dp(8), dp(4))
                     setOnClickListener { EditActivity.open(this@AccountActivity, id) }
                 }
-                val delete = Widgets.tv(this, "Smazat", 13f, R.color.brand).apply {
+                val delete = Widgets.tv(this, getString(R.string.delete), 13f, R.color.brand).apply {
                     setPadding(dp(8), dp(4), dp(2), dp(4))
                     setOnClickListener { confirmDeleteListing(l) }
                 }
@@ -547,7 +547,7 @@ class AccountActivity : AppCompatActivity() {
             } else {
                 val badge = Widgets.badge(
                     this,
-                    Catalog.listingStatusLabel(J.str(l, "status")),
+                    Catalog.listingStatusLabel(this, J.str(l, "status")),
                     R.drawable.bg_chip_gray_soft,
                     R.color.text_primary,
                 )
@@ -568,9 +568,9 @@ class AccountActivity : AppCompatActivity() {
         val id = J.lng(l, "id")
         val title = J.str(l, "title")
         com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-            .setTitle("Opravdu smazat inzerát „$title“?")
-            .setMessage("Inzerát zmizí z katalogu. Tuto akci nelze vrátit.")
-            .setPositiveButton("Smazat inzerát") { _, _ ->
+            .setTitle(getString(R.string.confirm_delete_listing_named, title))
+            .setMessage(getString(R.string.delete_listing_warning))
+            .setPositiveButton(getString(R.string.delete_listing)) { _, _ ->
                 showError("")
                 client.api().deleteListing(id).enqueue(object : Callback<JsonObject> {
                     override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
@@ -579,20 +579,20 @@ class AccountActivity : AppCompatActivity() {
                             val body = response.body()
                             if (response.isSuccessful && body != null) {
                                 mine.removeAll { J.lng(it, "id") == id }
-                                showMessage("Inzerát byl smazán.")
+                                showMessage(getString(R.string.listing_deleted))
                                 renderMine()
-                            } else showError(J.errMsg(response, "Smazání selhalo"))
+                            } else showError(J.errMsg(response, getString(R.string.error_delete_failed)))
                         }
                     }
 
                     override fun onFailure(call: Call<JsonObject>, t: Throwable) {
                         runOnUiThread {
-                            if (!isFinishing && !isDestroyed) showError("Síťová chyba: ${t.message}")
+                            if (!isFinishing && !isDestroyed) showError(getString(R.string.error_network, t.message))
                         }
                     }
                 })
             }
-            .setNegativeButton("Zrušit", null)
+            .setNegativeButton(getString(R.string.cancel), null)
             .show()
     }
 
@@ -601,14 +601,14 @@ class AccountActivity : AppCompatActivity() {
     private fun loadFavoritesSummary() {
         Favorites.loadIds(this, client) { ids ->
             if (isFinishing || isDestroyed) return@loadIds
-            favoritesTitle.text = if (ids.isNotEmpty()) "Uložené inzeráty (${ids.size})" else "Uložené inzeráty"
+            favoritesTitle.text = if (ids.isNotEmpty()) getString(R.string.saved_listings_count, ids.size) else getString(R.string.saved_listings)
             if (ids.isEmpty()) {
-                favoritesSummary.text = "Zatím žádné. U inzerátu klikněte na „Přidat do oblíbených“."
+                favoritesSummary.text = getString(R.string.saved_listings_empty)
                 favoritesSummary.visibility = View.VISIBLE
                 showFavorites.visibility = View.GONE
             } else {
                 favoritesSummary.visibility = View.GONE
-                showFavorites.text = "♡ Zobrazit uložené (${ids.size})"
+                showFavorites.text = getString(R.string.account_show_saved_count, ids.size)
                 showFavorites.visibility = View.VISIBLE
             }
         }
@@ -635,7 +635,7 @@ class AccountActivity : AppCompatActivity() {
         consentsList.removeAllViews()
         val dp = { v: Int -> Widgets.dp(this, v) }
         if (consents.isEmpty()) {
-            consentsList.addView(Widgets.tv(this, "Zatím jste webu neudělili žádná oprávnění.", 13f, R.color.text_muted).apply {
+            consentsList.addView(Widgets.tv(this, getString(R.string.account_consents_empty), 13f, R.color.text_muted).apply {
                 setPadding(0, dp(4), 0, dp(4))
             })
             return
@@ -655,8 +655,8 @@ class AccountActivity : AppCompatActivity() {
                 ).apply { bottomMargin = dp(6) }
             }
             val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            left.addView(Widgets.tv(this, Catalog.consentLabel(purpose), 14f, R.color.text_primary, true))
-            val desc = Catalog.consentDescription(purpose) + if (created.isNotBlank()) " · ${Dates.dateTime(created)}" else ""
+            left.addView(Widgets.tv(this, Catalog.consentLabel(this, purpose), 14f, R.color.text_primary, true))
+            val desc = Catalog.consentDescription(this, purpose) + if (created.isNotBlank()) " · ${Dates.dateTime(created)}" else ""
             left.addView(Widgets.tv(this, desc, 11f, R.color.text_muted).apply {
                 setPadding(0, dp(2), 0, 0)
             })
@@ -664,9 +664,9 @@ class AccountActivity : AppCompatActivity() {
                 marginEnd = dp(8)
             })
             val badge = if (granted) {
-                Widgets.badge(this, "Povoleno", R.drawable.bg_chip_green_soft, R.color.green_dark)
+                Widgets.badge(this, getString(R.string.consent_granted), R.drawable.bg_chip_green_soft, R.color.green_dark)
             } else {
-                Widgets.badge(this, "Odmítnuto", R.drawable.bg_chip_gray_soft, R.color.text_muted)
+                Widgets.badge(this, getString(R.string.consent_denied), R.drawable.bg_chip_gray_soft, R.color.text_muted)
             }
             row.addView(badge)
             consentsList.addView(row)
@@ -677,13 +677,13 @@ class AccountActivity : AppCompatActivity() {
         showError("")
         msg.visibility = View.GONE
         val idx = consentPurpose.selectedItemPosition.coerceIn(0, Catalog.CONSENT_PURPOSES.lastIndex)
-        val purpose = Catalog.CONSENT_PURPOSES[idx].first
+        val purpose = Catalog.CONSENT_PURPOSES[idx].code
         val granted = consentGranted.isChecked
         callApi(
             client.api().consent(mapOf("purpose" to purpose, "granted" to granted)),
-            "Uložení souhlasu selhalo",
+            getString(R.string.error_consent_save),
         ) {
-            showMessage("Oprávnění evidováno.")
+            showMessage(getString(R.string.consent_saved))
             loadConsents()
         }
     }
@@ -697,7 +697,7 @@ class AccountActivity : AppCompatActivity() {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     val body = response.body()
                     if (!response.isSuccessful || body == null) {
-                        showError(J.errMsg(response, "Export selhal"))
+                        showError(J.errMsg(response, getString(R.string.error_export_failed)))
                         return@runOnUiThread
                     }
                     val pretty = GsonBuilder().setPrettyPrinting().create().toJson(body)
@@ -706,14 +706,14 @@ class AccountActivity : AppCompatActivity() {
                         createExport.launch("moje-data.json")
                     } catch (e: Exception) {
                         PendingFile.clear(this@AccountActivity, PENDING_EXPORT)
-                        showError("Export se nepodařilo spustit: ${e.message}")
+                        showError(getString(R.string.error_export_start, e.message))
                     }
                 }
             }
 
             override fun onFailure(call: Call<JsonObject>, t: Throwable) {
                 runOnUiThread {
-                    if (!isFinishing && !isDestroyed) showError("Síťová chyba: ${t.message}")
+                    if (!isFinishing && !isDestroyed) showError(getString(R.string.error_network, t.message))
                 }
             }
         })
@@ -721,9 +721,9 @@ class AccountActivity : AppCompatActivity() {
 
     private fun confirmDeleteAccount() {
         com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-            .setTitle("Opravdu smazat účet?")
-            .setMessage("Účet bude deaktivován a e-mail anonymizován. Daňový profil zůstává uchován ze zákona (DAC7).")
-            .setPositiveButton("Smazat účet") { _, _ ->
+            .setTitle(getString(R.string.confirm_delete_account_title))
+            .setMessage(getString(R.string.confirm_delete_account_text))
+            .setPositiveButton(getString(R.string.delete_account)) { _, _ ->
                 showError("")
                 client.api().deleteMe().enqueue(object : Callback<JsonObject> {
                     override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
@@ -733,18 +733,18 @@ class AccountActivity : AppCompatActivity() {
                             if (response.isSuccessful && body != null) {
                                 client.clearAuth()
                                 MainActivity.openHome(this@AccountActivity)
-                            } else showError(J.errMsg(response, "Smazání účtu selhalo"))
+                            } else showError(J.errMsg(response, getString(R.string.error_delete_account)))
                         }
                     }
 
                     override fun onFailure(call: Call<JsonObject>, t: Throwable) {
                         runOnUiThread {
-                            if (!isFinishing && !isDestroyed) showError("Síťová chyba: ${t.message}")
+                            if (!isFinishing && !isDestroyed) showError(getString(R.string.error_network, t.message))
                         }
                     }
                 })
             }
-            .setNegativeButton("Zrušit", null)
+            .setNegativeButton(getString(R.string.cancel), null)
             .show()
     }
 

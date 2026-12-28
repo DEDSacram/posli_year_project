@@ -114,7 +114,7 @@ class MoreFragment : Fragment() {
             client.setBaseUrl(serverUrl.text.toString())
             client = BazarClient.get(requireContext())
             serverUrl.setText(client.baseUrl())
-            Toast.makeText(requireContext(), "Uloženo: ${client.baseUrl()}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(requireContext(), getString(R.string.more_server_saved, client.baseUrl()), Toast.LENGTH_SHORT).show()
             refresh()
         }
 
@@ -140,7 +140,7 @@ class MoreFragment : Fragment() {
             return
         }
         alertsEmpty.visibility = View.VISIBLE
-        alertsEmpty.text = "Načítám…"
+        alertsEmpty.text = getString(R.string.loading)
         btnAdmin.visibility = if (client.isAdmin()) View.VISIBLE else View.GONE
         dividerAdmin.visibility = if (client.isAdmin()) View.VISIBLE else View.GONE
         loadProfile()
@@ -156,14 +156,14 @@ class MoreFragment : Fragment() {
                     if (!isAdded) return@runOnUiThread
                     val body = response.body()
                     if (response.isSuccessful && body != null) {
-                        val name = J.str(body, "displayName").ifEmpty { "Můj účet" }
+                        val name = J.str(body, "displayName").ifEmpty { getString(R.string.account) }
                         userName.text = name
                         avatar.text = name.trim().take(1).uppercase().ifEmpty { "?" }
-                        userSubtitle.text = "Přihlášen · účet #$id"
+                        userSubtitle.text = getString(R.string.logged_in_as, id)
                     } else {
-                        userName.text = "Můj účet"
+                        userName.text = getString(R.string.account)
                         avatar.text = "?"
-                        userSubtitle.text = "Přihlášen · účet #$id"
+                        userSubtitle.text = getString(R.string.logged_in_as, id)
                     }
                 }
             }
@@ -189,7 +189,7 @@ class MoreFragment : Fragment() {
                     val old = J.dec(n, "oldPriceCzk")
                     val new = J.dec(n, "newPriceCzk")
                     val subtitle = if (old != null && new != null && old.signum() > 0 && new.signum() > 0) {
-                        "Cena klesla z ${J.price(old)} na ${J.price(new)}"
+                        getString(R.string.price_drop_text, J.price(old), J.price(new))
                     } else {
                         ""
                     }
@@ -197,7 +197,7 @@ class MoreFragment : Fragment() {
                         AlertRow(
                             kind = "notification",
                             id = J.lng(n, "id"),
-                            title = J.str(n, "title").ifEmpty { "Zlevnění inzerátu" },
+                            title = J.str(n, "title").ifEmpty { getString(R.string.price_drop_title) },
                             subtitle = subtitle,
                             listingId = J.lng(n, "listingId"),
                             convId = -1L,
@@ -211,7 +211,7 @@ class MoreFragment : Fragment() {
                     val convId = J.lng(s, "conversationId")
                     if (J.lng(last, "id") <= Alerts.seenMessageId(requireContext(), myId, convId)) continue
                     unreadChats++
-                    val listing = J.str(s, "listingTitle").ifEmpty { "inzerát #${J.lng(s, "listingId")}" }
+                    val listing = J.str(s, "listingTitle").ifEmpty { getString(R.string.listing_n_lower, J.lng(s, "listingId")) }
                     val preview = J.str(last, "bodyText").take(60)
                     rows.add(
                         AlertRow(
@@ -258,10 +258,10 @@ class MoreFragment : Fragment() {
         val unreadNotifications = alertRows.count { it.kind == "notification" }
         val unreadChats = alertRows.count { it.kind == "chat" }
         lastCounts = AlertCounts(unreadNotifications, unreadChats)
-        alertsTitle.text = if (alertRows.isNotEmpty()) "Upozornění (${alertRows.size})" else "Upozornění"
+        alertsTitle.text = if (alertRows.isNotEmpty()) getString(R.string.notifications_with_count, alertRows.size) else getString(R.string.notifications)
         btnReadAll.visibility = if (unreadNotifications > 0) View.VISIBLE else View.GONE
         alertsEmpty.visibility = if (alertRows.isEmpty()) View.VISIBLE else View.GONE
-        alertsEmpty.text = "Žádná nová oznámení."
+        alertsEmpty.text = getString(R.string.no_new_notifications)
         alertsList.removeAllViews()
         for (row in alertRows) {
             val item = LinearLayout(requireContext()).apply {
@@ -300,7 +300,7 @@ class MoreFragment : Fragment() {
     }
 
     private fun markAllNotificationsRead() {
-        client.api().markAllNotificationsRead().enqueue(object : Ui<JsonObject>(requireActivity(), "Označení selhalo") {
+        client.api().markAllNotificationsRead().enqueue(object : Ui<JsonObject>(requireActivity(), getString(R.string.error_mark_read)) {
             override fun ok(body: JsonObject) {
                 val marked = J.integer(body, "marked")
                 Toast.makeText(requireContext(), getString(R.string.marked_read, marked), Toast.LENGTH_SHORT).show()
@@ -335,6 +335,6 @@ class MoreFragment : Fragment() {
         if (!::btnChats.isInitialized) return
         val loggedIn = client.isLoggedIn()
         val chats = if (loggedIn) counts.chats else 0
-        btnChats.text = if (chats > 0) "✉️ Zprávy ($chats nové)" else "✉️ Zprávy"
+        btnChats.text = if (chats > 0) getString(R.string.more_messages_count, chats) else getString(R.string.more_messages)
     }
 }

@@ -63,19 +63,19 @@ class PhotoStrip(
         val errors = ArrayList<String>()
         for (uri in uris) {
             if (existingCount() + items.size >= Photos.MAX_PHOTOS) {
-                errors.add("Lze přidat nejvýš ${Photos.MAX_PHOTOS} fotek.")
+                errors.add(activity.getString(R.string.photos_max, Photos.MAX_PHOTOS))
                 break
             }
             val rawMime = activity.contentResolver.getType(uri).orEmpty().lowercase()
             val name = displayName(uri) ?: "fotka"
             val mime = if (rawMime in ALLOWED) rawMime else sniffImage(uri)
             if (mime !in ALLOWED) {
-                errors.add("\"$name\": povolen je pouze JPEG, PNG nebo WebP.")
+                errors.add(activity.getString(R.string.photo_bad_type, name))
                 continue
             }
             val size = Files.uriSize(activity.contentResolver, uri) ?: 0L
             if (size > ImageCompressor.MAX_INPUT_BYTES) {
-                errors.add("\"$name\": soubor je větší než 25 MB.")
+                errors.add(activity.getString(R.string.photo_too_big_named, name))
                 continue
             }
             items.add(uri)
@@ -97,7 +97,7 @@ class PhotoStrip(
 
     private fun render() {
         val dp = { v: Int -> Widgets.dp(activity, v) }
-        title.text = if (items.isEmpty()) "Fotky" else "Fotky (${items.size}/${Photos.MAX_PHOTOS}, první je hlavní)"
+        title.text = if (items.isEmpty()) activity.getString(R.string.photos_title) else activity.getString(R.string.photos_strip_title, items.size, Photos.MAX_PHOTOS)
         row.removeAllViews()
 
         items.forEachIndexed { index, uri ->
@@ -123,14 +123,14 @@ class PhotoStrip(
                     FrameLayout.LayoutParams.WRAP_CONTENT,
                 ).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) }
                 scaleType = ImageView.ScaleType.CENTER_CROP
-                contentDescription = "Fotka ${index + 1}"
+                contentDescription = activity.getString(R.string.photo_n, index + 1)
             }
             ImageLoader.loadLocal(activity, image, uri)
             preview.addView(image)
 
             if (index == 0) {
                 preview.addView(TextView(activity).apply {
-                    text = "HLAVNÍ"
+                    text = activity.getString(R.string.photo_main)
                     textSize = 8.5f
                     setTextColor(ContextCompat.getColor(activity, R.color.white))
                     setTypeface(typeface, android.graphics.Typeface.BOLD)
@@ -152,7 +152,7 @@ class PhotoStrip(
                 layoutParams = FrameLayout.LayoutParams(dp(20), dp(20), Gravity.TOP or Gravity.END).apply {
                     setMargins(0, dp(3), dp(3), 0)
                 }
-                contentDescription = "Odebrat fotku ${index + 1}"
+                contentDescription = activity.getString(R.string.photo_remove_n, index + 1)
                 setOnClickListener {
                     items.removeAt(index)
                     render()
@@ -210,7 +210,7 @@ class PhotoStrip(
                 setTextColor(ContextCompat.getColor(activity, R.color.text_muted))
             })
             tile.addView(TextView(activity).apply {
-                text = "Přidat fotky"
+                text = activity.getString(R.string.photos_add)
                 textSize = 10.5f
                 gravity = Gravity.CENTER
                 setTextColor(ContextCompat.getColor(activity, R.color.text_muted))

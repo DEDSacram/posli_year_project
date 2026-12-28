@@ -9,7 +9,7 @@
         android:id="@+id/photos_title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Fotky"
+        android:text="@string/photos_title"
         android:textColor="@color/text_primary"
         android:textSize="14sp"
         android:textStyle="bold" />
@@ -32,7 +32,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
-        android:text="JPEG / PNG / WebP — fotky se automaticky zmenší pro web (max 2048 px). Pořadí změníte šipkami pod fotkou."
+        android:text="@string/photos_help"
         android:textColor="@color/text_light"
         android:textSize="11sp" />
 </LinearLayout>

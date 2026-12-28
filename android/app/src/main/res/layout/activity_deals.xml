@@ -66,7 +66,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Prodeje (dokončeno)"
+                        android:text="@string/deals_stat_sales"
                         android:textColor="@color/text_muted"
                         android:textSize="11sp" />
 
@@ -99,7 +99,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Získané hodnocení"
+                        android:text="@string/deals_stat_rating"
                         android:textColor="@color/text_muted"
                         android:textSize="11sp" />
 
@@ -116,7 +116,7 @@
                         android:id="@+id/stat_rating_hint"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="zatím bez hodnocení"
+                        android:text="@string/deals_no_rating"
                         android:textColor="@color/text_light"
                         android:textSize="11sp" />
                 </LinearLayout>
@@ -139,7 +139,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Čeká na dokončení"
+                        android:text="@string/deals_stat_pending"
                         android:textColor="@color/text_muted"
                         android:textSize="11sp" />
 
@@ -155,7 +155,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="rezervace v prodeji"
+                        android:text="@string/deals_stat_pending_hint"
                         android:textColor="@color/text_light"
                         android:textSize="11sp" />
                 </LinearLayout>
@@ -172,7 +172,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Nákupy"
+                        android:text="@string/buys"
                         android:textColor="@color/text_muted"
                         android:textSize="11sp" />
 
@@ -189,7 +189,7 @@
                         android:id="@+id/stat_buyer_hint"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="0 v rezervaci"
+                        android:text="@string/deals_stat_buyer_hint_default"
                         android:textColor="@color/text_light"
                         android:textSize="11sp" />
                 </LinearLayout>
@@ -216,7 +216,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
-                android:text="Načítám…"
+                android:text="@string/loading"
                 android:textColor="@color/text_muted"
                 android:visibility="gone" />
 
@@ -234,7 +234,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Zatím tu žádné obchody"
+                    android:text="@string/deals_empty_title"
                     android:textColor="@color/text_primary"
                     android:textSize="16sp"
                     android:textStyle="bold" />
@@ -245,7 +245,7 @@
                     android:layout_marginTop="4dp"
                     android:layout_marginBottom="12dp"
                     android:gravity="center"
-                    android:text="Rezervujte inzerát tlačítkem „Koupit nyní“ nebo nabídněte prodejci svou cenu."
+                    android:text="@string/deals_empty_text"
                     android:textColor="@color/text_muted"
                     android:textSize="13sp" />
 
@@ -254,7 +254,7 @@
                     style="@style/Bazar.Button.Navy"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Procházet inzeráty" />
+                    android:text="@string/browse_listings" />
             </LinearLayout>
 
             <LinearLayout

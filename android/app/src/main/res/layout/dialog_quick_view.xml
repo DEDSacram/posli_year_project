@@ -20,7 +20,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Rychlý náhled"
+                android:text="@string/quick_view"
                 android:textSize="16sp"
                 android:textStyle="bold"
                 android:textColor="@color/navydeep" />
@@ -35,7 +35,7 @@
                 android:textSize="16sp"
                 android:textStyle="bold"
                 android:textColor="@color/text_primary"
-                android:contentDescription="Zavřít náhled" />
+                android:contentDescription="@string/quick_view_close" />
         </LinearLayout>
 
         <FrameLayout
@@ -57,7 +57,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="center"
-                android:text="Bez fotky"
+                android:text="@string/no_photo"
                 android:textColor="@color/text_muted"
                 android:visibility="gone" />
         </FrameLayout>

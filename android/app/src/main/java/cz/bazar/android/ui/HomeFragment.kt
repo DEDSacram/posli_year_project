@@ -117,8 +117,8 @@ class HomeFragment : Fragment() {
         recentBox = view.findViewById(R.id.recent_box)
         recentRow = view.findViewById(R.id.recent_row)
 
-        category.adapter = cz.bazar.android.util.Widgets.spinnerAdapter(requireContext(), Catalog.CATEGORY_LABELS)
-        sort.adapter = cz.bazar.android.util.Widgets.spinnerAdapter(requireContext(), Catalog.SORT_LABELS)
+        category.adapter = cz.bazar.android.util.Widgets.spinnerAdapter(requireContext(), Catalog.categoryLabels(requireContext()))
+        sort.adapter = cz.bazar.android.util.Widgets.spinnerAdapter(requireContext(), Catalog.sortLabels(requireContext()))
 
         cards = ListingCards(requireActivity() as androidx.appcompat.app.AppCompatActivity, client, results) {
             refreshFavorites()
@@ -217,15 +217,15 @@ class HomeFragment : Fragment() {
         val sortVal = Catalog.SORT_VALUES.getOrElse(sort.selectedItemPosition) { "relevance" }
         val min = minPrice.text.toString().trim()
         val max = maxPrice.text.toString().trim()
-        val priceError = Validate.optionalPrice(min).ifEmpty { Validate.optionalPrice(max) }
-        if (priceError.isNotEmpty()) {
-            Toast.makeText(requireContext(), priceError, Toast.LENGTH_SHORT).show()
+        val priceError = Validate.optionalPrice(min) ?: Validate.optionalPrice(max)
+        if (priceError != null) {
+            Toast.makeText(requireContext(), priceError.text(requireContext()), Toast.LENGTH_SHORT).show()
             return
         }
         val minNorm = if (min.isNotEmpty()) Czk.normalize(min) else null
         val maxNorm = if (max.isNotEmpty()) Czk.normalize(max) else null
         if (minNorm != null && maxNorm != null && Czk.parse(minNorm)!! > Czk.parse(maxNorm)!!) {
-            Toast.makeText(requireContext(), "Cena od nesmí být vyšší než cena do.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(requireContext(), getString(R.string.home_error_price_range), Toast.LENGTH_SHORT).show()
             return
         }
         val rad = radius.text.toString().trim().ifEmpty { "25" }
@@ -261,19 +261,19 @@ class HomeFragment : Fragment() {
     private fun applyZipFromInput() {
         val clean = zip.text.toString().replace(Regex("\\s"), "")
         if (!Regex("^\\d{3,10}$").matches(clean)) {
-            geoError.text = "Zadejte PSČ číslicemi (např. 110 00)."
+            geoError.text = getString(R.string.location_zip_invalid)
             geoError.visibility = View.VISIBLE
             return
         }
         geoError.visibility = View.GONE
         btnGeo.isEnabled = false
-        btnGeo.text = "Hledám…"
+        btnGeo.text = getString(R.string.searching)
         client.api().zip(clean).enqueue(object : Callback<JsonObject> {
             override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
                 activity?.runOnUiThread {
                     if (!isAdded) return@runOnUiThread
                     btnGeo.isEnabled = true
-                    btnGeo.text = "Použít okolí"
+                    btnGeo.text = getString(R.string.use_nearby)
                     val body = response.body()
                     if (response.isSuccessful && body != null) {
                         geoLat = J.dbl(body, "lat", Double.NaN)
@@ -281,7 +281,7 @@ class HomeFragment : Fragment() {
                         if (geoLat?.isNaN() == true || geoLon?.isNaN() == true) {
                             geoLat = null
                             geoLon = null
-                            geoError.text = "PSČ se nepodařilo najít."
+                            geoError.text = getString(R.string.home_error_zip)
                             geoError.visibility = View.VISIBLE
                             return@runOnUiThread
                         }
@@ -290,7 +290,7 @@ class HomeFragment : Fragment() {
                         if (radius.text.isNullOrBlank()) radius.setText("25")
                         showGeoChip()
                     } else {
-                        geoError.text = J.errMsg(response, "PSČ nenalezeno")
+                        geoError.text = J.errMsg(response, getString(R.string.error_zip_not_found))
                         geoError.visibility = View.VISIBLE
                     }
                 }
@@ -300,8 +300,8 @@ class HomeFragment : Fragment() {
                 activity?.runOnUiThread {
                     if (!isAdded) return@runOnUiThread
                     btnGeo.isEnabled = true
-                    btnGeo.text = "Použít okolí"
-                    geoError.text = "Síťová chyba: ${t.message}"
+                    btnGeo.text = getString(R.string.use_nearby)
+                    geoError.text = getString(R.string.error_network, t.message)
                     geoError.visibility = View.VISIBLE
                 }
             }
@@ -352,7 +352,7 @@ class HomeFragment : Fragment() {
     private fun showGeoChip() {
         btnGeo.visibility = View.GONE
         geoChip.visibility = View.VISIBLE
-        geoChip.text = "Okolí: $geoLabel${if (geoFromProfile) " (z profilu)" else ""}  ✕"
+        geoChip.text = getString(if (geoFromProfile) R.string.home_geo_chip_profile else R.string.home_geo_chip, geoLabel)
     }
 
     private fun clearGeo() {
@@ -379,11 +379,11 @@ class HomeFragment : Fragment() {
             empty.visibility = View.GONE
             loadMore.visibility = View.GONE
             loading.visibility = View.VISIBLE
-            loading.text = if (criteria.searching) "Hledám…" else "Načítám…"
+            loading.text = if (criteria.searching) getString(R.string.searching) else getString(R.string.loading)
         } else {
             loadingMore = true
             loadMore.isEnabled = false
-            loadMore.text = "Načítám…"
+            loadMore.text = getString(R.string.loading)
         }
         updateHeading(criteria)
 
@@ -411,11 +411,11 @@ class HomeFragment : Fragment() {
                     loading.visibility = View.GONE
                     if (loadMore.visibility == View.VISIBLE) {
                         loadMore.isEnabled = true
-                        loadMore.text = "Načíst další"
+                        loadMore.text = getString(R.string.load_more)
                     }
                     val body = response.body()
                     if (!response.isSuccessful || body == null) {
-                        errorView.text = J.errMsg(response, "Hledání selhalo")
+                        errorView.text = J.errMsg(response, getString(R.string.home_error_search))
                         errorView.visibility = View.VISIBLE
                         return@runOnUiThread
                     }
@@ -436,9 +436,9 @@ class HomeFragment : Fragment() {
                     loading.visibility = View.GONE
                     if (loadMore.visibility == View.VISIBLE) {
                         loadMore.isEnabled = true
-                        loadMore.text = "Načíst další"
+                        loadMore.text = getString(R.string.load_more)
                     }
-                    errorView.text = "Síťová chyba: ${t.message}"
+                    errorView.text = getString(R.string.error_network, t.message)
                     errorView.visibility = View.VISIBLE
                 }
             }
@@ -452,7 +452,7 @@ class HomeFragment : Fragment() {
     }
 
     private fun updateHeading(criteria: Criteria) {
-        resultsTitle.text = if (criteria.searching) "Výsledky hledání" else "Nejnovější inzeráty"
+        resultsTitle.text = if (criteria.searching) getString(R.string.home_results) else getString(R.string.home_newest)
         btnClear.visibility = if (criteria.searching) View.VISIBLE else View.GONE
     }
 
@@ -461,13 +461,13 @@ class HomeFragment : Fragment() {
         val hasMore = nextCursor != null
         loadMore.visibility = if (!loadingItems && hasMore) View.VISIBLE else View.GONE
         loadMore.isEnabled = true
-        loadMore.text = "Načíst další"
+        loadMore.text = getString(R.string.load_more)
         if (!loadingItems && items.isEmpty() && errorView.visibility != View.VISIBLE) {
             empty.text = if (criteria.searching) {
-                "Nic jsme nenašli. " + if (criteria.category.isNotBlank()) {
-                    "Zkuste jiný dotaz nebo jinou kategorii než „${Catalog.catLabel(criteria.category)}“."
-                } else "Zkuste jiný dotaz nebo upravte filtry."
-            } else "Zatím tu nejsou žádné inzeráty."
+                getString(R.string.home_nothing_found) + if (criteria.category.isNotBlank()) {
+                    getString(R.string.home_try_other_category, Catalog.catLabel(requireContext(), criteria.category))
+                } else getString(R.string.home_try_other_filters)
+            } else getString(R.string.home_no_listings)
             empty.visibility = View.VISIBLE
         } else {
             empty.visibility = View.GONE

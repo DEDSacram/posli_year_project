@@ -54,7 +54,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_gravity="center"
-                    android:text="Bez fotky"
+                    android:text="@string/no_photo"
                     android:textColor="@color/text_muted"
                     android:textSize="14sp"
                     android:visibility="gone" />
@@ -239,7 +239,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="38dp"
                             android:minHeight="38dp"
-                            android:text="🔗 Sdílet odkaz"
+                            android:text="@string/detail_share_link"
                             android:textSize="12sp" />
 
                         <com.google.android.material.button.MaterialButton
@@ -249,7 +249,7 @@
                             android:layout_height="38dp"
                             android:layout_marginStart="6dp"
                             android:minHeight="38dp"
-                            android:text="WhatsApp"
+                            android:text="@string/whatsapp"
                             android:textSize="12sp" />
 
                         <com.google.android.material.button.MaterialButton
@@ -259,7 +259,7 @@
                             android:layout_height="38dp"
                             android:layout_marginStart="6dp"
                             android:minHeight="38dp"
-                            android:text="Google Lens"
+                            android:text="@string/google_lens"
                             android:textSize="12sp" />
                     </LinearLayout>
                 </HorizontalScrollView>
@@ -328,7 +328,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
-                    android:text="Duplikovat inzerát" />
+                    android:text="@string/detail_duplicate" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_delete"
@@ -393,7 +393,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="18dp"
-                android:text="Poloha nabídky"
+                android:text="@string/detail_location_title"
                 android:textColor="@color/navydeep"
                 android:textSize="19sp"
                 android:textStyle="bold" />
@@ -442,7 +442,7 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Napsat recenzi"
+                    android:text="@string/detail_write_review"
                     android:textColor="@color/navydeep"
                     android:textSize="17sp"
                     android:textStyle="bold" />
@@ -452,7 +452,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="Hodnotit můžete po dokončeném nákupu tohoto inzerátu (Koupit nyní → dokončit transakci v sekci Moje obchody)."
+                    android:text="@string/detail_review_info"
                     android:textColor="@color/text_muted"
                     android:textSize="13sp" />
 
@@ -462,7 +462,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
                     android:padding="4dp"
-                    android:text="→ Moje obchody"
+                    android:text="@string/detail_go_deals"
                     android:textColor="@color/navy"
                     android:textSize="13sp"
                     android:textStyle="bold" />
@@ -478,7 +478,7 @@
                     <Spinner
                         android:id="@+id/review_tx"
                         style="@style/Bazar.Spinner"
-                        android:contentDescription="Nákup, který hodnotíte"
+                        android:contentDescription="@string/detail_review_purchase"
                         android:layout_width="match_parent"
                         android:layout_height="44dp" />
 
@@ -492,7 +492,7 @@
                         <Spinner
                             android:id="@+id/review_rating"
                             style="@style/Bazar.Spinner"
-                            android:contentDescription="Počet hvězdiček"
+                            android:contentDescription="@string/detail_review_stars"
                             android:layout_width="wrap_content"
                             android:layout_height="44dp"
                             android:minWidth="74dp" />
@@ -504,7 +504,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginStart="6dp"
                             android:layout_weight="1"
-                            android:hint="Text recenze…"
+                            android:hint="@string/detail_review_text_hint"
                             android:maxLines="1" />
 
                         <com.google.android.material.button.MaterialButton
@@ -514,7 +514,7 @@
                             android:layout_height="44dp"
                             android:layout_marginStart="6dp"
                             android:minHeight="44dp"
-                            android:text="Odeslat" />
+                            android:text="@string/send" />
                     </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
@@ -531,7 +531,7 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Nahlásit inzerát"
+                    android:text="@string/detail_report_title"
                     android:textColor="@color/navydeep"
                     android:textSize="17sp"
                     android:textStyle="bold" />
@@ -549,7 +549,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:hint="Důvod…"
+                        android:hint="@string/detail_report_hint"
                         android:maxLines="1" />
 
                     <com.google.android.material.button.MaterialButton

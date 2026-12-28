@@ -22,7 +22,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Vítejte v PosliToDal"
+                android:text="@string/more_welcome"
                 android:textColor="@color/navydeep"
                 android:textSize="20sp"
                 android:textStyle="bold" />
@@ -32,7 +32,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:layout_marginBottom="12dp"
-                android:text="Nepřihlášen (host) — prohlížet lze bez účtu. Pro prodej, chat a oblíbené uložené v profilu se přihlaste."
+                android:text="@string/more_guest_info"
                 android:textColor="@color/text_muted"
                 android:textSize="13sp" />
 
@@ -41,7 +41,7 @@
                 style="@style/Bazar.Button.Primary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Přihlásit" />
+                android:text="@string/login" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_register"
@@ -49,7 +49,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="Registrace" />
+                android:text="@string/auth_register_title" />
         </LinearLayout>
 
         <!-- Přihlášený: profilový hub podle webového menu -->
@@ -89,7 +89,7 @@
                         android:id="@+id/user_name"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Můj účet"
+                        android:text="@string/account"
                         android:textColor="@color/text_primary"
                         android:textSize="18sp"
                         android:textStyle="bold" />
@@ -122,7 +122,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="Upozornění"
+                        android:text="@string/notifications"
                         android:textColor="@color/navydeep"
                         android:textSize="16sp"
                         android:textStyle="bold" />
@@ -132,7 +132,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:padding="6dp"
-                        android:text="Přečíst vše"
+                        android:text="@string/mark_all_read"
                         android:textColor="@color/navy"
                         android:textSize="12sp"
                         android:visibility="gone" />
@@ -143,7 +143,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="6dp"
                         android:padding="6dp"
-                        android:text="Vše ›"
+                        android:text="@string/more_all"
                         android:textColor="@color/text_muted"
                         android:textSize="12sp" />
                 </LinearLayout>
@@ -154,7 +154,7 @@
                     android:layout_height="wrap_content"
                     android:paddingTop="6dp"
                     android:paddingBottom="4dp"
-                    android:text="Žádná nová oznámení."
+                    android:text="@string/no_new_notifications"
                     android:textColor="@color/text_muted"
                     android:textSize="13sp" />
 
@@ -180,7 +180,7 @@
                     style="@style/Bazar.MenuRow"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="👤 Můj účet" />
+                    android:text="@string/more_account" />
 
                 <View
                     android:layout_width="match_parent"
@@ -192,7 +192,7 @@
                     style="@style/Bazar.MenuRow"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="✉️ Zprávy" />
+                    android:text="@string/more_messages" />
 
                 <View
                     android:layout_width="match_parent"
@@ -204,7 +204,7 @@
                     style="@style/Bazar.MenuRow"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="📦 Moje obchody" />
+                    android:text="@string/more_deals" />
 
                 <View
                     android:layout_width="match_parent"
@@ -216,7 +216,7 @@
                     style="@style/Bazar.MenuRow"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="♡ Oblíbené" />
+                    android:text="@string/more_favorites" />
 
                 <View
                     android:id="@+id/divider_admin"
@@ -230,7 +230,7 @@
                     style="@style/Bazar.MenuRow"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="🛡️ Administrace"
+                    android:text="@string/more_admin"
                     android:visibility="gone" />
 
                 <View
@@ -243,7 +243,7 @@
                     style="@style/Bazar.MenuRow"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Odhlásit"
+                    android:text="@string/logout"
                     android:textColor="@color/text_muted" />
             </LinearLayout>
         </LinearLayout>
@@ -270,7 +270,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:layout_marginBottom="6dp"
-                android:text="Výchozí http://10.0.2.2:8081 (emulátor). Na telefonu zadejte adresu počítače v síti."
+                android:text="@string/server_url_help"
                 android:textColor="@color/text_muted"
                 android:textSize="12sp" />
 
@@ -296,7 +296,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:gravity="center"
-            android:text="C2C bazar použitého zboží. Obchodujte férově — respektujte právo spotřebitele na odstoupení od smlouvy a zákon o ochraně osobních údajů."
+            android:text="@string/more_about"
             android:textColor="@color/text_light"
             android:textSize="11sp" />
     </LinearLayout>

@@ -59,18 +59,18 @@ class ReviewsRenderer(
         val rating = J.integer(r, "rating")
         header.addView(Widgets.tv(activity, "★".repeat(rating.coerceIn(0, 5)), 14f, R.color.green, true))
         if (J.bool(r, "verifiedPurchase")) {
-            header.addView(Widgets.tv(activity, " Ověřený nákup", 12f, R.color.green).apply {
+            header.addView(Widgets.tv(activity, activity.getString(R.string.review_verified_purchase), 12f, R.color.green).apply {
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
             })
         }
         when (J.str(r, "disputeStatus")) {
-            "open" -> header.addView(Widgets.badge(activity, "Námitka se řeší", R.drawable.bg_chip_amber_soft, R.color.amber_dark).apply {
+            "open" -> header.addView(Widgets.badge(activity, activity.getString(R.string.review_dispute_open), R.drawable.bg_chip_amber_soft, R.color.amber_dark).apply {
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                 ).apply { marginStart = dp(6) }
             })
-            "rejected" -> header.addView(Widgets.badge(activity, "Námitka zamítnuta", R.drawable.bg_chip_gray_soft, R.color.text_primary).apply {
+            "rejected" -> header.addView(Widgets.badge(activity, activity.getString(R.string.review_dispute_rejected), R.drawable.bg_chip_gray_soft, R.color.text_primary).apply {
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -93,7 +93,7 @@ class ReviewsRenderer(
                 setBackgroundColor(ContextCompat.getColor(activity, R.color.border))
                 layoutParams = LinearLayout.LayoutParams(dp(2), LinearLayout.LayoutParams.MATCH_PARENT)
             })
-            val text = Widgets.tv(activity, "Odpověď prodejce: $response", 13f, R.color.text_primary).apply {
+            val text = Widgets.tv(activity, activity.getString(R.string.review_seller_reply, response), 13f, R.color.text_primary).apply {
                 setPadding(dp(8), 0, 0, 0)
             }
             text.setTypeface(text.typeface, android.graphics.Typeface.NORMAL)
@@ -102,7 +102,7 @@ class ReviewsRenderer(
         }
 
         if (showUpheldNote && J.str(r, "disputeStatus") == "upheld") {
-            card.addView(Widgets.tv(activity, "Námitka byla potvrzena — ${Dates.day(J.str(r, "createdAt"))}", 11f, R.color.text_light).apply {
+            card.addView(Widgets.tv(activity, activity.getString(R.string.review_dispute_upheld, Dates.day(J.str(r, "createdAt"))), 11f, R.color.text_light).apply {
                 setPadding(0, dp(4), 0, 0)
             })
         }
@@ -122,22 +122,22 @@ class ReviewsRenderer(
                     setPadding(dp(10), dp(6), dp(10), dp(6))
                     minHeight = dp(40)
                 }
-                val send = Widgets.button(activity, "Odpovědět", Widgets.Btn.OUTLINE, small = true)
+                val send = Widgets.button(activity, activity.getString(R.string.reply), Widgets.Btn.OUTLINE, small = true)
                 send.setOnClickListener {
                     val text = input.text.toString().trim()
                     if (text.isEmpty()) {
-                        Toast.makeText(activity, "Napište odpověď.", Toast.LENGTH_LONG).show()
+                        Toast.makeText(activity, activity.getString(R.string.review_reply_required), Toast.LENGTH_LONG).show()
                         return@setOnClickListener
                     }
                     send.isEnabled = false
                     client.api().respond(reviewId, mapOf("text" to text)).enqueue(
-                        object : Ui<JsonObject>(activity, "Odpověď se neuložila") {
+                        object : Ui<JsonObject>(activity, activity.getString(R.string.review_error_reply)) {
                             override fun settle() {
                                 send.isEnabled = true
                             }
 
                             override fun ok(body: JsonObject) {
-                                Toast.makeText(activity, "Odpověď uložena.", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(activity, activity.getString(R.string.review_reply_saved), Toast.LENGTH_SHORT).show()
                                 onChanged()
                             }
                         },
@@ -151,7 +151,7 @@ class ReviewsRenderer(
             }
 
             if (J.str(r, "disputeStatus") != "open") {
-                val toggle = Widgets.tv(activity, "⚖️ Ohradit se proti tomuto hodnocení", 12f, R.color.text_muted).apply {
+                val toggle = Widgets.tv(activity, activity.getString(R.string.review_dispute_btn), 12f, R.color.text_muted).apply {
                     setPadding(0, dp(8), 0, 0)
                     isClickable = true
                     setOnClickListener { }
@@ -168,7 +168,7 @@ class ReviewsRenderer(
                 }
                 disputeBox.addView(Widgets.tv(
                     activity,
-                    "Námitku posoudí administrátor. Nemá vliv na vaše hodnocení pro ostatní kupce, dokud ji nevyřeší.",
+                    activity.getString(R.string.review_dispute_info),
                     12f, R.color.text_muted,
                 ))
                 val reason = EditText(activity).apply {
@@ -183,7 +183,7 @@ class ReviewsRenderer(
                         LinearLayout.LayoutParams.WRAP_CONTENT,
                     ).apply { topMargin = dp(6) }
                 }
-                val send = Widgets.button(activity, "Podat námitku", Widgets.Btn.NAVY, small = true)
+                val send = Widgets.button(activity, activity.getString(R.string.review_dispute_submit), Widgets.Btn.NAVY, small = true)
                 send.layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -196,7 +196,7 @@ class ReviewsRenderer(
                     }
                     send.isEnabled = false
                     client.api().disputeReview(reviewId, mapOf("reason" to text)).enqueue(
-                        object : Ui<JsonObject>(activity, "Námitka se neposlala") {
+                        object : Ui<JsonObject>(activity, activity.getString(R.string.review_error_dispute)) {
                             override fun settle() {
                                 send.isEnabled = true
                             }

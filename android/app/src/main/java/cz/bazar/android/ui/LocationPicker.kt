@@ -191,7 +191,7 @@ class LocationPicker(
         }
         findButton.isEnabled = false
         client().api().zip(clean).enqueue(
-            object : Ui<JsonObject>(activity, "PSČ nenalezeno") {
+            object : Ui<JsonObject>(activity, activity.getString(R.string.error_zip_not_found)) {
                 override fun settle() {
                     findButton.isEnabled = true
                 }
@@ -215,7 +215,7 @@ class LocationPicker(
     private fun resolvePlace(lat: Double, lon: Double) {
         status.setText(R.string.location_resolving)
         client().api().reverseGeocode(lat, lon).enqueue(
-            object : Ui<JsonObject>(activity, "Název místa se nepodařilo zjistit") {
+            object : Ui<JsonObject>(activity, activity.getString(R.string.location_error_place_name)) {
                 override fun ok(body: JsonObject) {
                     // Uživatel mezitím mohl vybrat jiné místo — starou odpověď zahodit.
                     if (this@LocationPicker.lat != Maps.round(lat) || this@LocationPicker.lon != Maps.round(lon)) return

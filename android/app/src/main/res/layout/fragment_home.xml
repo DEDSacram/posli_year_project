@@ -24,7 +24,7 @@
                 style="@style/Bazar.Input"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:hint="Co hledáte? Např. kolo, notebook, židle…"
+                android:hint="@string/home_search_hint"
                 android:inputType="text"
                 android:imeOptions="actionSearch"
                 android:maxLines="1" />
@@ -41,7 +41,7 @@
                     android:layout_width="0dp"
                     android:layout_height="44dp"
                     android:layout_weight="1.3"
-                    android:contentDescription="Kategorie" />
+                    android:contentDescription="@string/category_label" />
 
                 <Spinner
                     android:id="@+id/sort"
@@ -50,7 +50,7 @@
                     android:layout_height="44dp"
                     android:layout_weight="0.9"
                     android:layout_marginStart="8dp"
-                    android:contentDescription="Řazení" />
+                    android:contentDescription="@string/sort_label" />
             </LinearLayout>
 
             <LinearLayout
@@ -65,7 +65,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:hint="Cena od"
+                    android:hint="@string/price_from"
                     android:inputType="numberDecimal"
                     android:maxLines="1" />
 
@@ -76,7 +76,7 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:layout_marginStart="8dp"
-                    android:hint="Cena do"
+                    android:hint="@string/price_to"
                     android:inputType="numberDecimal"
                     android:maxLines="1" />
             </LinearLayout>
@@ -94,7 +94,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:hint="PSČ (např. 110 00)"
+                    android:hint="@string/zip_hint"
                     android:inputType="number"
                     android:maxLines="1" />
 
@@ -105,7 +105,7 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:layout_marginStart="8dp"
-                    android:hint="Okruh (km)"
+                    android:hint="@string/radius_km"
                     android:inputType="numberDecimal"
                     android:maxLines="1" />
 
@@ -118,7 +118,7 @@
                     android:minHeight="44dp"
                     android:paddingStart="10dp"
                     android:paddingEnd="10dp"
-                    android:text="Použít okolí"
+                    android:text="@string/use_nearby"
                     android:textSize="12sp" />
             </LinearLayout>
 
@@ -151,7 +151,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                android:text="Hledat" />
+                android:text="@string/search_btn" />
         </LinearLayout>
 
         <!-- Naposledy zobrazené (jen toto zařízení, max 8) -->
@@ -166,7 +166,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Naposledy zobrazené"
+                android:text="@string/home_recent"
                 android:textColor="@color/text_muted"
                 android:textSize="13sp"
                 android:textStyle="bold" />
@@ -197,7 +197,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Nejnovější inzeráty"
+                android:text="@string/home_newest"
                 android:textColor="@color/navydeep"
                 android:textSize="20sp"
                 android:textStyle="bold" />
@@ -207,7 +207,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:padding="6dp"
-                android:text="Zrušit filtry"
+                android:text="@string/home_clear_filters"
                 android:textColor="@color/navy"
                 android:textSize="13sp"
                 android:textStyle="bold"
@@ -219,7 +219,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:text="Načítám…"
+            android:text="@string/loading"
             android:textColor="@color/text_muted"
             android:visibility="gone" />
 
@@ -254,7 +254,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="Načíst další"
+            android:text="@string/load_more"
             android:visibility="gone" />
     </LinearLayout>
 </ScrollView>

@@ -197,18 +197,18 @@ class FavoritesFragment : Fragment() {
 
     private fun render(items: List<JsonObject>, missing: List<Long>) {
         missingIds = missing
-        title.text = if (ids.isNotEmpty()) "Uložené inzeráty (${ids.size})" else "Uložené inzeráty"
+        title.text = if (ids.isNotEmpty()) getString(R.string.saved_listings_count, ids.size) else getString(R.string.saved_listings)
         btnClear.visibility = if (ids.isNotEmpty()) View.VISIBLE else View.GONE
         subtitle.text = if (client.isLoggedIn()) {
-            "Uloženo ve vašem profilu — uvidíte je na každém zařízení po přihlášení. Když prodejce sníží cenu, dostanete o tom upozornění v menu profilu."
+            getString(R.string.fav_info_logged_in)
         } else {
-            "Nejste přihlášeni — srdíčka se drží jen v tomto prohlížeči. Po přihlášení se přesunou do profilu."
+            getString(R.string.fav_info_guest)
         }
 
         val drops = items.count { (J.dec(it, "priceDrop")?.signum() ?: 0) > 0 }
         if (drops > 0) {
             bannerDrop.visibility = View.VISIBLE
-            bannerDrop.text = "🏷️ U $drops uložených inzerátů klesla cena od uložení. Upozornění najdete také v menu profilu."
+            bannerDrop.text = getString(R.string.fav_price_drops, drops)
         } else bannerDrop.visibility = View.GONE
 
         if (ids.isEmpty()) {
@@ -222,7 +222,7 @@ class FavoritesFragment : Fragment() {
 
         if (missing.isNotEmpty()) {
             bannerMissing.visibility = View.VISIBLE
-            missingText.text = "${missing.size}× uložený inzerát už není dostupný (prodaný/smazaný)."
+            missingText.text = getString(R.string.fav_missing, missing.size)
         } else bannerMissing.visibility = View.GONE
 
         cards.render(items, ids)
@@ -250,8 +250,8 @@ class FavoritesFragment : Fragment() {
 
     private fun confirmClear() {
         com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
-            .setTitle("Odebrat všechny uložené inzeráty?")
-            .setPositiveButton("Odebrat vše") { _, _ ->
+            .setTitle(getString(R.string.fav_remove_all_confirm))
+            .setPositiveButton(getString(R.string.fav_remove_all)) { _, _ ->
                 Favorites.clearAll(requireContext(), client) {
                     client.api().markAllNotificationsRead().enqueue(object : Callback<JsonObject> {
                         override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) = Unit
@@ -261,7 +261,7 @@ class FavoritesFragment : Fragment() {
                     if (isAdded) load()
                 }
             }
-            .setNegativeButton("Zrušit", null)
+            .setNegativeButton(getString(R.string.cancel), null)
             .show()
     }
 }

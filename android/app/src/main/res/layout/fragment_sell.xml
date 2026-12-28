@@ -24,7 +24,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="10dp"
-                android:text="Prodat" />
+                android:text="@string/tab_sell" />
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -50,7 +50,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="8dp"
                     android:padding="4dp"
-                    android:text="→ Přejít na Daňový profil"
+                    android:text="@string/sell_go_tax_profile"
                     android:textColor="@color/brand"
                     android:textSize="13sp"
                     android:textStyle="bold"
@@ -71,7 +71,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="Obnoven rozepsaný koncept z minula."
+                        android:text="@string/sell_draft_restored"
                         android:textColor="@color/blue_text"
                         android:textSize="13sp" />
 
@@ -80,7 +80,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:padding="4dp"
-                        android:text="Začít znovu"
+                        android:text="@string/sell_start_over"
                         android:textColor="@color/navy"
                         android:textSize="13sp"
                         android:textStyle="bold" />
@@ -107,7 +107,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="Rychlé doplnění — Google Lens"
+                            android:text="@string/sell_lens_title"
                             android:textColor="@color/text_primary"
                             android:textSize="13sp"
                             android:textStyle="bold" />
@@ -135,14 +135,14 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:minHeight="40dp"
-                            android:text="Hledat přes Google Lens"
+                            android:text="@string/sell_lens_search"
                             android:textSize="13sp" />
 
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="6dp"
-                            android:text="Otevře se Google Lens v novém okně — nahrajte tam fotku a název nebo popis zkopírujte sem."
+                            android:text="@string/sell_lens_info"
                             android:textColor="@color/text_light"
                             android:textSize="12sp" />
                     </LinearLayout>
@@ -153,14 +153,14 @@
                     android:labelFor="@id/title"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Název *" />
+                    android:text="@string/label_title" />
 
                 <EditText
                     android:id="@+id/title"
                     style="@style/Bazar.Input"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:hint="např. Vintage hnědá kožená brašna"
+                    android:hint="@string/hint_title"
                     android:inputType="textCapSentences"
                     android:maxLines="2" />
 
@@ -169,14 +169,14 @@
                     android:labelFor="@id/desc"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Popis *" />
+                    android:text="@string/label_description" />
 
                 <EditText
                     android:id="@+id/desc"
                     style="@style/Bazar.Input"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:hint="Popište stav, případné vady, příslušenství…"
+                    android:hint="@string/hint_description"
                     android:minLines="3"
                     android:gravity="top"
                     android:inputType="textMultiLine|textCapSentences" />
@@ -199,14 +199,14 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="0dp"
-                            android:text="Cena (Kč) *" />
+                            android:text="@string/label_price" />
 
                         <EditText
                             android:id="@+id/price"
                             style="@style/Bazar.Input"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:hint="např. 1999,90"
+                            android:hint="@string/hint_price"
                             android:inputType="numberDecimal"
                             android:maxLines="1" />
                     </LinearLayout>
@@ -224,7 +224,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="0dp"
-                            android:text="Kategorie *" />
+                            android:text="@string/label_category" />
 
                         <Spinner
                             android:id="@+id/category"
@@ -252,7 +252,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="0dp"
-                            android:text="Stav *" />
+                            android:text="@string/label_condition" />
 
                         <Spinner
                             android:id="@+id/condition"
@@ -274,14 +274,14 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="0dp"
-                            android:text="Lokalita *" />
+                            android:text="@string/label_location" />
 
                         <EditText
                             android:id="@+id/city"
                             style="@style/Bazar.Input"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:hint="např. Praha 5"
+                            android:hint="@string/hint_location"
                             android:inputType="textCapWords"
                             android:maxLines="1" />
                     </LinearLayout>
@@ -302,7 +302,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
-                    android:text="Přesná poloha (volitelné — mapa v inzerátu a hledání v okolí)"
+                    android:text="@string/sell_exact_location"
                     android:textColor="@color/text_primary"
                     android:textSize="13sp" />
 
@@ -328,7 +328,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="14dp"
-                    android:text="Pokračovat na náhled" />
+                    android:text="@string/sell_continue_preview" />
             </LinearLayout>
         </LinearLayout>
 
@@ -344,13 +344,13 @@
                 style="@style/Bazar.PageTitle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Náhled inzerátu" />
+                android:text="@string/sell_preview_title" />
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="10dp"
-                android:text="Takto uvidí váš inzerát ostatní. Fotky jsou ve zvoleném pořadí."
+                android:text="@string/sell_preview_info"
                 android:textColor="@color/text_muted"
                 android:textSize="13sp" />
 
@@ -379,7 +379,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_gravity="center"
-                        android:text="Bez fotky"
+                        android:text="@string/no_photo"
                         android:textColor="@color/text_muted"
                         android:textSize="14sp" />
                 </FrameLayout>
@@ -430,7 +430,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
-                    android:text="Popis"
+                    android:text="@string/desc_hint"
                     android:textColor="@color/text_primary"
                     android:textSize="15sp"
                     android:textStyle="bold" />
@@ -447,7 +447,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
-                    android:text="Poloha"
+                    android:text="@string/location"
                     android:textColor="@color/text_primary"
                     android:textSize="15sp"
                     android:textStyle="bold" />
@@ -479,7 +479,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="Zpět k úpravám" />
+                        android:text="@string/sell_back_to_edit" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btn_publish"
@@ -488,7 +488,7 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:layout_marginStart="8dp"
-                        android:text="Publikovat inzerát" />
+                        android:text="@string/publish_listing" />
                 </LinearLayout>
 
                 <ProgressBar

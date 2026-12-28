@@ -80,9 +80,9 @@ class SaveLocationPrompt(
         val pickedLabel = listOf(pickedCity, pickedZip).filter { it.isNotBlank() }.joinToString(", ")
         val box = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         val text = if (hasProfile()) {
-            "Poloha inzerátu ($pickedLabel) se liší od profilu (${J.str(profile, "city")}, ${J.str(profile, "postalCode")}). Chcete profil aktualizovat?"
+            activity.getString(R.string.save_location_differs, pickedLabel, J.str(profile, "city"), J.str(profile, "postalCode"))
         } else {
-            "Poloha inzerátu ($pickedLabel) — chcete si ji uložit do profilu pro příští inzeráty?"
+            activity.getString(R.string.save_location_ask, pickedLabel)
         }
         box.addView(Widgets.tv(activity, text, 13f, R.color.text_primary))
         if (hasProfile()) {
@@ -92,12 +92,12 @@ class SaveLocationPrompt(
             }
             val save = Widgets.button(
                 activity,
-                if (saving) "Ukládám…" else "Ano, změnit polohu v profilu",
+                if (saving) activity.getString(R.string.saving) else activity.getString(R.string.save_location_yes),
                 Widgets.Btn.OUTLINE, small = true,
             )
             save.isEnabled = !saving
             save.setOnClickListener { save() }
-            val keep = Widgets.button(activity, "Nechat profil beze změny", Widgets.Btn.OUTLINE_GRAY, small = true)
+            val keep = Widgets.button(activity, activity.getString(R.string.save_location_no), Widgets.Btn.OUTLINE_GRAY, small = true)
             keep.setOnClickListener {
                 dismissed = true
                 render()
@@ -108,10 +108,10 @@ class SaveLocationPrompt(
             row.addView(keep, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             box.addView(row)
         } else {
-            val hint = Widgets.tv(activity, "Nejdřív si vyplňte daňový profil v Můj účet — pak si do něj polohu uložíte jedním klikem.", 12f, R.color.text_muted)
+            val hint = Widgets.tv(activity, activity.getString(R.string.save_location_need_profile), 12f, R.color.text_muted)
             hint.setPadding(0, dp(6), 0, 0)
             box.addView(hint)
-            val link = Widgets.tv(activity, "→ Přejít do Můj účet", 13f, R.color.navy, true)
+            val link = Widgets.tv(activity, activity.getString(R.string.go_to_account), 13f, R.color.navy, true)
             link.setPadding(0, dp(6), 0, 0)
             link.setOnClickListener { activity.startActivity(android.content.Intent(activity, AccountActivity::class.java)) }
             box.addView(link)
@@ -135,11 +135,11 @@ class SaveLocationPrompt(
                         saving = false
                         if (response.isSuccessful) {
                             val label = listOf(pickedCity, pickedZip).filter { it.isNotBlank() }.joinToString(", ")
-                            doneText = "Poloha $label uložena do profilu — příště se předvyplní."
+                            doneText = activity.getString(R.string.save_location_done, label)
                             render()
                             onSaved()
                         } else {
-                            errorText = J.errMsg(response, "Uložení selhalo")
+                            errorText = J.errMsg(response, activity.getString(R.string.error_save_failed))
                             render()
                         }
                     }
@@ -148,7 +148,7 @@ class SaveLocationPrompt(
                 override fun onFailure(call: Call<JsonObject>, t: Throwable) {
                     activity.runOnUiThread {
                         saving = false
-                        errorText = "Síťová chyba: ${t.message}"
+                        errorText = activity.getString(R.string.error_network, t.message)
                         render()
                     }
                 }

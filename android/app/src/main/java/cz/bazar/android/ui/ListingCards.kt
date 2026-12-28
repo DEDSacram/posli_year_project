@@ -76,7 +76,7 @@ class ListingCards(
         if (priceDrop != null && priceDrop.signum() > 0) {
             view.findViewById<TextView>(R.id.tv_price_drop).apply {
                 visibility = View.VISIBLE
-                text = "−${J.price(priceDrop)} od uložení"
+                text = activity.getString(R.string.card_price_drop, J.price(priceDrop))
             }
         }
 
@@ -86,22 +86,22 @@ class ListingCards(
         }
         view.findViewById<TextView>(R.id.desc).text = J.str(item, "description")
         view.findViewById<TextView>(R.id.meta).text =
-            "Stav: ${J.str(item, "condition")} · Kategorie: ${Catalog.catLabel(J.str(item, "category"))} · Lokalita: ${J.str(item, "city")}"
+            activity.getString(R.string.card_meta, J.str(item, "condition"), Catalog.catLabel(activity, J.str(item, "category")), J.str(item, "city"))
         view.findViewById<TextView>(R.id.price).text = J.price(J.dec(item, "priceCzk"))
 
         val primary = view.findViewById<MaterialButton>(R.id.btn_primary)
         when {
             canBuy -> {
-                primary.text = "Koupit nyní"
+                primary.text = activity.getString(R.string.buy_now)
                 primary.setOnClickListener { ListingActions.buy(activity, client, item) }
             }
             isOwner && isActive -> {
-                primary.text = "Upravit inzerát"
+                primary.text = activity.getString(R.string.edit_listing)
                 primary.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(activity, R.color.navy))
                 primary.setOnClickListener { EditActivity.open(activity, id) }
             }
             else -> {
-                primary.text = Catalog.listingStatusLabel(status)
+                primary.text = Catalog.listingStatusLabel(activity, status)
                 primary.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(activity, R.color.surface_gray))
                 primary.setTextColor(ContextCompat.getColor(activity, R.color.text_muted))
                 primary.strokeColor = ColorStateList.valueOf(ContextCompat.getColor(activity, R.color.border))
@@ -111,12 +111,12 @@ class ListingCards(
         }
 
         val quick = view.findViewById<MaterialButton>(R.id.btn_quick)
-        quick.contentDescription = "Rychlý náhled $title"
+        quick.contentDescription = activity.getString(R.string.quick_view_named, title)
         quick.setOnClickListener { QuickViewDialog.show(activity, client, item, favoriteIds.contains(id)) { onChanged() } }
 
         val fav = view.findViewById<MaterialButton>(R.id.btn_fav)
         fun paintFav(isFav: Boolean) {
-            fav.text = if (isFav) "✓ V oblíbených" else "Přidat do oblíbených"
+            fav.text = if (isFav) activity.getString(R.string.in_fav_check) else activity.getString(R.string.add_fav)
             fav.tag = isFav
         }
         paintFav(favoriteIds.contains(id))
@@ -165,7 +165,7 @@ class ListingCards(
         }
 
         val sellerView = view.findViewById<TextView>(R.id.seller)
-        sellerView.text = "Prodejce: ${J.str(item, "sellerName").ifEmpty { "#$sellerId" }}"
+        sellerView.text = activity.getString(R.string.seller_label, J.str(item, "sellerName").ifEmpty { "#$sellerId" })
         sellerView.setOnClickListener { ProfileActivity.open(activity, sellerId) }
         val ratingView = view.findViewById<TextView>(R.id.rating)
         SellerInfoCache.rating(client, sellerId) { rating ->
@@ -210,7 +210,7 @@ object QuickViewDialog {
         view.findViewById<TextView>(R.id.qv_price).text = J.price(J.dec(item, "priceCzk"))
         val sellerName = J.str(item, "sellerName").ifEmpty { "#$sellerId" }
         view.findViewById<TextView>(R.id.qv_meta).text =
-            "Stav: ${J.str(item, "condition")} · ${J.str(item, "city")} · Prodejce: $sellerName"
+            activity.getString(R.string.quick_view_meta, J.str(item, "condition"), J.str(item, "city"), sellerName)
         view.findViewById<TextView>(R.id.qv_desc).text = J.str(item, "description")
 
         val images = J.arr(item, "images")
@@ -249,13 +249,13 @@ object QuickViewDialog {
             actions.addView(row)
         }
         fun favButton(): MaterialButton {
-            val b = Widgets.button(activity, if (favState) "✓ V oblíbených" else "Přidat do oblíbených", Widgets.Btn.GRAY)
+            val b = Widgets.button(activity, if (favState) activity.getString(R.string.in_fav_check) else activity.getString(R.string.add_fav), Widgets.Btn.GRAY)
             b.setOnClickListener {
                 Favorites.toggle(
                     activity, client, id, favState,
                     onDone = { now ->
                         favState = now
-                        b.text = if (now) "✓ V oblíbených" else "Přidat do oblíbených"
+                        b.text = if (now) activity.getString(R.string.in_fav_check) else activity.getString(R.string.add_fav)
                         onChanged()
                     },
                     onError = { msg -> Toast.makeText(activity, msg, Toast.LENGTH_LONG).show() },
@@ -265,19 +265,19 @@ object QuickViewDialog {
         }
 
         if (canBuy) {
-            val buy = Widgets.button(activity, "Koupit nyní", Widgets.Btn.PRIMARY)
+            val buy = Widgets.button(activity, activity.getString(R.string.buy_now), Widgets.Btn.PRIMARY)
             buy.setOnClickListener {
                 dialog.dismiss()
                 ListingActions.buy(activity, client, item) { onChanged() }
             }
             val fav = favButton()
             addRow(buy to 1f, fav to 1f)
-            val contact = Widgets.button(activity, "💬 Mám zájem", Widgets.Btn.OUTLINE)
+            val contact = Widgets.button(activity, activity.getString(R.string.interested_short), Widgets.Btn.OUTLINE)
             contact.setOnClickListener {
                 dialog.dismiss()
                 ListingActions.contact(activity, client, item, sendInterest = true)
             }
-            val detail = Widgets.button(activity, "Otevřít detail →", Widgets.Btn.OUTLINE_GRAY)
+            val detail = Widgets.button(activity, activity.getString(R.string.open_detail), Widgets.Btn.OUTLINE_GRAY)
             detail.setOnClickListener {
                 dialog.dismiss()
                 DetailActivity.open(activity, id)
@@ -287,7 +287,7 @@ object QuickViewDialog {
             if (!isActive) {
                 val notice = Widgets.tv(
                     activity,
-                    "Inzerát už není aktivní (${Catalog.listingStatusLabel(status)}).",
+                    activity.getString(R.string.listing_inactive, Catalog.listingStatusLabel(activity, status)),
                     13f, R.color.text_muted,
                 ).apply {
                     background = ContextCompat.getDrawable(activity, R.drawable.bg_box_gray_bg)
@@ -298,7 +298,7 @@ object QuickViewDialog {
                 ).apply { topMargin = Widgets.dp(activity, 6) })
             }
             if (isOwner && isActive) {
-                val edit = Widgets.button(activity, "Upravit inzerát", Widgets.Btn.NAVY)
+                val edit = Widgets.button(activity, activity.getString(R.string.edit_listing), Widgets.Btn.NAVY)
                 edit.setOnClickListener {
                     dialog.dismiss()
                     EditActivity.open(activity, id)
@@ -309,7 +309,7 @@ object QuickViewDialog {
                 val fav = favButton()
                 addRow(fav to 1f)
             }
-            val detail = Widgets.button(activity, "Otevřít detail →", Widgets.Btn.OUTLINE_GRAY)
+            val detail = Widgets.button(activity, activity.getString(R.string.open_detail), Widgets.Btn.OUTLINE_GRAY)
             detail.setOnClickListener {
                 dialog.dismiss()
                 DetailActivity.open(activity, id)

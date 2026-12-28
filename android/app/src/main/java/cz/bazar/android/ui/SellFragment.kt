@@ -151,8 +151,8 @@ class SellFragment : Fragment() {
         publishProgress = view.findViewById(R.id.publish_progress)
 
         Maps.setup(previewMap)
-        categorySpinner.adapter = cz.bazar.android.util.Widgets.spinnerAdapter(requireContext(), Catalog.SELL_CATEGORY_LABELS)
-        conditionSpinner.adapter = cz.bazar.android.util.Widgets.spinnerAdapter(requireContext(), Catalog.CONDITION_LABELS)
+        categorySpinner.adapter = cz.bazar.android.util.Widgets.spinnerAdapter(requireContext(), Catalog.sellCategoryLabels(requireContext()))
+        conditionSpinner.adapter = cz.bazar.android.util.Widgets.spinnerAdapter(requireContext(), Catalog.conditionLabels(requireContext()))
 
         location = LocationPicker(
             activity = requireActivity(),
@@ -189,7 +189,7 @@ class SellFragment : Fragment() {
             try {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://lens.google.com/upload")))
             } catch (_: ActivityNotFoundException) {
-                Toast.makeText(requireContext(), "Odkaz se nepodařilo otevřít.", Toast.LENGTH_LONG).show()
+                Toast.makeText(requireContext(), getString(R.string.error_open_link), Toast.LENGTH_LONG).show()
             }
         }
 
@@ -425,12 +425,12 @@ class SellFragment : Fragment() {
                         if (response.isSuccessful && g != null && location.lat == null && location.lon == null) {
                             location.setPosition(J.dbl(g, "lat", 0.0), J.dbl(g, "lon", 0.0), profileCity)
                             val resolvedCity = J.str(g, "city").ifEmpty { profileCity }
-                            showProfileNote("Poloha předvyplněna z vašeho profilu (PSČ $postal → $resolvedCity). Můžete ji upravit.")
+                            showProfileNote(getString(R.string.sell_location_prefilled, postal, resolvedCity))
                             saveDraftNow()
                         } else if (response.isSuccessful) {
                             // Uživatel mezitím polohu vyplnil sám.
                         } else if (profileCity.isNotBlank()) {
-                            showProfileNote("Město předvyplněno z vašeho profilu, přesnou polohu doplňte níže.")
+                            showProfileNote(getString(R.string.sell_city_prefilled_add_location))
                         }
                     }
                 }
@@ -438,13 +438,13 @@ class SellFragment : Fragment() {
                 override fun onFailure(call: Call<JsonObject>, t: Throwable) {
                     activity?.runOnUiThread {
                         if (isAdded && profileCity.isNotBlank()) {
-                            showProfileNote("Město předvyplněno z vašeho profilu, přesnou polohu doplňte níže.")
+                            showProfileNote(getString(R.string.sell_city_prefilled_add_location))
                         }
                     }
                 }
             })
         } else if (profileCity.isNotBlank()) {
-            showProfileNote("Město předvyplněno z vašeho profilu.")
+            showProfileNote(getString(R.string.sell_city_prefilled))
         }
     }
 
@@ -464,7 +464,7 @@ class SellFragment : Fragment() {
                     if (me == null || J.lng(item, "sellerId") != me) return@runOnUiThread
                     binding = true
                     val baseTitle = J.str(item, "title")
-                    title.setText(if (baseTitle.isNotEmpty()) "$baseTitle (kopie)" else "")
+                    title.setText(if (baseTitle.isNotEmpty()) getString(R.string.sell_copy_title, baseTitle) else "")
                     description.setText(J.str(item, "description"))
                     val rawPrice = J.dec(item, "priceCzk")
                     if (rawPrice != null && rawPrice.signum() > 0) {
@@ -479,7 +479,7 @@ class SellFragment : Fragment() {
                     val lon = J.dbl(item, "lon", Double.NaN)
                     if (!lat.isNaN() && !lon.isNaN()) location.setPosition(lat, lon, J.str(item, "city"))
                     binding = false
-                    showProfileNote("Předvyplněno z kopie inzerátu — upravte a publikujte.")
+                    showProfileNote(getString(R.string.sell_prefilled_from_copy))
                     draftRestored = false
                     draftBanner.visibility = View.GONE
                     scheduleDraftSave()
@@ -499,16 +499,16 @@ class SellFragment : Fragment() {
         Catalog.CONDITION_VALUES.getOrElse(conditionSpinner.selectedItemPosition) { "" }
 
     private fun validateForm(): Boolean {
-        val firstError = listOf(
+        val firstError = listOfNotNull(
             Validate.title(title.text.toString()),
             Validate.description(description.text.toString()),
             Validate.price(price.text.toString()),
-            Validate.requiredChoice("Kategorie", selectedCategory()),
-            Validate.requiredChoice("Stav", selectedCondition()),
+            Validate.requiredChoice(R.string.category_label, selectedCategory()),
+            Validate.requiredChoice(R.string.condition_label, selectedCondition()),
             Validate.city(city.text.toString()),
-        ).firstOrNull { it.isNotEmpty() }
+        ).firstOrNull()
         if (firstError != null) {
-            showFormError("Zkontrolujte zvýrazněná pole: $firstError", accountLink = false)
+            showFormError(getString(R.string.form_check_fields, firstError.text(requireContext())), accountLink = false)
             return false
         }
         errorBox.visibility = View.GONE
@@ -579,12 +579,12 @@ class SellFragment : Fragment() {
 
         previewContainer.findViewById<TextView>(R.id.preview_title).text = body["title"] as String
         previewContainer.findViewById<TextView>(R.id.preview_price).text = J.price(body["priceCzk"] as? java.math.BigDecimal)
-        previewContainer.findViewById<TextView>(R.id.preview_facts).text = buildString {
-            append("Stav: ").append(body["condition"]).append('\n')
-            append("Kategorie: ").append(Catalog.catLabel(body["category"] as String)).append('\n')
-            append("Lokalita: ").append(body["city"]).append('\n')
-            append("Prodejce: Vy")
-        }
+        previewContainer.findViewById<TextView>(R.id.preview_facts).text = getString(
+            R.string.sell_preview_facts,
+            body["condition"],
+            Catalog.catLabel(requireContext(), body["category"] as String),
+            body["city"],
+        )
         previewContainer.findViewById<TextView>(R.id.preview_desc).text = body["description"] as String
 
         val lat = location.lat
@@ -608,7 +608,7 @@ class SellFragment : Fragment() {
         publishProgress.visibility = if (busy) View.VISIBLE else View.GONE
         btnPublish.isEnabled = !busy
         btnBackEdit.isEnabled = !busy
-        btnPublish.text = if (busy) "Publikuji…" else "Publikovat inzerát"
+        btnPublish.text = if (busy) getString(R.string.publishing) else getString(R.string.publish_listing)
     }
 
     private fun publish() {
@@ -629,7 +629,7 @@ class SellFragment : Fragment() {
                         if (response.isSuccessful && created != null) {
                             uploadNext(J.lng(created, "id"))
                         } else {
-                            val (code, msg) = parseError(response, "Publikace selhala")
+                            val (code, msg) = parseError(response, getString(R.string.error_publish))
                             failPublish(code, msg)
                         }
                     }
@@ -637,7 +637,7 @@ class SellFragment : Fragment() {
 
                 override fun onFailure(call: Call<JsonObject>, t: Throwable) {
                     activity?.runOnUiThread {
-                        if (isAdded) failPublish(null, "Síťová chyba: ${t.message}")
+                        if (isAdded) failPublish(null, getString(R.string.error_network, t.message))
                     }
                 }
             })
@@ -648,7 +648,7 @@ class SellFragment : Fragment() {
                         if (!isAdded) return@runOnUiThread
                         if (response.isSuccessful) uploadNext(target)
                         else {
-                            val (code, msg) = parseError(response, "Publikace selhala")
+                            val (code, msg) = parseError(response, getString(R.string.error_publish))
                             failPublish(code, msg)
                         }
                     }
@@ -656,7 +656,7 @@ class SellFragment : Fragment() {
 
                 override fun onFailure(call: Call<JsonObject>, t: Throwable) {
                     activity?.runOnUiThread {
-                        if (isAdded) failPublish(null, "Síťová chyba: ${t.message}")
+                        if (isAdded) failPublish(null, getString(R.string.error_network, t.message))
                     }
                 }
             })
@@ -688,7 +688,7 @@ class SellFragment : Fragment() {
                                 if (response.isSuccessful && response.body() != null) {
                                     uploadNext(listingId)
                                 } else {
-                                    val (code, msg) = parseError(response, "Fotka se nenahrála")
+                                    val (code, msg) = parseError(response, getString(R.string.error_photo_upload))
                                     failPublish(code, msg)
                                 }
                             }
@@ -696,7 +696,7 @@ class SellFragment : Fragment() {
 
                         override fun onFailure(call: Call<JsonObject>, t: Throwable) {
                             activity?.runOnUiThread {
-                                if (isAdded) failPublish(null, "Síťová chyba: ${t.message}")
+                                if (isAdded) failPublish(null, getString(R.string.error_network, t.message))
                             }
                         }
                     })
@@ -723,10 +723,10 @@ class SellFragment : Fragment() {
     private fun failPublish(code: String?, message: String) {
         setPublishing(false)
         var text = if (code == "DAC7_PROFILE_REQUIRED") {
-            "$message Doplňte jej v sekci Můj účet → Daňový profil."
+            getString(R.string.sell_dac7_required, message)
         } else message
         if (createdId != null) {
-            text += " Inzerát už byl vytvořen — dalším kliknutím na Publikovat nahrajete jen chybějící fotky."
+            text += getString(R.string.sell_partial_created)
         }
         showFormError(text, accountLink = code == "DAC7_PROFILE_REQUIRED")
     }
