@@ -1,6 +1,5 @@
 package cz.bazar.controller;
 
-import cz.bazar.domain.ListingImage;
 import cz.bazar.domain.User;
 import cz.bazar.dto.Dtos.*;
 import cz.bazar.service.CurrentUserService;
@@ -8,6 +7,7 @@ import cz.bazar.service.ListingService;
 import cz.bazar.service.SearchService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -15,6 +15,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.math.BigDecimal;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 @RestController
 @RequiredArgsConstructor
@@ -69,11 +70,16 @@ public class ListingController {
 
   @GetMapping("/{listingId}/images/{imgId}")
   public ResponseEntity<byte[]> getImage(@PathVariable Long listingId,
-                                         @PathVariable Long imgId) {
-    ListingImage img = listings.getImage(listingId, imgId, current.optionalId());
+                                         @PathVariable Long imgId,
+                                         @RequestParam(required = false) String variant) {
+    var img = listings.getImage(listingId, imgId, current.optionalId(), variant);
     return ResponseEntity.ok()
-            .contentType(MediaType.parseMediaType(img.getMime()))
-            .body(img.getData());
+            .contentType(MediaType.parseMediaType(img.mime()))
+            // Varianty se nemění — browser si je může odložit (private: obsah je
+            // auth-říděný, sdílené cache ho nemohou ukládat).
+            .cacheControl(CacheControl.empty().cachePrivate().maxAge(1, TimeUnit.DAYS))
+            .eTag("\"" + imgId + "-" + (variant == null ? "full" : variant) + "\"")
+            .body(img.data());
   }
 
   @GetMapping("/{id}/rights-info")

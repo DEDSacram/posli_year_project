@@ -51,4 +51,7 @@
   <changeSet id="V16__listing_dac7_index" author="bazar">
     <sqlFile path="db/changelog/V16__listing_dac7_index.sql" relativeToChangelogFile="false" splitStatements="true" stripComments="true"/>
   </changeSet>
+  <changeSet id="V17__image_variants" author="bazar">
+    <sqlFile path="db/changelog/V17__image_variants.sql" relativeToChangelogFile="false" splitStatements="true" stripComments="true"/>
+  </changeSet>
 </databaseChangeLog>

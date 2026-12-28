@@ -20,4 +20,16 @@ public class ListingImage {
   @Column(name = "sort_order", nullable = false)
   private int sortOrder = 0;
 
+  /** Náhled do seznamů (max 320 px, JPEG) — null u fotek nahraných před migrací V17. */
+  @Column(name = "thumb_data")
+  private byte[] thumbData;
+
+  /** Střední fotka inzerátu (max 1280 px, JPEG) — null jako u thumb. */
+  @Column(name = "medium_data")
+  private byte[] mediumData;
+
+  /** Rozměry plné fotky (pro aspect-ratio na frontendu); null u starých řádků. */
+  private Integer width;
+  private Integer height;
+
 }

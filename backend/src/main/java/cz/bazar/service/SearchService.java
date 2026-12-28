@@ -11,8 +11,8 @@ import cz.bazar.exception.ApiException;
 import java.math.BigDecimal;
 import java.util.*;
 
-import cz.bazar.domain.ListingImage;
 import cz.bazar.domain.User;
+import cz.bazar.repository.ImageMeta;
 import cz.bazar.repository.ListingImageRepository;
 import cz.bazar.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -304,13 +304,11 @@ public class SearchService {
     for (Object[] r : rows) ids.add(((Number) r[0]).longValue());
     Map<Long, List<Map<String, Object>>> out = new HashMap<>();
     if (ids.isEmpty()) return out;
-    // Jeden dávkový dotaz místo N+1 podle inzerátů stránky.
-    for (ListingImage img : images.findByListingIdInOrderByListingIdAscSortOrderAscIdAsc(ids)) {
-      Map<String, Object> m = new LinkedHashMap<>();
-      m.put("id", img.getId());
-      m.put("mime", img.getMime());
-      m.put("sortOrder", img.getSortOrder());
-      out.computeIfAbsent(img.getListingId(), k -> new ArrayList<>()).add(m);
+    // Jeden dávkový dotaz místo N+1 podle inzerátů stránky — jen metadata,
+    // bez binárních sloupců (fotka se stahuje až přes endpoint s variantou).
+    for (ImageMeta img : images.findMetaByListingIdIn(ids)) {
+      out.computeIfAbsent(img.getListingId(), k -> new ArrayList<>())
+          .add(ListingService.imageMeta(img));
     }
     return out;
   }

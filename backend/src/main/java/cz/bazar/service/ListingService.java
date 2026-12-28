@@ -5,6 +5,7 @@ import cz.bazar.domain.ListingImage;
 import cz.bazar.domain.User;
 import cz.bazar.dto.Dtos.*;
 import cz.bazar.exception.ApiException;
+import cz.bazar.repository.ImageMeta;
 import cz.bazar.repository.ListingImageRepository;
 import cz.bazar.repository.ListingRepository;
 import cz.bazar.repository.UserRepository;
@@ -177,15 +178,36 @@ public class ListingService {
     if (existing.size() >= MAX_IMAGES_PER_LISTING) {
       throw ApiException.badRequest("IMAGE_LIMIT", "Inzerát může mít nejvýše " + MAX_IMAGES_PER_LISTING + " fotografií.");
     }
-    byte[] bytes = stripMetadata(raw, mime);
-    // WebP plugin umí jen číst — pixely ukládáme překódované jako PNG (bez EXIFu).
-    String storedMime = "image/webp".equals(mime) ? "image/png" : mime;
+    Stripped s = stripMetadata(raw, mime);
     ListingImage img = new ListingImage();
     img.setListingId(listingId);
-    img.setData(bytes);
-    img.setMime(storedMime);
+    img.setData(s.data());
+    img.setMime(s.mime());
     img.setSortOrder(existing.size());
+    img.setWidth(s.width());
+    img.setHeight(s.height());
+    // Odvozené velikosti z tentého dekódování; jejich selhání nesmí zvrhat upload
+    // (chybějící varianta řeší při čtení fallback na full — viz getImage).
+    img.setThumbData(tryVariant(() -> ImageVariants.thumb(s.image())));
+    img.setMediumData(tryVariant(() -> ImageVariants.medium(s.image())));
     return images.save(img);
+  }
+
+  private static byte[] tryVariant(VariantSupplier supplier) {
+    try {
+      return supplier.get();
+    } catch (Exception e) {
+      return null;
+    }
+  }
+
+  @FunctionalInterface
+  private interface VariantSupplier {
+    byte[] get() throws Exception;
+  }
+
+  /** Výsledek stripMetadata: uložena data + dekódované pixely pro odvozené velikosti. */
+  record Stripped(byte[] data, String mime, BufferedImage image, int width, int height) {
   }
 
   /** MIME obrázku podle magické hlavičky; null = nerozpoznaný formát. */
@@ -202,9 +224,10 @@ public class ListingService {
    * EXIF/GPS strip: přečte rozměry z hlavičky (bez plného dekódování), pak
    * dekóduje pixely a znovu zakóduje bez metadat. WebP dekóduje plugin
    * (imageio-webp, pouze čtení) a ukládá se jako PNG. Selhání překódování =
-   * chyba, nikdy neuložíme originál.
+   * chyba, nikdy neuložíme originál. Dekódované pixely vrací i dál — z них
+   * volající odvodí thumb/medium bez druhého dekódování.
    */
-  static byte[] stripMetadata(byte[] bytes, String mime) {
+  static Stripped stripMetadata(byte[] bytes, String mime) {
     String format = mime.endsWith("png") ? "png" : mime.endsWith("webp") ? "webp" : "jpeg";
     try {
       var readers = ImageIO.getImageReadersByFormatName(format);
@@ -225,7 +248,7 @@ public class ListingService {
         if (!ImageIO.write(img, writeFormat, out)) {
           throw ApiException.badRequest("INVALID_IMAGE", "Obrázek se nepodařilo převést do bezpečného formátu.");
         }
-        return out.toByteArray();
+        return new Stripped(out.toByteArray(), mimeToMime(writeFormat), img, width, height);
       } finally {
         reader.dispose();
       }
@@ -233,6 +256,13 @@ public class ListingService {
     catch (Exception e) {
       throw ApiException.badRequest("INVALID_IMAGE", "Soubor není platný obrázek.");
     }
+  }
+
+  private static String mimeToMime(String format) {
+    return switch (format) {
+      case "png" -> "image/png";
+      default -> "image/jpeg";
+    };
   }
 
   @Transactional
@@ -245,14 +275,55 @@ public class ListingService {
     images.delete(img);
   }
 
-  @Transactional(readOnly = true)
-  public ListingImage getImage(Long listingId, Long imgId, Long viewerId) {
+  /** Fotka vRequested velikosti — data + mime (varianty jsou vždy JPEG). */
+  public record ServedImage(byte[] data, String mime) {
+  }
+
+  private static final Set<String> VARIANTS = Set.of("full", "thumb", "medium");
+
+  /**
+   * Načte fotku vRequested velikosti (?variant=thumb|medium, bez parametru = full).
+   * Fallback: thumb → medium → full, takže staré fotky (před migrací V17, bez
+   * variant) fungují okamžitě. Chybějící varianta se lakově doplní z plných dat
+   * a uloží (lazy backfill); selhání generání není chyba requestu — spadne
+   * zpět na menší/full velikost.
+   */
+  @Transactional
+  public ServedImage getImage(Long listingId, Long imgId, Long viewerId, String variant) {
     ListingImage img = images.findById(imgId)
             .orElseThrow(() -> ApiException.notFound("IMAGE_NOT_FOUND", "Obrázek nenalezen."));
     if (!img.getListingId().equals(listingId))
       throw ApiException.badRequest("IMAGE_MISMATCH", "Obrázek nepatří k inzerátu.");
-    Listing l = get(listingId, viewerId);
-    return img;
+    get(listingId, viewerId);
+    String v = variant == null || variant.isBlank() ? "full" : variant.toLowerCase();
+    if (!VARIANTS.contains(v))
+      throw ApiException.badRequest("INVALID_VARIANT", "Neznámá velikost obrázku.");
+    if ("thumb".equals(v)) {
+      byte[] t = variantData(img, true);
+      if (t != null) return new ServedImage(t, "image/jpeg");
+    }
+    if ("thumb".equals(v) || "medium".equals(v)) {
+      byte[] m = variantData(img, false);
+      if (m != null) return new ServedImage(m, "image/jpeg");
+    }
+    return new ServedImage(img.getData(), img.getMime());
+  }
+
+  /** Varianta z řádku, event. lazy backfill z plných dat; null = nelze (fallback). */
+  private byte[] variantData(ListingImage img, boolean thumb) {
+    byte[] existing = thumb ? img.getThumbData() : img.getMediumData();
+    if (existing != null) return existing;
+    try {
+      BufferedImage src = ImageIO.read(new ByteArrayInputStream(img.getData()));
+      if (src == null) return null;
+      byte[] generated = thumb ? ImageVariants.thumb(src) : ImageVariants.medium(src);
+      if (thumb) img.setThumbData(generated);
+      else img.setMediumData(generated);
+      // Entita je v transakci spravovaná — uložení zajistí dirty-checkingu.
+      return generated;
+    } catch (Exception e) {
+      return null;
+    }
   }
 
   /** Vlastní inzeráty přihlášeného (vč. dokončených/prodaných; bez soft-smazaných). */
@@ -360,10 +431,11 @@ public class ListingService {
     users.findAllById(listingsPage.stream().map(Listing::getSellerId).distinct().toList())
         .forEach(u -> sellerNames.put(u.getId(), u.getDisplayName()));
     Map<Long, List<Map<String, Object>>> imagesByListing = new HashMap<>();
-    for (ListingImage img : images.findByListingIdInOrderByListingIdAscSortOrderAscIdAsc(
+    // Lehká projekce bez binárních sloupců — seznamové dotazy tahají jen metadata.
+    for (ImageMeta img : images.findMetaByListingIdIn(
         listingsPage.stream().map(Listing::getId).distinct().toList())) {
       imagesByListing.computeIfAbsent(img.getListingId(), k -> new ArrayList<>())
-          .add(Map.of("id", img.getId(), "mime", img.getMime(), "sortOrder", img.getSortOrder()));
+          .add(imageMeta(img));
     }
     List<Map<String, Object>> out = new ArrayList<>(listingsPage.size());
     for (Listing l : listingsPage) {
@@ -386,5 +458,20 @@ public class ListingService {
       out.add(m);
     }
     return out;
+  }
+
+  /** Metadata obrázku pro JSON seznamů (id/mime/pořadí + dostupnost variant a rozměry). */
+  static Map<String, Object> imageMeta(ImageMeta img) {
+    Map<String, Object> m = new LinkedHashMap<>();
+    m.put("id", img.getId());
+    m.put("mime", img.getMime());
+    m.put("sortOrder", img.getSortOrder());
+    m.put("hasThumb", img.getHasThumb());
+    m.put("hasMedium", img.getHasMedium());
+    if (img.getWidth() != null) {
+      m.put("width", img.getWidth());
+      m.put("height", img.getHeight());
+    }
+    return m;
   }
 }

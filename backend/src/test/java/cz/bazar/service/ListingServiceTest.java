@@ -116,4 +116,77 @@ class ListingServiceTest {
     assertThat(saved.getMime()).isEqualTo("image/png");
     assertThat(saved.getData()[0]).isEqualTo((byte) 0x89);
   }
+
+  @Test
+  void addImageGeneratesThumbAndMediumVariants() throws Exception {
+    ListingImage saved = service.addImage(7L, file("image/jpeg", imageBytes("jpeg", 2000, 1000)));
+    assertThat(saved.getWidth()).isEqualTo(2000);
+    assertThat(saved.getHeight()).isEqualTo(1000);
+    // Obě varianty musí vzniknout jako JPEG z tentého dekódování.
+    assertThat(saved.getThumbData()).isNotNull();
+    assertThat(saved.getThumbData()[0] & 0xFF).isEqualTo(0xFF);
+    assertThat(saved.getMediumData()).isNotNull();
+    assertThat(saved.getMediumData()[0] & 0xFF).isEqualTo(0xFF);
+    var thumb = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(saved.getThumbData()));
+    assertThat(thumb.getWidth()).isEqualTo(320);
+    assertThat(thumb.getHeight()).isEqualTo(160);
+    var medium = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(saved.getMediumData()));
+    assertThat(medium.getWidth()).isEqualTo(1280);
+  }
+
+  // -- getImage: varianty, fallback a lazy backfill -------------------------
+
+  private ListingImage legacyImage(int w, int h) throws Exception {
+    ListingImage img = new ListingImage();
+    img.setId(11L);
+    img.setListingId(7L);
+    img.setData(imageBytes("png", w, h));
+    img.setMime("image/png");
+    when(images.findById(11L)).thenReturn(Optional.of(img));
+    Listing l = new Listing();
+    l.setId(7L);
+    l.setSellerId(2L);
+    l.setStatus("active");
+    when(listings.findById(7L)).thenReturn(Optional.of(l));
+    return img;
+  }
+
+  @Test
+  void getImageReturnsFullByDefault() throws Exception {
+    legacyImage(100, 80);
+    var served = service.getImage(7L, 11L, null, null);
+    assertThat(served.mime()).isEqualTo("image/png");
+    assertThat(served.data()[0]).isEqualTo((byte) 0x89);
+  }
+
+  @Test
+  void missingVariantIsBackfilledFromFullData() throws Exception {
+    ListingImage img = legacyImage(2000, 1000);
+    assertThat(img.getThumbData()).isNull();
+    var served = service.getImage(7L, 11L, null, "thumb");
+    assertThat(served.mime()).isEqualTo("image/jpeg");
+    assertThat(served.data()[0] & 0xFF).isEqualTo(0xFF);
+    // Lazy backfill: varianta se uložila do entity (dirty checking v transakci).
+    assertThat(img.getThumbData()).isNotNull();
+    var thumb = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(served.data()));
+    assertThat(thumb.getWidth()).isEqualTo(320);
+  }
+
+  @Test
+  void missingMediumFallsBackToFull() throws Exception {
+    // Stará fotka s poškozenými daty: medium nelze vygenerovat → full (jako dnes).
+    ListingImage img = legacyImage(100, 80);
+    img.setData("nic".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    var served = service.getImage(7L, 11L, null, "medium");
+    assertThat(served.mime()).isEqualTo("image/png");
+    assertThat(img.getMediumData()).isNull();
+  }
+
+  @Test
+  void unknownVariantIsRejected() throws Exception {
+    legacyImage(100, 80);
+    assertThatThrownBy(() -> service.getImage(7L, 11L, null, "huge"))
+        .isInstanceOfSatisfying(ApiException.class,
+            e -> assertThat(e.getCode()).isEqualTo("INVALID_VARIANT"));
+  }
 }
