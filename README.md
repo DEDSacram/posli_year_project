@@ -106,7 +106,7 @@ obchodníků, audit log, daňové výkazy DAC7 (CSV/XML), export a smazání dat
 ./backend/mvnw.sh test     # 188 unit testů (JUnit 5 + Mockito)
 ./backend/mvnw.sh verify   # + 77 integračních testů (Testcontainers/PostgreSQL)
 cd frontend && npm test && npm run build   # Vitest jednotkové testy + kontrola typů + produkční build
-cd android && ./gradlew :app:testDebugUnitTest   # 86 unit testů
+cd android && ./gradlew :app:testDebugUnitTest   # 111 unit testů
 ```
 
 Podrobnosti viz kapitola [Testování](#5-testování).
@@ -1025,7 +1025,7 @@ serveru, takže změna kontraktu na backendu se projeví chybou překladu.
 
 ```bash
 cd android
-./gradlew :app:testDebugUnitTest   # 86 testů
+./gradlew :app:testDebugUnitTest   # 111 testů
 ./gradlew :app:assembleDebug       # release: ./gradlew :app:assembleRelease (minifikace; podpis přes KEYSTORE_* env)
 ```
 
@@ -1043,6 +1043,7 @@ Vyžaduje JDK 17 a Android SDK 35.
 | `TokenStoreTest` | Role admina z uloženého tokenu (i po obnově a odhlášení), uložení jen platné adresy serveru |
 | `JwtClaimTest` | Čtení claimu `admin` z JWT; poškozený token nikdy neznamená admina |
 | `ServerUrlTest` | Validace adresy serveru (HTTPS v release, HTTP jen debug/loopback) |
+| `ImageVariantTest` | Velikosti fotek: URL s `?variant=thumb/medium` (full bez parametru) a rozpoznání velikosti z URL pro limit dekódování |
 
 Běží na JVM — nepotřebují emulátor.
 

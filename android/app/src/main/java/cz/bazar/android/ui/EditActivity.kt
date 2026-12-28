@@ -28,6 +28,7 @@ import cz.bazar.android.api.BazarClient
 import cz.bazar.android.util.Catalog
 import cz.bazar.android.util.Czk
 import cz.bazar.android.util.ImageLoader
+import cz.bazar.android.util.ImageVariant
 import cz.bazar.android.util.J
 import cz.bazar.android.util.Maps
 import cz.bazar.android.util.Photos
@@ -246,7 +247,7 @@ class EditActivity : AppCompatActivity() {
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 contentDescription = getString(R.string.photo_description)
             }
-            ImageLoader.load(iv, ImageLoader.url(client.baseUrl(), listingId, imgId), client)
+            ImageLoader.load(iv, ImageLoader.url(client.baseUrl(), listingId, imgId, ImageVariant.THUMB), client)
             box.addView(iv)
             box.addView(TextView(this).apply {
                 text = "✕"

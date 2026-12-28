@@ -27,6 +27,7 @@ import cz.bazar.android.util.AspectImageView
 import cz.bazar.android.util.Catalog
 import cz.bazar.android.util.Favorites
 import cz.bazar.android.util.ImageLoader
+import cz.bazar.android.util.ImageVariant
 import cz.bazar.android.util.J
 import cz.bazar.android.util.Maps
 import cz.bazar.android.util.RecentStore
@@ -55,7 +56,8 @@ class DetailActivity : AppCompatActivity() {
     private var listingId = -1L
     private var item: JsonObject? = null
     private var currentPhotoIndex = 0
-    private val galleryUrls = ArrayList<String>()
+    /** ID fotek v galerii (pořadí jako na serveru); URL se staví podle potřebné velikosti. */
+    private val galleryIds = ArrayList<Long>()
     private val thumbViews = ArrayList<FrameLayout>()
     private var isFav = false
     private var reloadOnResume = false
@@ -203,7 +205,7 @@ class DetailActivity : AppCompatActivity() {
 
     private fun renderGallery(data: JsonObject) {
         val images = J.arr(data, "images")
-        galleryUrls.clear()
+        galleryIds.clear()
         thumbViews.clear()
         val thumbs = findViewById<LinearLayout>(R.id.thumbs)
         thumbs.removeAllViews()
@@ -222,7 +224,7 @@ class DetailActivity : AppCompatActivity() {
 
         val dp = { v: Int -> Widgets.dp(this, v) }
         images.forEachIndexed { idx, img ->
-            galleryUrls.add(ImageLoader.url(client.baseUrl(), listingId, J.lng(img, "id")))
+            galleryIds.add(J.lng(img, "id"))
             val box = FrameLayout(this).apply {
                 layoutParams = LinearLayout.LayoutParams(dp(78), dp(58)).apply { marginEnd = dp(6) }
                 background = ContextCompat.getDrawable(this@DetailActivity, R.drawable.bg_thumb_normal)
@@ -240,7 +242,7 @@ class DetailActivity : AppCompatActivity() {
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 contentDescription = null
             }
-            ImageLoader.load(iv, galleryUrls[idx], client)
+            ImageLoader.load(iv, photoUrl(idx, ImageVariant.THUMB), client)
             box.addView(iv)
             thumbViews.add(box)
             thumbs.addView(box)
@@ -249,9 +251,9 @@ class DetailActivity : AppCompatActivity() {
     }
 
     private fun selectPhoto(index: Int) {
-        if (galleryUrls.isEmpty()) return
-        currentPhotoIndex = index.coerceIn(0, galleryUrls.lastIndex)
-        ImageLoader.load(imageMain, galleryUrls[currentPhotoIndex], client)
+        if (galleryIds.isEmpty()) return
+        currentPhotoIndex = index.coerceIn(0, galleryIds.lastIndex)
+        ImageLoader.load(imageMain, photoUrl(currentPhotoIndex, ImageVariant.MEDIUM), client)
         thumbViews.forEachIndexed { i, view ->
             view.background = ContextCompat.getDrawable(
                 this,
@@ -261,11 +263,16 @@ class DetailActivity : AppCompatActivity() {
     }
 
     private fun openLightbox() {
-        if (galleryUrls.isEmpty()) return
-        GalleryLightboxDialog.newInstance(ArrayList(galleryUrls), currentPhotoIndex) { selected ->
-            if (selected in galleryUrls.indices) selectPhoto(selected)
+        if (galleryIds.isEmpty()) return
+        // Galerie na celou obrazovku se zoomem jako jediná stahuje plnou velikost.
+        val fullUrls = ArrayList(galleryIds.indices.map { photoUrl(it, ImageVariant.FULL) })
+        GalleryLightboxDialog.newInstance(fullUrls, currentPhotoIndex) { selected ->
+            if (selected in galleryIds.indices) selectPhoto(selected)
         }.show(supportFragmentManager, "gallery_lightbox")
     }
+
+    private fun photoUrl(index: Int, variant: ImageVariant): String =
+        ImageLoader.url(client.baseUrl(), listingId, galleryIds[index], variant)
 
     // ---------- prodejce: jméno, hodnocení, odznaky ----------
 
@@ -490,7 +497,7 @@ class DetailActivity : AppCompatActivity() {
     }
 
     private fun shareActivePhotoToGoogleLens() {
-        if (galleryUrls.isEmpty()) {
+        if (galleryIds.isEmpty()) {
             try {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://lens.google.com/upload")))
             } catch (_: Exception) {
@@ -498,14 +505,15 @@ class DetailActivity : AppCompatActivity() {
             }
             return
         }
-        val idx = currentPhotoIndex.coerceIn(0, galleryUrls.lastIndex)
-        val photoUrl = galleryUrls[idx]
+        val idx = currentPhotoIndex.coerceIn(0, galleryIds.lastIndex)
+        // Pro rozpoznání v Google Lens stačí medium (≤ 1280 px) — rychlejší než originál.
+        val lensUrl = photoUrl(idx, ImageVariant.MEDIUM)
         Toast.makeText(this, "Připravuji fotku pro Google Lens…", Toast.LENGTH_SHORT).show()
         Thread {
             try {
                 val outDir = File(cacheDir, "shared_images").apply { mkdirs() }
                 val outFile = File(outDir, "lens_${listingId}_$idx.jpg")
-                val reqBuilder = Request.Builder().url(photoUrl)
+                val reqBuilder = Request.Builder().url(lensUrl)
                 val authToken = client.token()
                 if (!authToken.isNullOrBlank()) {
                     reqBuilder.addHeader("Authorization", "Bearer $authToken")
@@ -604,9 +612,9 @@ class DetailActivity : AppCompatActivity() {
                 if (!response.isSuccessful || body == null) return
                 val eligible = J.data(body).filter { tx ->
                     J.lng(tx, "buyerId") == myId &&
-                        J.lng(tx, "listingId") == listingId &&
-                        J.str(tx, "status") == "completed" &&
-                        !J.bool(tx, "hasReview")
+                            J.lng(tx, "listingId") == listingId &&
+                            J.str(tx, "status") == "completed" &&
+                            !J.bool(tx, "hasReview")
                 }
                 if (!isActive && eligible.isEmpty()) {
                     section.visibility = View.GONE

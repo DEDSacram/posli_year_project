@@ -18,11 +18,19 @@ import java.util.concurrent.Executors
 /**
  * Jednoduchý loader obrázků inzerátů s paměťovou cache.
  * Backend drží fotky jako binární data, proto není co cachovat v HTTP klientovi.
+ *
+ * Stahuje se jen potřebná velikost ([ImageVariant]): miniatury jako `thumb`,
+ * detail jako `medium`, plná velikost jen v galerii na celou obrazovku.
+ * Podle velikosti v URL se volí i limit dekódování bitmapy do paměti.
  */
 object ImageLoader {
 
-    private const val MAX_CACHE_BYTES = 8 * 1024 * 1024
-    private const val MAX_IMAGE_SIZE = 512
+    /** 1/8 paměti aplikace, aspoň 8 MB — vejde se několik fotek v detailu i miniatury. */
+    private val MAX_CACHE_BYTES =
+        (Runtime.getRuntime().maxMemory() / 8).coerceIn(8L * 1024 * 1024, Int.MAX_VALUE.toLong()).toInt()
+
+    /** Náhled vybrané (ještě nenahrané) fotky z galerie telefonu. */
+    private const val LOCAL_PREVIEW_MAX_SIDE = 1024
     private const val MAX_DOWNLOAD_BYTES = 6 * 1024 * 1024
 
     private val cache = object : LruCache<String, Bitmap>(MAX_CACHE_BYTES) {
@@ -36,8 +44,9 @@ object ImageLoader {
     private val inFlight =
         mutableMapOf<String, MutableList<WeakReference<ImageView>>>()
 
-    fun url(base: String, listingId: Long, imgId: Long): String =
-        "$base/listings/$listingId/images/$imgId"
+    /** URL fotky v požadované velikosti; bez [variant] plná velikost (zpětná kompatibilita). */
+    fun url(base: String, listingId: Long, imgId: Long, variant: ImageVariant = ImageVariant.FULL): String =
+        ImageVariant.url(base, listingId, imgId, variant)
 
     fun load(view: ImageView, url: String, client: BazarClient) {
         // Klíč cache zahrnuje identitu — dokončená fotka nesmí po odhlášení
@@ -118,8 +127,8 @@ object ImageLoader {
                 if (bounds.outWidth > 0 && bounds.outHeight > 0) {
                     var sample = 1
                     while (
-                        bounds.outWidth / sample > MAX_IMAGE_SIZE * 2 ||
-                        bounds.outHeight / sample > MAX_IMAGE_SIZE * 2
+                        bounds.outWidth / sample > LOCAL_PREVIEW_MAX_SIDE ||
+                        bounds.outHeight / sample > LOCAL_PREVIEW_MAX_SIDE
                     ) {
                         sample *= 2
                     }
@@ -141,14 +150,15 @@ object ImageLoader {
     }
 
     private fun download(url: String, client: BazarClient): Bitmap? {
+        val maxSide = ImageVariant.fromUrl(url).maxDecodeSide
         val (status, bytes) = fetch(url, client.token())
         if (status == 401 && refreshOnce(client)) {
             val (retryStatus, retryBytes) = fetch(url, client.token())
-            if (retryStatus == 200 && retryBytes != null) return decode(retryBytes)
+            if (retryStatus == 200 && retryBytes != null) return decode(retryBytes, maxSide)
             return null
         }
         if (status != 200 || bytes == null) return null
-        return decode(bytes)
+        return decode(bytes, maxSide)
     }
 
     /** Jednorázové obnovení tokenu pro potřeby stahování fotek (volá se mimo UI vlákno). */
@@ -203,7 +213,8 @@ object ImageLoader {
         }
     }
 
-    private fun decode(bytes: ByteArray): Bitmap? {
+    /** Dekóduje se samplingem tak, aby delší strana nepřesáhla [maxSide] (šetří paměť). */
+    private fun decode(bytes: ByteArray, maxSide: Int): Bitmap? {
         val bounds = BitmapFactory.Options().apply {
             inJustDecodeBounds = true
         }
@@ -211,8 +222,8 @@ object ImageLoader {
 
         var sampleSize = 1
         while (
-            bounds.outWidth / sampleSize > MAX_IMAGE_SIZE ||
-            bounds.outHeight / sampleSize > MAX_IMAGE_SIZE
+            bounds.outWidth / sampleSize > maxSide ||
+            bounds.outHeight / sampleSize > maxSide
         ) {
             sampleSize *= 2
         }

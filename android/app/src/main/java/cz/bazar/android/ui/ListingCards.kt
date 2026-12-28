@@ -22,6 +22,7 @@ import cz.bazar.android.api.BazarClient
 import cz.bazar.android.util.Catalog
 import cz.bazar.android.util.Favorites
 import cz.bazar.android.util.ImageLoader
+import cz.bazar.android.util.ImageVariant
 import cz.bazar.android.util.J
 import cz.bazar.android.util.SellerInfoCache
 import cz.bazar.android.util.Widgets
@@ -60,7 +61,9 @@ class ListingCards(
             val first = images[0]
             ImageLoader.load(
                 imgMain,
-                ImageLoader.url(client.baseUrl(), id, J.lng(first, "id")),
+                // Na webu je fotka karty malá (thumb), na telefonu ale zabírá celou šířku
+                // displeje — thumb (≤ 320 px) by byl rozmazaný, proto medium.
+                ImageLoader.url(client.baseUrl(), id, J.lng(first, "id"), ImageVariant.MEDIUM),
                 client,
             )
         } else {
@@ -154,7 +157,7 @@ class ListingCards(
                     setPadding(0, 0, 0, 0)
                     setOnClickListener { DetailActivity.open(activity, id) }
                 }
-                ImageLoader.load(iv, ImageLoader.url(client.baseUrl(), id, J.lng(img, "id")), client)
+                ImageLoader.load(iv, ImageLoader.url(client.baseUrl(), id, J.lng(img, "id"), ImageVariant.THUMB), client)
                 thumbs.addView(iv)
             }
         } else {
@@ -213,7 +216,8 @@ object QuickViewDialog {
         val images = J.arr(item, "images")
         val image = view.findViewById<ImageView>(R.id.qv_image)
         if (images.isNotEmpty()) {
-            ImageLoader.load(image, ImageLoader.url(client.baseUrl(), id, J.lng(images[0], "id")), client)
+            // Rychlý náhled je větší než karta — medium jako na webu (QuickView).
+            ImageLoader.load(image, ImageLoader.url(client.baseUrl(), id, J.lng(images[0], "id"), ImageVariant.MEDIUM), client)
         } else {
             view.findViewById<View>(R.id.qv_no_image).visibility = View.VISIBLE
             image.setImageDrawable(null)
