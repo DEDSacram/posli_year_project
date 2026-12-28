@@ -62,6 +62,8 @@ android {
         unitTests {
             isReturnDefaultValues = true
         }
+        // UI testy (androidTest) běží bez animací — Espresso pak nečeká na přechody obrazovek.
+        animationsDisabled = true
     }
 }
 
@@ -83,4 +85,9 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit:2.0.21")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+
+    // UI testy: Espresso na emulátoru / telefonu (./gradlew connectedDebugAndroidTest).
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
 }
