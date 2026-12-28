@@ -63,7 +63,7 @@ class PhotoStrip(
         val errors = ArrayList<String>()
         for (uri in uris) {
             if (existingCount() + items.size >= Photos.MAX_PHOTOS) {
-                errors.add(activity.getString(R.string.photos_max, Photos.MAX_PHOTOS))
+                errors.add(activity.resources.getQuantityString(R.plurals.photos_max, Photos.MAX_PHOTOS, Photos.MAX_PHOTOS))
                 break
             }
             val rawMime = activity.contentResolver.getType(uri).orEmpty().lowercase()

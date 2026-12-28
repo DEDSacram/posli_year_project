@@ -67,7 +67,7 @@
     <string name="listing_fallback">inzerát #%1$d</string>
     <string name="confirm_deal">Potvrdit předání</string>
     <string name="cancel_reservation">Zrušit rezervaci</string>
-    <string name="review_seller">Ohnotit prodejce</string>
+    <string name="review_seller">Ohodnotit prodejce</string>
     <string name="review_hint">Jaký byl obchod?</string>
     <string name="stars_hint">Hodnocení 1–5</string>
     <string name="stars_invalid">Zadejte hodnocení od 1 do 5.</string>
@@ -249,12 +249,12 @@
     <string name="load_more">Načíst další</string>
     <string name="load_more_listings">Načíst další inzeráty</string>
     <string name="load_older_messages">Načíst starší zprávy</string>
-    <string name="logged_in_as">Přihlášen · účet #%1$s</string>
+    <string name="logged_in_as">Přihlášen · účet #%1$d</string>
     <string name="logging_in">Přihlašuji…</string>
     <string name="next">Další</string>
     <string name="no_file_selected">Nebyl vybrán žádný soubor.</string>
     <string name="open_detail">Otevřít detail →</string>
-    <string name="photo_n">Fotka %1$s</string>
+    <string name="photo_n">Fotka %1$d</string>
     <string name="previous">Předchozí</string>
     <string name="price_drop_text">Cena klesla z %1$s na %2$s</string>
     <string name="price_drop_title">Zlevnění inzerátu</string>
@@ -264,7 +264,7 @@
     <string name="role_seller">Prodejce</string>
     <string name="save_changes">Uložit změny</string>
     <string name="saved_listings">Uložené inzeráty</string>
-    <string name="saved_listings_count">Uložené inzeráty (%1$s)</string>
+    <string name="saved_listings_count">Uložené inzeráty (%1$d)</string>
     <string name="saved_listings_empty">Zatím žádné. U inzerátu klikněte na „Přidat do oblíbených“.</string>
     <string name="saving">Ukládám…</string>
     <string name="searching">Hledám…</string>
@@ -329,7 +329,7 @@
     <string name="detail_error_whatsapp">WhatsApp se nepodařilo otevřít.</string>
     <string name="detail_go_deals">→ Moje obchody</string>
     <string name="detail_inactive">Tento inzerát už není aktivní (%1$s) — nelze ho koupit ani na něj reagovat.</string>
-    <string name="detail_interest_count">🔥 %1$s× má zájem</string>
+    <string name="detail_interest_count">🔥 %1$d× má zájem</string>
     <string name="detail_lens_preparing">Připravuji fotku pro Google Lens…</string>
     <string name="detail_link_copied">✓ Odkaz zkopírován</string>
     <string name="detail_location_title">Poloha nabídky</string>
@@ -395,12 +395,11 @@
     <!-- Fotky -->
     <string name="photo_bad_type">\"%1$s\": povolen je pouze JPEG, PNG nebo WebP.</string>
     <string name="photo_main">HLAVNÍ</string>
-    <string name="photo_remove_n">Odebrat fotku %1$s</string>
+    <string name="photo_remove_n">Odebrat fotku %1$d</string>
     <string name="photo_too_big_named">\"%1$s\": soubor je větší než 25 MB.</string>
     <string name="photos_add">Přidat fotky</string>
     <string name="photos_help">JPEG / PNG / WebP — fotky se automaticky zmenší pro web (max 2048 px). Pořadí změníte šipkami pod fotkou.</string>
-    <string name="photos_max">Lze přidat nejvýš %1$s fotek.</string>
-    <string name="photos_strip_title">Fotky (%1$s/%2$s, první je hlavní)</string>
+    <string name="photos_strip_title">Fotky (%1$d/%2$d, první je hlavní)</string>
 
     <!-- Oblíbené -->
     <string name="fav_all_unavailable">Žádný z uložených inzerátů už není dostupný.</string>
@@ -408,8 +407,6 @@
     <string name="fav_empty_title">Zatím tu nic nemáte</string>
     <string name="fav_info_guest">Nejste přihlášeni — srdíčka se drží jen v tomto prohlížeči. Po přihlášení se přesunou do profilu.</string>
     <string name="fav_info_logged_in">Uloženo ve vašem profilu — uvidíte je na každém zařízení po přihlášení. Když prodejce sníží cenu, dostanete oznámení.</string>
-    <string name="fav_missing">%1$s× uložený inzerát už není dostupný (prodaný/smazaný).</string>
-    <string name="fav_price_drops">🏷️ U %1$s uložených inzerátů klesla cena od uložení. Upozornění najdete také v menu profilu.</string>
     <string name="fav_remove_all">Odebrat vše</string>
     <string name="fav_remove_all_confirm">Odebrat všechny uložené inzeráty?</string>
     <string name="fav_remove_unavailable">Odebrat nedostupné</string>
@@ -431,12 +428,11 @@
     <string name="deals_rate_seller">Ohodnotit prodejce</string>
     <string name="deals_rate_seller_btn">⭐ Ohodnotit prodejce</string>
     <string name="deals_rated">✓ obchod ohodnocen</string>
-    <string name="deals_rating_count">%1$s× hodnocení</string>
-    <string name="deals_reserved_count">%1$s v rezervaci</string>
+    <string name="deals_rating_count">%1$d× hodnocení</string>
+    <string name="deals_reserved_count">%1$d v rezervaci</string>
     <string name="deals_review_hint">Jaký byl obchod? (rychlost, férovost, stav zboží)</string>
     <string name="deals_review_required">Text recenze je povinný.</string>
     <string name="deals_send_review">Odeslat recenzi</string>
-    <string name="deals_stars_n">%1$s hvězdiček</string>
     <string name="deals_stat_buyer_hint_default">0 v rezervaci</string>
     <string name="deals_stat_pending">Čeká na dokončení</string>
     <string name="deals_stat_pending_hint">rezervace v prodeji</string>
@@ -446,7 +442,7 @@
     <string name="deals_withdraw_confirm_text">Obchod bude označen jako odstoupený a inzerát se vrátí do nabídky. Důvod je nepovinný.</string>
     <string name="deals_withdraw_confirm_title">Odstoupit od smlouvy?</string>
     <string name="deals_withdraw_until">Odstoupit od smlouvy (do %1$s)</string>
-    <string name="deals_withdrawn_count">" · %1$s× odstoupeno spotřebitelem"</string>
+    <string name="deals_withdrawn_count">" · %1$d× odstoupeno spotřebitelem"</string>
     <string name="deals_withdrawn_done">Odstoupení zaznamenáno. Prodejce byl informován.</string>
     <string name="deals_your_seller_rating">"Vaše hodnocení prodejce: "</string>
 
@@ -455,7 +451,7 @@
     <string name="profile_location_note">Prodejce zveřejňuje jen město, nikoli přesnou adresu. Přesnou polohu lze zobrazit pouze s jeho souhlasem při vložení inzerátu.</string>
     <string name="profile_member_since">Na bazaru od %1$s</string>
     <string name="profile_no_reviews">Zatím žádné viditelné recenze.</string>
-    <string name="profile_your_rating">Vaše hodnocení: %1$s (%2$s×)</string>
+    <string name="profile_your_rating">Vaše hodnocení: %1$s (%2$d×)</string>
     <string name="profile_your_rating_none">Vaše hodnocení: zatím bez hodnocení</string>
     <string name="review_dispute_btn">⚖️ Ohradit se proti tomuto hodnocení</string>
     <string name="review_dispute_info">Námitku posoudí administrátor. Nemá vliv na vaše hodnocení pro ostatní kupce, dokud ji nevyřeší.</string>
@@ -494,13 +490,13 @@
     <string name="account_sales_this_year">"Prodeje letos: "</string>
     <string name="account_show_deals">📦 Zobrazit moje obchody a hodnocení</string>
     <string name="account_show_saved">♡ Zobrazit uložené</string>
-    <string name="account_show_saved_count">♡ Zobrazit uložené (%1$s)</string>
+    <string name="account_show_saved_count">♡ Zobrazit uložené (%1$d)</string>
     <string name="account_tax_profile_saved">Daňový profil uložen.</string>
     <string name="account_turnover_sep">" · obrat: "</string>
     <string name="account_upload_new_document">Nahrát nový doklad</string>
     <string name="account_verif_help">Obrázek nebo PDF, max 5 MB. Obchodník musí mít IČO, doklad a čestné prohlášení. Doklad posoudí administrátor; zobrazuje se veřejně jen jeho stav, ne obsah.</string>
     <string name="account_verif_none">Zatím nemáte nahraný žádný doklad. Pro ověření nahrajte obrázek nebo PDF.</string>
-    <string name="account_verif_pending">Doklad čeká na posouzení administrátorem. Prodejovat můžete i bez potvrzení.</string>
+    <string name="account_verif_pending">Doklad čeká na posouzení administrátorem. Prodávat můžete i bez potvrzení.</string>
     <string name="account_verif_rejected">Administrátor doklad odmítl. Nahrajte ho prosím znovu.</string>
     <string name="account_verif_verified">Administrátor váš doklad potvrdil — u profilu máte odznak „Ověřený obchodník“.</string>
     <string name="account_verif_with_note">%1$s — poznámka: %2$s</string>
@@ -551,7 +547,7 @@
     <string name="save_profile">Uložit profil</string>
 
     <!-- Více a upozornění -->
-    <string name="listing_n_lower">inzerát #%1$s</string>
+    <string name="listing_n_lower">inzerát #%1$d</string>
     <string name="more_about">C2C bazar použitého zboží. Obchodujte férově — respektujte právo spotřebitele na odstoupení od smlouvy a zákon o ochraně osobních údajů.</string>
     <string name="more_account">👤 Můj účet</string>
     <string name="more_admin">🛡️ Administrace</string>
@@ -560,12 +556,11 @@
     <string name="more_favorites">♡ Oblíbené</string>
     <string name="more_guest_info">Nepřihlášen (host) — prohlížet lze bez účtu. Pro prodej, chat a oblíbené uložené v profilu se přihlaste.</string>
     <string name="more_messages">✉️ Zprávy</string>
-    <string name="more_messages_count">✉️ Zprávy (%1$s nové)</string>
     <string name="more_server_saved">Uloženo: %1$s</string>
     <string name="more_welcome">Vítejte v PosliToDal</string>
     <string name="no_new_notifications">Žádná nová oznámení.</string>
     <string name="notifications_error_load">Upozornění se nenačetla</string>
-    <string name="notifications_with_count">Upozornění (%1$s)</string>
+    <string name="notifications_with_count">Upozornění (%1$d)</string>
     <string name="server_url_help">Výchozí http://10.0.2.2:8081 (emulátor). Na telefonu zadejte adresu počítače v síti.</string>
 
     <!-- Administrace -->
@@ -583,8 +578,7 @@
     <string name="admin_dac7_title">Daňové výkazy (DAC7)</string>
     <string name="admin_decision_note_hint">Poznámka k rozhodnutí (volitelné, uloží se do auditu)…</string>
     <string name="admin_dispute_info">Potvrzení námitky recenzi odstraní a nepočítá se do hodnocení prodejce; zamítnutí ji ponechá v platnosti.</string>
-    <string name="admin_dispute_row">#%1$s · recenze #%2$s · prodejce #%3$s · %4$s</string>
-    <string name="admin_disputes_open_count">" (%1$s otevřených)"</string>
+    <string name="admin_dispute_row">#%1$d · recenze #%2$d · prodejce #%3$d · %4$s</string>
     <string name="admin_downloaded">Staženo: %1$s</string>
     <string name="admin_error_audit">Audit se nenačetl</string>
     <string name="admin_error_block">Blokace selhala</string>
@@ -686,4 +680,42 @@
     <string name="err_dob_format">Datum ve tvaru RRRR-MM-DD (např. 1990-05-05).</string>
     <string name="err_dob_future">Datum narození musí být v minulosti.</string>
     <string name="err_dob_age">Musí vám být alespoň 15 let.</string>
+
+    <!-- Tvary podle počtu (čeština: one = 1, few = 2–4, many = desetinná čísla, other = 0 a 5+) -->
+    <plurals name="deals_stars_n">
+        <item quantity="one">%d hvězdička</item>
+        <item quantity="few">%d hvězdičky</item>
+        <item quantity="many">%d hvězdičky</item>
+        <item quantity="other">%d hvězdiček</item>
+    </plurals>
+    <plurals name="photos_max">
+        <item quantity="one">Lze přidat nejvýš %d fotku.</item>
+        <item quantity="few">Lze přidat nejvýš %d fotky.</item>
+        <item quantity="many">Lze přidat nejvýš %d fotky.</item>
+        <item quantity="other">Lze přidat nejvýš %d fotek.</item>
+    </plurals>
+    <plurals name="fav_missing">
+        <item quantity="one">%d uložený inzerát už není dostupný (prodaný/smazaný).</item>
+        <item quantity="few">%d uložené inzeráty už nejsou dostupné (prodané/smazané).</item>
+        <item quantity="many">%d uložených inzerátů už není dostupných (prodaných/smazaných).</item>
+        <item quantity="other">%d uložených inzerátů už není dostupných (prodaných/smazaných).</item>
+    </plurals>
+    <plurals name="fav_price_drops">
+        <item quantity="one">🏷️ U %d uloženého inzerátu klesla cena od uložení. Upozornění najdete také v menu profilu.</item>
+        <item quantity="few">🏷️ U %d uložených inzerátů klesla cena od uložení. Upozornění najdete také v menu profilu.</item>
+        <item quantity="many">🏷️ U %d uloženého inzerátu klesla cena od uložení. Upozornění najdete také v menu profilu.</item>
+        <item quantity="other">🏷️ U %d uložených inzerátů klesla cena od uložení. Upozornění najdete také v menu profilu.</item>
+    </plurals>
+    <plurals name="more_messages_count">
+        <item quantity="one">✉️ Zprávy (%d nová)</item>
+        <item quantity="few">✉️ Zprávy (%d nové)</item>
+        <item quantity="many">✉️ Zprávy (%d nové)</item>
+        <item quantity="other">✉️ Zprávy (%d nových)</item>
+    </plurals>
+    <plurals name="admin_disputes_open_count">
+        <item quantity="one">" (%d otevřená)"</item>
+        <item quantity="few">" (%d otevřené)"</item>
+        <item quantity="many">" (%d otevřené)"</item>
+        <item quantity="other">" (%d otevřených)"</item>
+    </plurals>
 </resources>

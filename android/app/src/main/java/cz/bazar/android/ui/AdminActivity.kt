@@ -322,7 +322,7 @@ class AdminActivity : AppCompatActivity() {
     private fun loadDisputes(mySeq: Int) {
         callApi(client.api().disputes(50), getString(R.string.admin_error_disputes), mySeq) { body ->
             val rows = J.data(body)
-            sectionHeader(getString(R.string.disputes_title) + if (rows.isNotEmpty()) getString(R.string.admin_disputes_open_count, rows.size) else "")
+            sectionHeader(getString(R.string.disputes_title) + if (rows.isNotEmpty()) resources.getQuantityString(R.plurals.admin_disputes_open_count, rows.size, rows.size) else "")
             if (rows.isEmpty()) {
                 emptyText(getString(R.string.no_open_disputes))
                 return@callApi
@@ -611,7 +611,7 @@ class AdminActivity : AppCompatActivity() {
                 val left = Widgets.tv(this, leftText, 11f, R.color.text_primary).apply {
                     typeface = Typeface.MONOSPACE
                 }
-                val right = Widgets.tv(this, getString(R.string.admin_audit_actor, if (actorId > 0) actorId else "—"), 11f, R.color.text_light).apply {
+                val right = Widgets.tv(this, getString(R.string.admin_audit_actor, if (actorId > 0) actorId.toString() else "—"), 11f, R.color.text_light).apply {
                     typeface = Typeface.MONOSPACE
                 }
                 row.addView(left, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {

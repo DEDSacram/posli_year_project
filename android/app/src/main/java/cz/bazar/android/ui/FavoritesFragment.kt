@@ -208,7 +208,7 @@ class FavoritesFragment : Fragment() {
         val drops = items.count { (J.dec(it, "priceDrop")?.signum() ?: 0) > 0 }
         if (drops > 0) {
             bannerDrop.visibility = View.VISIBLE
-            bannerDrop.text = getString(R.string.fav_price_drops, drops)
+            bannerDrop.text = resources.getQuantityString(R.plurals.fav_price_drops, drops, drops)
         } else bannerDrop.visibility = View.GONE
 
         if (ids.isEmpty()) {
@@ -222,7 +222,7 @@ class FavoritesFragment : Fragment() {
 
         if (missing.isNotEmpty()) {
             bannerMissing.visibility = View.VISIBLE
-            missingText.text = getString(R.string.fav_missing, missing.size)
+            missingText.text = resources.getQuantityString(R.plurals.fav_missing, missing.size, missing.size)
         } else bannerMissing.visibility = View.GONE
 
         cards.render(items, ids)

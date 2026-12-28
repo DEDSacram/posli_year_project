@@ -335,6 +335,6 @@ class MoreFragment : Fragment() {
         if (!::btnChats.isInitialized) return
         val loggedIn = client.isLoggedIn()
         val chats = if (loggedIn) counts.chats else 0
-        btnChats.text = if (chats > 0) getString(R.string.more_messages_count, chats) else getString(R.string.more_messages)
+        btnChats.text = if (chats > 0) resources.getQuantityString(R.plurals.more_messages_count, chats, chats) else getString(R.string.more_messages)
     }
 }

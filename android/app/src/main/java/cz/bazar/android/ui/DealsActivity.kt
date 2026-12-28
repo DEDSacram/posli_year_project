@@ -457,7 +457,7 @@ class DealsActivity : AppCompatActivity() {
                 text = "★"
                 textSize = 28f
                 setPadding(0, 0, dp(6), 0)
-                contentDescription = getString(R.string.deals_stars_n, n)
+                contentDescription = resources.getQuantityString(R.plurals.deals_stars_n, n, n)
                 setOnClickListener {
                     reviewStars = n
                     paintStars()
