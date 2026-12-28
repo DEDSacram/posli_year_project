@@ -91,4 +91,17 @@ class AuthActivityTest {
         val expected = ctx.getString(R.string.err_field_required, ctx.getString(R.string.field_first_name))
         assertError(expected)
     }
+
+    @Test
+    fun rotation_keepsRegisterModeAndTypedEmail() {
+        onView(withId(R.id.footer_switch)).perform(scrollTo(), click())
+        onView(withId(R.id.email)).perform(replaceText("jan.novak@email.cz"))
+
+        // Simuluje otočení telefonu: aktivita se zničí a vytvoří znovu.
+        scenario.recreate()
+
+        onView(withId(R.id.auth_title)).check(matches(withText(R.string.auth_register_title)))
+        onView(withId(R.id.first_name)).perform(scrollTo()).check(matches(isDisplayed()))
+        onView(withId(R.id.email)).check(matches(withText("jan.novak@email.cz")))
+    }
 }
