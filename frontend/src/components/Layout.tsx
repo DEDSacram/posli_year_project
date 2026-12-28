@@ -1,13 +1,26 @@
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth";
 import { useAlerts } from "../alerts";
 import { useFavIds } from "./favs";
 import ConsentBanner from "./ConsentBanner";
 
 export function Logo(): ReactElement {
+  const loc = useLocation();
+  const onHome = loc.pathname === "/" && loc.search === "" && loc.hash === "";
   return (
-    <Link to="/" className="flex items-center gap-2 shrink-0">
+    <Link
+      to="/"
+      onClick={(e) => {
+        // Na čisté domovské stránce by navigace na "/" nic neudělala — obnovíme obsah.
+        // Modifikované kliky necháme prohlížeči (nová karta apod.).
+        if (onHome && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+          e.preventDefault();
+          window.location.reload();
+        }
+      }}
+      className="flex items-center gap-2 shrink-0"
+    >
       <img src="/small_logo.png" alt="poslitodal" className="h-9 w-auto" />
       <span className="flex flex-col leading-none">
         <span className="font-bold text-navy tracking-tight text-xl">
