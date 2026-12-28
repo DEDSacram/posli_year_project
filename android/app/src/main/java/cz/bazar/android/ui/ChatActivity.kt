@@ -130,8 +130,20 @@ class ChatActivity : AppCompatActivity() {
 
         sendButton.setOnClickListener { send() }
 
-        val conv = intent.getLongExtra("conv", -1)
+        // Po otočení telefonu platí naposledy otevřená konverzace (i „žádná“ —
+        // uživatel mohl vlákno z odkazu zavřít), jinak ta z odkazu.
+        val conv = if (savedInstanceState?.containsKey(STATE_OPEN_CONV) == true) {
+            savedInstanceState.getLong(STATE_OPEN_CONV)
+        } else {
+            intent.getLongExtra("conv", -1)
+        }
         if (conv >= 0) openConversation(conv) else showList()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        // Rozepsanou zprávu obnoví pole samo (má id), stačí si pamatovat otevřené vlákno.
+        outState.putLong(STATE_OPEN_CONV, openConv)
     }
 
     override fun onResume() {
@@ -432,7 +444,7 @@ class ChatActivity : AppCompatActivity() {
             val last = c.get("lastMessage")?.takeIf { it.isJsonObject }?.asJsonObject
             val myId = client.userId()
             val unread = myId != null &&
-                Alerts.isUnread(c, myId) { conv -> Alerts.seenMessageId(this@ChatActivity, myId, conv) }
+                    Alerts.isUnread(c, myId) { conv -> Alerts.seenMessageId(this@ChatActivity, myId, conv) }
 
             view.findViewById<View>(R.id.conv_unread).visibility = if (unread) View.VISIBLE else View.INVISIBLE
             view.findViewById<TextView>(R.id.conv_listing).apply {
@@ -526,6 +538,7 @@ class ChatActivity : AppCompatActivity() {
         private const val THREAD_POLL_MS = 5_000L
         private const val LIST_POLL_MS = 20_000L
         private const val MESSAGE_PAGE = 50
+        private const val STATE_OPEN_CONV = "chat_open_conv"
 
         fun openThread(ctx: Context, convId: Long) {
             ctx.startActivity(

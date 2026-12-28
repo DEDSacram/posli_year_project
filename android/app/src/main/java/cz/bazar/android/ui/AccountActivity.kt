@@ -17,6 +17,7 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.os.BundleCompat
 import com.google.android.material.button.MaterialButton
 import com.google.gson.GsonBuilder
 import com.google.gson.JsonObject
@@ -28,6 +29,7 @@ import cz.bazar.android.util.Dates
 import cz.bazar.android.util.Favorites
 import cz.bazar.android.util.Files
 import cz.bazar.android.util.J
+import cz.bazar.android.util.PendingFile
 import cz.bazar.android.util.Ui
 import cz.bazar.android.util.Validate
 import cz.bazar.android.util.Widgets
@@ -67,7 +69,6 @@ class AccountActivity : AppCompatActivity() {
     private val mine = ArrayList<JsonObject>()
     private var mineCursor: String? = null
     private var mineLoading = false
-    private var pendingExportJson: String? = null
     private var firstResume = true
 
     private val pickDocument = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -79,12 +80,13 @@ class AccountActivity : AppCompatActivity() {
         }
     }
 
+    // Export čeká v souboru (PendingFile), ne v proměnné — když se obrazovka během
+    // výběru místa uložení znovu vytvoří (otočení telefonu), data se neztratí.
     private val createExport = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        val json = pendingExportJson
-        pendingExportJson = null
-        if (uri != null && json != null) {
+        val bytes = PendingFile.take(this, PENDING_EXPORT)
+        if (uri != null && bytes != null) {
             try {
-                contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+                contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
                 showMessage("Export uložen.")
             } catch (e: Exception) {
                 showError("Export se nepodařilo uložit: ${e.message}")
@@ -148,12 +150,28 @@ class AccountActivity : AppCompatActivity() {
         findViewById<View>(R.id.btn_export).setOnClickListener { exportMe() }
         findViewById<View>(R.id.btn_delete_account).setOnClickListener { confirmDeleteAccount() }
 
+        // Vybraný (ještě nenahraný) doklad přežije otočení telefonu.
+        savedInstanceState?.let { state ->
+            BundleCompat.getParcelable(state, STATE_DOC_URI, Uri::class.java)?.let { uri ->
+                pickedDocUri = uri
+                docPicked.text = "Vybrán soubor: ${displayName(uri)}"
+                uploadDoc.isEnabled = true
+            }
+        }
+
         loadDac7Status()
         loadVerification()
-        loadSellerInfo()
+        // Po otočení telefonu obnoví rozepsaný daňový profil Android sám — načtení
+        // ze serveru by změny přepsalo.
+        if (savedInstanceState == null) loadSellerInfo()
         loadMine(null, append = false)
         loadConsents()
         loadFavoritesSummary()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        pickedDocUri?.let { outState.putParcelable(STATE_DOC_URI, it) }
     }
 
     override fun onResume() {
@@ -683,11 +701,11 @@ class AccountActivity : AppCompatActivity() {
                         return@runOnUiThread
                     }
                     val pretty = GsonBuilder().setPrettyPrinting().create().toJson(body)
-                    pendingExportJson = pretty
+                    PendingFile.put(this@AccountActivity, PENDING_EXPORT, pretty.toByteArray(Charsets.UTF_8))
                     try {
                         createExport.launch("moje-data.json")
                     } catch (e: Exception) {
-                        pendingExportJson = null
+                        PendingFile.clear(this@AccountActivity, PENDING_EXPORT)
                         showError("Export se nepodařilo spustit: ${e.message}")
                     }
                 }
@@ -728,5 +746,10 @@ class AccountActivity : AppCompatActivity() {
             }
             .setNegativeButton("Zrušit", null)
             .show()
+    }
+
+    private companion object {
+        const val STATE_DOC_URI = "account_doc_uri"
+        const val PENDING_EXPORT = "account_export.json"
     }
 }

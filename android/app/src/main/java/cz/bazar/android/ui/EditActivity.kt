@@ -20,6 +20,7 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.os.BundleCompat
 import com.google.android.material.button.MaterialButton
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
@@ -67,6 +68,13 @@ class EditActivity : AppCompatActivity() {
 
     private val images = ArrayList<JsonObject>()
     private val uploadedUris = HashSet<Uri>()
+
+    /**
+     * Stav z předchozí instance (otočení telefonu). Rozepsané změny mají přednost
+     * před daty ze serveru — jinak by je načtení inzerátu přepsalo.
+     */
+    private var restoredState: Bundle? = null
+    private var loaded = false
     private var saving = false
     private var profilePostal: String? = null
 
@@ -123,8 +131,34 @@ class EditActivity : AppCompatActivity() {
         saveButton.isEnabled = false
         btnProfileLocation.setOnClickListener { useProfileLocation() }
 
+        restoredState = savedInstanceState
+        savedInstanceState?.let { state ->
+            BundleCompat.getParcelableArrayList(state, STATE_PHOTOS, Uri::class.java)?.let {
+                photoStrip.restoreUris(it)
+            }
+            BundleCompat.getParcelableArrayList(state, STATE_UPLOADED, Uri::class.java)?.let {
+                uploadedUris.addAll(it)
+            }
+            state.getString(STATE_ERROR)?.let { showError(it) }
+        }
+
         refreshProfileLocation()
         load()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (!::photoStrip.isInitialized) return
+        outState.putParcelableArrayList(STATE_PHOTOS, ArrayList(photoStrip.uris()))
+        outState.putParcelableArrayList(STATE_UPLOADED, ArrayList(uploadedUris))
+        if (loaded) {
+            // Před načtením inzerátu jsou výběry i poloha jen výchozí — neukládat je.
+            outState.putBoolean(STATE_LOADED, true)
+            location.saveState(outState)
+            outState.putString(STATE_CATEGORY, categoryValues.getOrNull(category.selectedItemPosition))
+            outState.putString(STATE_CONDITION, conditionValues.getOrNull(condition.selectedItemPosition))
+        }
+        if (errorBox.visibility == View.VISIBLE) outState.putString(STATE_ERROR, errorBox.text.toString())
     }
 
     private fun field(id: Int): EditText = findViewById(id)
@@ -146,16 +180,26 @@ class EditActivity : AppCompatActivity() {
                         finish()
                         return@runOnUiThread
                     }
-                    field(R.id.title).setText(J.str(item, "title"))
-                    field(R.id.desc).setText(J.str(item, "description"))
-                    field(R.id.price).setText(Czk.formatInput(J.dec(item, "priceCzk")))
-                    field(R.id.city).setText(J.str(item, "city"))
-                    setupSpinners(J.str(item, "category"), J.str(item, "condition"))
-                    val lat = J.dbl(item, "lat", Double.NaN)
-                    val lon = J.dbl(item, "lon", Double.NaN)
-                    if (!lat.isNaN() && !lon.isNaN()) {
-                        location.setPosition(lat, lon, J.str(item, "city"))
+                    val state = restoredState?.takeIf { it.getBoolean(STATE_LOADED) }
+                    restoredState = null
+                    if (state == null) {
+                        field(R.id.title).setText(J.str(item, "title"))
+                        field(R.id.desc).setText(J.str(item, "description"))
+                        field(R.id.price).setText(Czk.formatInput(J.dec(item, "priceCzk")))
+                        field(R.id.city).setText(J.str(item, "city"))
                     }
+                    // Texty po otočení obnoví Android sám; výběry a polohu vezmeme z uloženého stavu.
+                    setupSpinners(J.str(item, "category"), J.str(item, "condition"))
+                    state?.getString(STATE_CATEGORY)?.let { selectValue(category, categoryValues, it) }
+                    state?.getString(STATE_CONDITION)?.let { selectValue(condition, conditionValues, it) }
+                    if (state == null || !location.restoreState(state)) {
+                        val lat = J.dbl(item, "lat", Double.NaN)
+                        val lon = J.dbl(item, "lon", Double.NaN)
+                        if (!lat.isNaN() && !lon.isNaN()) {
+                            location.setPosition(lat, lon, J.str(item, "city"))
+                        }
+                    }
+                    loaded = true
                     images.clear()
                     images.addAll(J.arr(item, "images"))
                     renderExisting()
@@ -185,6 +229,11 @@ class EditActivity : AppCompatActivity() {
         condition.adapter = Widgets.spinnerAdapter(this, conditionLabels)
         category.setSelection(categoryValues.indexOf(currentCategory).coerceAtLeast(0))
         condition.setSelection(conditionValues.indexOf(currentCondition).coerceAtLeast(0))
+    }
+
+    private fun selectValue(spinner: Spinner, values: List<String>, value: String) {
+        val idx = values.indexOf(value)
+        if (idx >= 0) spinner.setSelection(idx)
     }
 
     // ---------- profilová poloha ----------
@@ -430,6 +479,13 @@ class EditActivity : AppCompatActivity() {
     }
 
     companion object {
+        private const val STATE_PHOTOS = "edit_photos"
+        private const val STATE_UPLOADED = "edit_uploaded"
+        private const val STATE_LOADED = "edit_loaded"
+        private const val STATE_CATEGORY = "edit_category"
+        private const val STATE_CONDITION = "edit_condition"
+        private const val STATE_ERROR = "edit_error"
+
         fun open(ctx: Context, id: Long) {
             ctx.startActivity(Intent(ctx, EditActivity::class.java).putExtra("id", id))
         }

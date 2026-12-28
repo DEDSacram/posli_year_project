@@ -47,7 +47,7 @@ class HomeFragment : Fragment() {
     ) {
         val searching: Boolean
             get() = q.isNotBlank() || category.isNotBlank() || minPrice.isNotBlank() ||
-                maxPrice.isNotBlank() || sort != "relevance" || (lat != null && lon != null)
+                    maxPrice.isNotBlank() || sort != "relevance" || (lat != null && lon != null)
     }
 
     private lateinit var client: BazarClient
@@ -138,9 +138,61 @@ class HomeFragment : Fragment() {
 
         refreshRecent()
         refreshFavorites()
-        prefillProfileGeo()
-        runSearch(Criteria(), null, append = false)
+        if (savedInstanceState != null) {
+            // Otočení telefonu: pole formuláře obnoví Android sám, výsledky ale musí
+            // odpovídat naposledy použitým filtrům, ne výchozímu výpisu.
+            restoreState(savedInstanceState)
+            if (geoLat != null && geoLon != null) showGeoChip()
+            prefillProfileGeo()
+            runSearch(applied, null, append = false)
+        } else {
+            prefillProfileGeo()
+            runSearch(Criteria(), null, append = false)
+        }
         return view
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        with(applied) {
+            outState.putString(STATE_Q, q)
+            outState.putString(STATE_CATEGORY, category)
+            outState.putString(STATE_MIN, minPrice)
+            outState.putString(STATE_MAX, maxPrice)
+            outState.putString(STATE_SORT, sort)
+            outState.putString(STATE_RADIUS, radiusKm)
+            lat?.let { outState.putDouble(STATE_APPLIED_LAT, it) }
+            lon?.let { outState.putDouble(STATE_APPLIED_LON, it) }
+            outState.putString(STATE_APPLIED_GEO_LABEL, geoLabel)
+            outState.putBoolean(STATE_APPLIED_GEO_PROFILE, geoFromProfile)
+        }
+        // Okolí vybrané ve formuláři (ještě nemusí být použité tlačítkem Hledat).
+        geoLat?.let { outState.putDouble(STATE_GEO_LAT, it) }
+        geoLon?.let { outState.putDouble(STATE_GEO_LON, it) }
+        outState.putString(STATE_GEO_LABEL, geoLabel)
+        outState.putBoolean(STATE_GEO_PROFILE, geoFromProfile)
+        outState.putBoolean(STATE_PROFILE_GEO_DONE, profileGeoDone)
+    }
+
+    private fun restoreState(state: Bundle) {
+        fun double(key: String): Double? = if (state.containsKey(key)) state.getDouble(key) else null
+        applied = Criteria(
+            q = state.getString(STATE_Q).orEmpty(),
+            category = state.getString(STATE_CATEGORY).orEmpty(),
+            minPrice = state.getString(STATE_MIN).orEmpty(),
+            maxPrice = state.getString(STATE_MAX).orEmpty(),
+            sort = state.getString(STATE_SORT) ?: "relevance",
+            lat = double(STATE_APPLIED_LAT),
+            lon = double(STATE_APPLIED_LON),
+            radiusKm = state.getString(STATE_RADIUS) ?: "25",
+            geoLabel = state.getString(STATE_APPLIED_GEO_LABEL).orEmpty(),
+            geoFromProfile = state.getBoolean(STATE_APPLIED_GEO_PROFILE),
+        )
+        geoLat = double(STATE_GEO_LAT)
+        geoLon = double(STATE_GEO_LON)
+        geoLabel = state.getString(STATE_GEO_LABEL).orEmpty()
+        geoFromProfile = state.getBoolean(STATE_GEO_PROFILE)
+        profileGeoDone = state.getBoolean(STATE_PROFILE_GEO_DONE)
     }
 
     override fun onResume() {
@@ -488,4 +540,22 @@ class HomeFragment : Fragment() {
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    private companion object {
+        const val STATE_Q = "home_q"
+        const val STATE_CATEGORY = "home_category"
+        const val STATE_MIN = "home_min"
+        const val STATE_MAX = "home_max"
+        const val STATE_SORT = "home_sort"
+        const val STATE_RADIUS = "home_radius"
+        const val STATE_APPLIED_LAT = "home_applied_lat"
+        const val STATE_APPLIED_LON = "home_applied_lon"
+        const val STATE_APPLIED_GEO_LABEL = "home_applied_geo_label"
+        const val STATE_APPLIED_GEO_PROFILE = "home_applied_geo_profile"
+        const val STATE_GEO_LAT = "home_geo_lat"
+        const val STATE_GEO_LON = "home_geo_lon"
+        const val STATE_GEO_LABEL = "home_geo_label"
+        const val STATE_GEO_PROFILE = "home_geo_profile"
+        const val STATE_PROFILE_GEO_DONE = "home_profile_geo_done"
+    }
 }

@@ -27,13 +27,29 @@ class GalleryLightboxDialog : DialogFragment() {
     private var startIndex: Int = 0
     private var onPageChanged: ((Int) -> Unit)? = null
 
+    /** Právě zobrazená fotka — po otočení telefonu galerie pokračuje na ní, ne na první. */
+    private var currentIndex: Int = 0
+
+    /** Po otočení telefonu ho volající (nová instance detailu) připojí znovu. */
+    fun setOnPageChanged(listener: ((Int) -> Unit)?) {
+        onPageChanged = listener
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setStyle(STYLE_NO_FRAME, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
         arguments?.let {
             imageUrls = it.getStringArrayList(ARG_URLS).orEmpty()
-            startIndex = it.getInt(ARG_INDEX, 0).coerceIn(0, (imageUrls.size - 1).coerceAtLeast(0))
+            startIndex = it.getInt(ARG_INDEX, 0)
         }
+        savedInstanceState?.let { startIndex = it.getInt(STATE_INDEX, startIndex) }
+        startIndex = startIndex.coerceIn(0, (imageUrls.size - 1).coerceAtLeast(0))
+        currentIndex = startIndex
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(STATE_INDEX, currentIndex)
     }
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
@@ -110,6 +126,7 @@ class GalleryLightboxDialog : DialogFragment() {
             }
             registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
                 override fun onPageSelected(position: Int) {
+                    currentIndex = position
                     counter.text = "${position + 1} / ${imageUrls.size}"
                     onPageChanged?.invoke(position)
                 }
@@ -257,6 +274,7 @@ class GalleryLightboxDialog : DialogFragment() {
     companion object {
         private const val ARG_URLS = "urls"
         private const val ARG_INDEX = "index"
+        private const val STATE_INDEX = "lightbox_index"
 
         fun newInstance(
             urls: ArrayList<String>,

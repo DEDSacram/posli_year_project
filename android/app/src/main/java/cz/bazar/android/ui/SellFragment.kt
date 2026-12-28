@@ -24,6 +24,7 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.os.BundleCompat
 import androidx.fragment.app.Fragment
 import com.google.android.material.button.MaterialButton
 import com.google.gson.JsonObject
@@ -84,8 +85,17 @@ class SellFragment : Fragment() {
     private var binding = false
     private var draftRestored = false
     private var profile: JsonObject? = null
-    private var createdId: Long? = null
-    private val uploadedUris = HashSet<Uri>()
+    /**
+     * Rozpracovaná publikace (vytvořený inzerát + už nahrané fotky) je mimo instanci
+     * fragmentu — viz [progressCreatedId]. Odpověď serveru, která dorazí až po otočení
+     * telefonu, se tak neztratí a další kliknutí nevytvoří duplicitní inzerát.
+     */
+    private var createdId: Long?
+        get() = progressCreatedId
+        set(value) {
+            progressCreatedId = value
+        }
+    private val uploadedUris: MutableSet<Uri> get() = progressUploaded
     private var publishing = false
     private var hasLoadedInitialData = false
 
@@ -199,15 +209,73 @@ class SellFragment : Fragment() {
 
         installWatchers()
 
-        if (copiedFromListingId != null) {
-            loadCopySource(copiedFromListingId!!)
+        if (savedInstanceState != null) {
+            // Znovuvytvoření (otočení telefonu): texty a výběry obnoví Android sám,
+            // fotky, poloha a stav publikace jsou v savedInstanceState.
+            restoreState(savedInstanceState)
             refreshProfileLocation(applyPrefill = false)
         } else {
-            restoreDraft()
-            refreshProfileLocation(applyPrefill = true)
+            // Nový formulář — nezačínat s rozpracovanou publikací z dřívějška.
+            createdId = null
+            uploadedUris.clear()
+            if (copiedFromListingId != null) {
+                loadCopySource(copiedFromListingId!!)
+                refreshProfileLocation(applyPrefill = false)
+            } else {
+                restoreDraft()
+                refreshProfileLocation(applyPrefill = true)
+            }
         }
         hasLoadedInitialData = true
         return view
+    }
+
+    override fun onViewStateRestored(savedInstanceState: Bundle?) {
+        super.onViewStateRestored(savedInstanceState)
+        // Náhled se skládá z textů formuláře — ty jsou obnovené až teď.
+        if (savedInstanceState?.getBoolean(STATE_PREVIEW) == true) showPreview()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (!::photoStrip.isInitialized) return
+        outState.putParcelableArrayList(STATE_PHOTOS, ArrayList(photoStrip.uris()))
+        location.saveState(outState)
+        createdId?.let { outState.putLong(STATE_CREATED_ID, it) }
+        outState.putParcelableArrayList(STATE_UPLOADED, ArrayList(uploadedUris))
+        outState.putBoolean(STATE_PREVIEW, previewContainer.visibility == View.VISIBLE)
+        outState.putBoolean(STATE_DRAFT_BANNER, draftBanner.visibility == View.VISIBLE)
+        if (profileNote.visibility == View.VISIBLE) {
+            outState.putString(STATE_PROFILE_NOTE, profileNote.text.toString())
+        }
+        if (errorBox.visibility == View.VISIBLE) {
+            outState.putString(STATE_ERROR, errorBox.text.toString())
+            outState.putBoolean(STATE_ACCOUNT_LINK, linkAccount.visibility == View.VISIBLE)
+        }
+    }
+
+    private fun restoreState(state: Bundle) {
+        binding = true
+        BundleCompat.getParcelableArrayList(state, STATE_PHOTOS, Uri::class.java)?.let {
+            photoStrip.restoreUris(it)
+        }
+        location.restoreState(state)
+        binding = false
+        // Po ukončení procesu systémem drží rozpracovanou publikaci jen Bundle.
+        if (createdId == null && state.containsKey(STATE_CREATED_ID)) {
+            createdId = state.getLong(STATE_CREATED_ID)
+            BundleCompat.getParcelableArrayList(state, STATE_UPLOADED, Uri::class.java)?.let {
+                uploadedUris.addAll(it)
+            }
+        }
+        draftRestored = state.getBoolean(STATE_DRAFT_BANNER)
+        draftBanner.visibility = if (draftRestored) View.VISIBLE else View.GONE
+        state.getString(STATE_PROFILE_NOTE)?.let { showProfileNote(it) }
+        state.getString(STATE_ERROR)?.let { message ->
+            errorBox.text = message
+            errorBox.visibility = View.VISIBLE
+            linkAccount.visibility = if (state.getBoolean(STATE_ACCOUNT_LINK)) View.VISIBLE else View.GONE
+        }
     }
 
     override fun onResume() {
@@ -553,11 +621,13 @@ class SellFragment : Fragment() {
             client.api().createListing(body).enqueue(object : Callback<JsonObject> {
                 override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
                     val created = response.body()
+                    // Zapsat hned — i když se fragment mezitím znovu vytvořil (otočení),
+                    // další pokus pak inzerát jen doplní místo vytvoření duplicitního.
+                    if (response.isSuccessful && created != null) createdId = J.lng(created, "id")
                     activity?.runOnUiThread {
                         if (!isAdded) return@runOnUiThread
                         if (response.isSuccessful && created != null) {
-                            createdId = J.lng(created, "id")
-                            uploadNext(createdId!!)
+                            uploadNext(J.lng(created, "id"))
                         } else {
                             val (code, msg) = parseError(response, "Publikace selhala")
                             failPublish(code, msg)
@@ -611,10 +681,11 @@ class SellFragment : Fragment() {
                     }
                     is Photos.Read.Ok -> client.api().addImage(listingId, read.part).enqueue(object : Callback<JsonObject> {
                         override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
+                            // Nahranou fotku si poznamenat hned (viz createdId výše).
+                            if (response.isSuccessful && response.body() != null) uploadedUris.add(next)
                             activity?.runOnUiThread {
                                 if (!isAdded) return@runOnUiThread
                                 if (response.isSuccessful && response.body() != null) {
-                                    uploadedUris.add(next)
                                     uploadNext(listingId)
                                 } else {
                                     val (code, msg) = parseError(response, "Fotka se nenahrála")
@@ -693,6 +764,20 @@ class SellFragment : Fragment() {
     companion object {
         const val ARG_COPY_ID = "copy_from_listing_id"
         const val EXTRA_COPY_ID = "copy_from_listing_id"
+
+        private const val STATE_PHOTOS = "sell_photos"
+        private const val STATE_CREATED_ID = "sell_created_id"
+        private const val STATE_UPLOADED = "sell_uploaded"
+        private const val STATE_PREVIEW = "sell_preview"
+        private const val STATE_DRAFT_BANNER = "sell_draft_banner"
+        private const val STATE_PROFILE_NOTE = "sell_profile_note"
+        private const val STATE_ERROR = "sell_error"
+        private const val STATE_ACCOUNT_LINK = "sell_account_link"
+
+        /** Rozpracovaná publikace — viz [createdId]. Platí pro jedinou obrazovku Prodat. */
+        @Volatile
+        private var progressCreatedId: Long? = null
+        private val progressUploaded: MutableSet<Uri> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
         fun newCopyInstance(listingId: Long): SellFragment =
             SellFragment().apply {

@@ -56,6 +56,8 @@ class DetailActivity : AppCompatActivity() {
     private var listingId = -1L
     private var item: JsonObject? = null
     private var currentPhotoIndex = 0
+    /** Fotka vybraná před otočením telefonu — použije se po načtení galerie. */
+    private var restorePhotoIndex: Int? = null
     /** ID fotek v galerii (pořadí jako na serveru); URL se staví podle potřebné velikosti. */
     private val galleryIds = ArrayList<Long>()
     private val thumbViews = ArrayList<FrameLayout>()
@@ -86,8 +88,18 @@ class DetailActivity : AppCompatActivity() {
         imageMain.setOnClickListener { openLightbox() }
 
         setupActions()
+        restorePhotoIndex = savedInstanceState?.getInt(STATE_PHOTO_INDEX)
+        // Galerii na celou obrazovku obnoví FragmentManager sám, jen bez odkazu zpět
+        // na tuto (novou) instanci — znovu ho připojit, ať listování mění i hlavní fotku.
+        (supportFragmentManager.findFragmentByTag(LIGHTBOX_TAG) as? GalleryLightboxDialog)
+            ?.setOnPageChanged { selected -> if (selected in galleryIds.indices) selectPhoto(selected) }
         titleView.text = getString(R.string.loading)
         load()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(STATE_PHOTO_INDEX, currentPhotoIndex)
     }
 
     override fun onResume() {
@@ -247,7 +259,8 @@ class DetailActivity : AppCompatActivity() {
             thumbViews.add(box)
             thumbs.addView(box)
         }
-        selectPhoto(0)
+        selectPhoto(restorePhotoIndex ?: 0)
+        restorePhotoIndex = null
     }
 
     private fun selectPhoto(index: Int) {
@@ -268,7 +281,7 @@ class DetailActivity : AppCompatActivity() {
         val fullUrls = ArrayList(galleryIds.indices.map { photoUrl(it, ImageVariant.FULL) })
         GalleryLightboxDialog.newInstance(fullUrls, currentPhotoIndex) { selected ->
             if (selected in galleryIds.indices) selectPhoto(selected)
-        }.show(supportFragmentManager, "gallery_lightbox")
+        }.show(supportFragmentManager, LIGHTBOX_TAG)
     }
 
     private fun photoUrl(index: Int, variant: ImageVariant): String =
@@ -711,6 +724,9 @@ class DetailActivity : AppCompatActivity() {
     }
 
     companion object {
+        private const val STATE_PHOTO_INDEX = "detail_photo_index"
+        private const val LIGHTBOX_TAG = "gallery_lightbox"
+
         fun open(ctx: Context, id: Long) {
             ctx.startActivity(Intent(ctx, DetailActivity::class.java).putExtra("id", id))
         }

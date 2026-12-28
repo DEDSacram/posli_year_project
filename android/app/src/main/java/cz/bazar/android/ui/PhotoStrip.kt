@@ -41,6 +41,17 @@ class PhotoStrip(
 
     fun uris(): List<Uri> = items.toList()
 
+    /**
+     * Obnoví vybrané fotky po znovuvytvoření obrazovky (otočení telefonu) — bez
+     * opakované kontroly a hlášek, fotky už jednou kontrolou prošly.
+     */
+    fun restoreUris(uris: List<Uri>) {
+        items.clear()
+        items.addAll(uris.take(Photos.MAX_PHOTOS))
+        render()
+        onChanged()
+    }
+
     fun clear() {
         items.clear()
         render()

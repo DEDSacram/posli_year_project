@@ -75,7 +75,14 @@ class MainActivity : AppCompatActivity() {
         nav.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.white))
         nav.elevation = 0f
 
-        pendingCopyId = intent.getLongExtra(SellFragment.EXTRA_COPY_ID, -1L).takeIf { it > 0L }
+        if (savedInstanceState == null) {
+            pendingCopyId = intent.getLongExtra(SellFragment.EXTRA_COPY_ID, -1L).takeIf { it > 0L }
+        } else {
+            // Kopie z odkazu se nečte znovu z intentu (formulář ji už mohl dostat);
+            // platí jen ta, která ještě čekala (např. na přihlášení).
+            pendingCopyId = savedInstanceState.getLong(STATE_PENDING_COPY, -1L).takeIf { it > 0L }
+            pendingTabId = savedInstanceState.getInt(STATE_PENDING_TAB, 0).takeIf { it != 0 }
+        }
         val requestedTab = intent.getIntExtra(EXTRA_TAB, 0).takeIf { it != 0 }
 
         findViewById<View>(R.id.brandbar).setOnClickListener {
@@ -98,7 +105,7 @@ class MainActivity : AppCompatActivity() {
             val start = when {
                 pendingCopyId != null -> R.id.tab_sell
                 requestedTab == R.id.tab_home || requestedTab == R.id.tab_sell ||
-                    requestedTab == R.id.tab_fav || requestedTab == R.id.tab_more -> requestedTab
+                        requestedTab == R.id.tab_fav || requestedTab == R.id.tab_more -> requestedTab
                 else -> R.id.tab_home
             }
             if (start == R.id.tab_sell && !BazarClient.get(this).isLoggedIn()) {
@@ -109,6 +116,14 @@ class MainActivity : AppCompatActivity() {
                 nav.selectedItemId = start
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        // Záložka, na kterou se má přepnout po přihlášení (přihlášení mohlo
+        // proběhnout, zatímco se tato obrazovka otáčela na pozadí).
+        pendingTabId?.let { outState.putInt(STATE_PENDING_TAB, it) }
+        pendingCopyId?.let { outState.putLong(STATE_PENDING_COPY, it) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -160,6 +175,9 @@ class MainActivity : AppCompatActivity() {
             R.id.tab_sell -> {
                 val copyId = pendingCopyId
                 pendingCopyId = null
+                // Odkaz na kopii je spotřebovaný — jinak by ho formulář (čte i intent)
+                // po otočení telefonu nebo dalším otevření záložky načetl znovu.
+                intent.removeExtra(SellFragment.EXTRA_COPY_ID)
                 if (copyId != null && copyId > 0L) SellFragment.newCopyInstance(copyId) else SellFragment()
             }
             R.id.tab_fav -> FavoritesFragment()
@@ -218,6 +236,8 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val ALERTS_POLL_MS = 20_000L
+        private const val STATE_PENDING_TAB = "main_pending_tab"
+        private const val STATE_PENDING_COPY = "main_pending_copy"
         const val EXTRA_TAB = "tab_id"
 
         /** Otevře hlavní obrazovku na zvolené záložce (např. z účtu / obchodů). */

@@ -52,6 +52,12 @@ class DealsActivity : AppCompatActivity() {
     private var reviewFor: Long? = null
     private var reviewStars = 5
 
+    /**
+     * Rozepsaný text recenze. Pole se vytváří v kódu (bez id), takže by ho Android
+     * po otočení telefonu ani po obnovení seznamu sám nezachoval.
+     */
+    private var reviewDraft = ""
+
     private val roleButtons = LinkedHashMap<String, MaterialButton>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -77,8 +83,23 @@ class DealsActivity : AppCompatActivity() {
             return
         }
 
+        savedInstanceState?.let { state ->
+            role = state.getString(STATE_ROLE) ?: role
+            reviewFor = state.getLong(STATE_REVIEW_FOR, -1L).takeIf { it > 0L }
+            reviewStars = state.getInt(STATE_REVIEW_STARS, 5)
+            reviewDraft = state.getString(STATE_REVIEW_DRAFT).orEmpty()
+        }
+
         buildRoleButtons()
         load()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_ROLE, role)
+        reviewFor?.let { outState.putLong(STATE_REVIEW_FOR, it) }
+        outState.putInt(STATE_REVIEW_STARS, reviewStars)
+        outState.putString(STATE_REVIEW_DRAFT, reviewDraft)
     }
 
     override fun onResume() {
@@ -107,6 +128,7 @@ class DealsActivity : AppCompatActivity() {
                 if (role == key) return@setOnClickListener
                 role = key
                 reviewFor = null
+                reviewDraft = ""
                 buildRoleButtons()
                 load()
             }
@@ -133,8 +155,8 @@ class DealsActivity : AppCompatActivity() {
             val ov = pendingOv
             val candidates = txList.filter {
                 J.str(it, "status") == "completed" &&
-                    J.str(it, "role") == "buyer" &&
-                    J.str(it, "sellerType") == "trader"
+                        J.str(it, "role") == "buyer" &&
+                        J.str(it, "sellerType") == "trader"
             }
             if (!rightsDone) {
                 if (candidates.isEmpty()) {
@@ -364,6 +386,7 @@ class DealsActivity : AppCompatActivity() {
             review.setOnClickListener {
                 reviewFor = if (reviewFor == txId) null else txId
                 reviewStars = 5
+                reviewDraft = ""
                 renderList()
             }
             addActionRow(review)
@@ -457,6 +480,14 @@ class DealsActivity : AppCompatActivity() {
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
             ).apply { topMargin = dp(6) }
+            setText(reviewDraft)
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                override fun afterTextChanged(s: android.text.Editable?) {
+                    reviewDraft = s?.toString().orEmpty()
+                }
+            })
         }
         box.addView(input)
 
@@ -493,6 +524,7 @@ class DealsActivity : AppCompatActivity() {
                         val sellerId = J.lng(tx, "sellerId")
                         if (sellerId > 0) SellerInfoCache.bust(sellerId)
                         reviewFor = null
+                        reviewDraft = ""
                         load()
                     }
 
@@ -504,6 +536,7 @@ class DealsActivity : AppCompatActivity() {
         }
         cancel.setOnClickListener {
             reviewFor = null
+            reviewDraft = ""
             renderList()
         }
         buttons.addView(send)
@@ -567,6 +600,11 @@ class DealsActivity : AppCompatActivity() {
     }
 
     companion object {
+        private const val STATE_ROLE = "deals_role"
+        private const val STATE_REVIEW_FOR = "deals_review_for"
+        private const val STATE_REVIEW_STARS = "deals_review_stars"
+        private const val STATE_REVIEW_DRAFT = "deals_review_draft"
+
         fun open(ctx: Context) {
             ctx.startActivity(Intent(ctx, DealsActivity::class.java))
         }

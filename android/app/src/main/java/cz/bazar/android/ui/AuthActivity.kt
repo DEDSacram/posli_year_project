@@ -77,9 +77,21 @@ class AuthActivity : AppCompatActivity() {
         }
         submit.setOnClickListener { submitForm() }
 
-        val startRegister = intent.getBooleanExtra(EXTRA_REGISTER, false)
-        if (startRegister) authMode.check(R.id.tab_register) else setMode(false)
-        intent.getStringExtra("email")?.let { email.setText(it) }
+        // Po otočení telefonu zůstat v režimu, který měl uživatel otevřený.
+        val startRegister = if (savedInstanceState?.containsKey(STATE_REGISTER) == true) {
+            savedInstanceState.getBoolean(STATE_REGISTER)
+        } else {
+            intent.getBooleanExtra(EXTRA_REGISTER, false)
+        }
+        authMode.check(if (startRegister) R.id.tab_register else R.id.tab_login)
+        setMode(startRegister)
+        // E-mail z odkazu jen poprvé — po otočení platí to, co uživatel napsal.
+        if (savedInstanceState == null) intent.getStringExtra("email")?.let { email.setText(it) }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_REGISTER, registerMode)
     }
 
     private fun setMode(register: Boolean) {
@@ -187,6 +199,7 @@ class AuthActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_REGISTER = "register"
+        private const val STATE_REGISTER = "auth_register_mode"
 
         fun open(ctx: Context, register: Boolean = false) {
             ctx.startActivity(

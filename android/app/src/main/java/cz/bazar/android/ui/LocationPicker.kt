@@ -6,6 +6,7 @@ import android.app.Activity
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
+import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
@@ -57,6 +58,9 @@ class LocationPicker(
     private val handler = Handler(Looper.getMainLooper())
     private var locationRequest: CancellationSignal? = null
 
+    /** Název místa u vybrané polohy (pro hlášku pod mapou a obnovu po otočení). */
+    private var placeLabel: String? = null
+
     /** Vybraná poloha; null = inzerát zveřejní jen město. */
     var lat: Double? = null
         private set
@@ -107,6 +111,24 @@ class LocationPicker(
         pick(lat, lon, resolve = false, recenter = true, label = label)
     }
 
+    /** Uloží vybranou polohu — volá hostitel z `onSaveInstanceState`. */
+    fun saveState(out: Bundle) {
+        val la = lat
+        val lo = lon
+        if (la != null && lo != null) {
+            out.putDouble(STATE_LAT, la)
+            out.putDouble(STATE_LON, lo)
+            out.putString(STATE_LABEL, placeLabel)
+        }
+    }
+
+    /** Obnoví polohu uloženou [saveState]; vrací true, když nějaká byla. */
+    fun restoreState(state: Bundle?): Boolean {
+        if (state == null || !state.containsKey(STATE_LAT) || !state.containsKey(STATE_LON)) return false
+        setPosition(state.getDouble(STATE_LAT), state.getDouble(STATE_LON), state.getString(STATE_LABEL))
+        return true
+    }
+
     fun onResume() = map.onResume()
 
     fun onPause() {
@@ -151,6 +173,7 @@ class LocationPicker(
     }
 
     private fun updateUi(label: String?) {
+        placeLabel = if (hasPosition) label else null
         clearButton.visibility = if (allowClear && hasPosition) View.VISIBLE else View.GONE
         status.text = when {
             !hasPosition -> activity.getString(R.string.location_hint_empty)
@@ -277,5 +300,8 @@ class LocationPicker(
             Manifest.permission.ACCESS_FINE_LOCATION,
         )
         private const val LOCATION_TIMEOUT_MS = 15_000L
+        private const val STATE_LAT = "location_picker_lat"
+        private const val STATE_LON = "location_picker_lon"
+        private const val STATE_LABEL = "location_picker_label"
     }
 }

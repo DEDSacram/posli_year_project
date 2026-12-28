@@ -26,6 +26,7 @@ import cz.bazar.android.R
 import cz.bazar.android.api.BazarClient
 import cz.bazar.android.util.Dates
 import cz.bazar.android.util.J
+import cz.bazar.android.util.PendingFile
 import cz.bazar.android.util.Widgets
 import okhttp3.ResponseBody
 import retrofit2.Call
@@ -66,13 +67,12 @@ class AdminActivity : AppCompatActivity() {
     private var year = Calendar.getInstance().get(Calendar.YEAR).toString()
     private var format = "csv"
 
-    private var pendingDownloadBytes: ByteArray? = null
+    /** Název stahovaného exportu; samotná data čekají v [PendingFile] (přežijí otočení telefonu). */
     private var pendingDownloadName: String? = null
 
     private val createExport = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-        val bytes = pendingDownloadBytes
+        val bytes = PendingFile.take(this, PENDING_DOWNLOAD)
         val name = pendingDownloadName
-        pendingDownloadBytes = null
         pendingDownloadName = null
         if (uri != null && bytes != null) {
             try {
@@ -105,8 +105,28 @@ class AdminActivity : AppCompatActivity() {
             panel.addView(Widgets.tv(this, "Administrace je dostupná jen administrátorům.", 15f, R.color.text_primary))
             return
         }
+        // Po otočení telefonu pokračovat ve stejné sekci se stejnými filtry.
+        savedInstanceState?.let { state ->
+            userQuery = state.getString(STATE_USER_QUERY).orEmpty()
+            auditAction = state.getString(STATE_AUDIT_ACTION).orEmpty()
+            year = state.getString(STATE_YEAR) ?: year
+            format = state.getString(STATE_FORMAT) ?: format
+            pendingDownloadName = state.getString(STATE_DOWNLOAD_NAME)
+        }
+        val start = savedInstanceState?.getString(STATE_SECTION)
+            ?.takeIf { key -> sections.any { it.key == key } } ?: "moderation"
         buildTabs()
-        select("moderation")
+        select(start)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_SECTION, current)
+        outState.putString(STATE_USER_QUERY, userQuery)
+        outState.putString(STATE_AUDIT_ACTION, auditAction)
+        outState.putString(STATE_YEAR, year)
+        outState.putString(STATE_FORMAT, format)
+        pendingDownloadName?.let { outState.putString(STATE_DOWNLOAD_NAME, it) }
     }
 
     override fun onResume() {
@@ -796,12 +816,12 @@ class AdminActivity : AppCompatActivity() {
                         runOnUiThread {
                             if (isFinishing || isDestroyed) return@runOnUiThread
                             button.isEnabled = true
-                            pendingDownloadBytes = bytes
+                            PendingFile.put(this@AdminActivity, PENDING_DOWNLOAD, bytes)
                             pendingDownloadName = filename
                             try {
                                 createExport.launch(filename)
                             } catch (e: Exception) {
-                                pendingDownloadBytes = null
+                                PendingFile.clear(this@AdminActivity, PENDING_DOWNLOAD)
                                 pendingDownloadName = null
                                 showError("Export se nepodařilo spustit: ${e.message}")
                             }
@@ -867,5 +887,15 @@ class AdminActivity : AppCompatActivity() {
     private fun hideKeyboard() {
         val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
         imm?.hideSoftInputFromWindow(currentFocus?.windowToken, 0)
+    }
+
+    private companion object {
+        const val STATE_SECTION = "admin_section"
+        const val STATE_USER_QUERY = "admin_user_query"
+        const val STATE_AUDIT_ACTION = "admin_audit_action"
+        const val STATE_YEAR = "admin_year"
+        const val STATE_FORMAT = "admin_format"
+        const val STATE_DOWNLOAD_NAME = "admin_download_name"
+        const val PENDING_DOWNLOAD = "admin_dac7_export"
     }
 }
