@@ -19,6 +19,7 @@ import cz.bazar.android.api.BazarClient
 import cz.bazar.android.util.AlertCounts
 import cz.bazar.android.util.Alerts
 import cz.bazar.android.util.Favorites
+import cz.bazar.android.util.SystemBars
 
 /**
  * Hlavní obrazovka se spodní navigací podle webu: Domů (feed + hledání),
@@ -60,6 +61,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        SystemBars.apply(this)
 
         nav = findViewById(R.id.bottom_nav)
         val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())

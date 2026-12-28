@@ -33,6 +33,7 @@ import cz.bazar.android.util.ImageVariant
 import cz.bazar.android.util.J
 import cz.bazar.android.util.Maps
 import cz.bazar.android.util.Photos
+import cz.bazar.android.util.SystemBars
 import cz.bazar.android.util.Ui
 import cz.bazar.android.util.Validate
 import cz.bazar.android.util.Widgets
@@ -90,6 +91,7 @@ class EditActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         Maps.init(this)
         setContentView(R.layout.activity_edit)
+        SystemBars.apply(this)
         client = BazarClient.get(this)
         findViewById<View>(R.id.btn_back).setOnClickListener { finish() }
         listingId = intent.getLongExtra("id", -1)

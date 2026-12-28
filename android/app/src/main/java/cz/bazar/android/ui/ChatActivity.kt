@@ -26,6 +26,7 @@ import cz.bazar.android.util.Alerts
 import cz.bazar.android.util.Catalog
 import cz.bazar.android.util.ChatTime
 import cz.bazar.android.util.J
+import cz.bazar.android.util.SystemBars
 import cz.bazar.android.util.Ui
 import retrofit2.Call
 import retrofit2.Callback
@@ -77,6 +78,7 @@ class ChatActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_chat)
+        SystemBars.apply(this)
         client = BazarClient.get(this)
         findViewById<View>(R.id.btn_back).setOnClickListener { finish() }
 

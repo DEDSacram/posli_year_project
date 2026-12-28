@@ -17,6 +17,7 @@ import com.google.gson.JsonObject
 import cz.bazar.android.R
 import cz.bazar.android.api.BazarClient
 import cz.bazar.android.util.J
+import cz.bazar.android.util.SystemBars
 import cz.bazar.android.util.Ui
 import cz.bazar.android.util.Validate
 
@@ -44,6 +45,7 @@ class AuthActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_auth)
+        SystemBars.apply(this)
         client = BazarClient.get(this)
         findViewById<View>(R.id.btn_back).setOnClickListener { finish() }
 

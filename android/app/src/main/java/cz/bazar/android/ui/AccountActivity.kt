@@ -30,6 +30,7 @@ import cz.bazar.android.util.Favorites
 import cz.bazar.android.util.Files
 import cz.bazar.android.util.J
 import cz.bazar.android.util.PendingFile
+import cz.bazar.android.util.SystemBars
 import cz.bazar.android.util.Ui
 import cz.bazar.android.util.Validate
 import cz.bazar.android.util.Widgets
@@ -97,6 +98,7 @@ class AccountActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_account)
+        SystemBars.apply(this)
         client = BazarClient.get(this)
         msg = findViewById(R.id.msg)
         err = findViewById(R.id.err)

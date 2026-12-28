@@ -28,6 +28,7 @@ import cz.bazar.android.api.BazarClient
 import cz.bazar.android.util.Dates
 import cz.bazar.android.util.J
 import cz.bazar.android.util.PendingFile
+import cz.bazar.android.util.SystemBars
 import cz.bazar.android.util.Widgets
 import java.util.Calendar
 import okhttp3.ResponseBody
@@ -88,6 +89,7 @@ class AdminActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_admin)
+        SystemBars.apply(this)
         client = BazarClient.get(this)
         findViewById<View>(R.id.btn_back).setOnClickListener { finish() }
         tabsRow = findViewById(R.id.tabs)

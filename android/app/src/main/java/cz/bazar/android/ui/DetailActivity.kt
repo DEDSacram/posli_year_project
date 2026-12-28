@@ -32,6 +32,7 @@ import cz.bazar.android.util.J
 import cz.bazar.android.util.Maps
 import cz.bazar.android.util.RecentStore
 import cz.bazar.android.util.SellerInfoCache
+import cz.bazar.android.util.SystemBars
 import cz.bazar.android.util.Ui
 import cz.bazar.android.util.Widgets
 import okhttp3.OkHttpClient
@@ -76,6 +77,7 @@ class DetailActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         Maps.init(this)
         setContentView(R.layout.activity_detail)
+        SystemBars.apply(this)
         Maps.setup(findViewById(R.id.listing_map))
         map = findViewById(R.id.listing_map)
         client = BazarClient.get(this)
