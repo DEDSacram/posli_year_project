@@ -106,7 +106,8 @@ obchodníků, audit log, daňové výkazy DAC7 (CSV/XML), export a smazání dat
 ./backend/mvnw.sh test     # 188 unit testů (JUnit 5 + Mockito)
 ./backend/mvnw.sh verify   # + 77 integračních testů (Testcontainers/PostgreSQL)
 cd frontend && npm test && npm run build   # Vitest jednotkové testy + kontrola typů + produkční build
-cd android && ./gradlew :app:testDebugUnitTest   # 111 unit testů
+cd android && ./gradlew :app:testDebugUnitTest   # 127 unit testů
+cd android && ./gradlew :app:connectedDebugAndroidTest   # 21 UI testů (běžící emulátor)
 ```
 
 Podrobnosti viz kapitola [Testování](#5-testování).
@@ -298,6 +299,7 @@ s `sdk.dir`.
 ```bash
 ./gradlew :app:assembleDebug          # APK → app/build/outputs/apk/debug/
 ./gradlew :app:testDebugUnitTest      # unit testy (JUnit 4, bez emulátoru)
+./gradlew :app:connectedDebugAndroidTest  # UI testy (Espresso, běžící emulátor)
 ./gradlew :app:installDebug           # instalace na připojené zařízení
 ```
 
@@ -309,9 +311,11 @@ s `sdk.dir`.
 | `api/BazarClient.kt` | Singleton OkHttp/Retrofit klient, tokeny v šifrovaných `SharedPreferences` (AES256-GCM), automatická obnova access tokenu při 401 (jednou, s rotovaným refresh tokenem) |
 | `util/J.kt` | Bezpečné čtení Gson JSON, české formátování cen |
 | `util/Ui.kt` | Callback vracený na UI vlákno + toast při chybě |
-| `util/Validate.kt` | Kontrola vstupů před odesláním (shodná s webem) |
+| `util/Validate.kt` | Kontrola vstupů před odesláním (shodná s webem); vrací odkaz na hlášku ve `strings.xml`, takže nepotřebuje `Context` |
+| `util/Catalog.kt` | Číselníky (kategorie, stav, řazení, souhlasy): kódy pro API v kódu, popisky ve `strings.xml` |
 | `util/ImageLoader.kt` | Fotky inzerátů s paměťovou cache |
 | `ui/` | Obrazovky a fragmenty |
+| `res/values/strings.xml` | Všechny texty aplikace včetně hlášek a tvarů podle počtu (`<plurals>`); v kódu ani layoutech nejsou české texty natvrdo |
 
 ### Poznámky k API
 
@@ -1025,33 +1029,59 @@ serveru, takže změna kontraktu na backendu se projeví chybou překladu.
 
 ```bash
 cd android
-./gradlew :app:testDebugUnitTest   # 111 testů
-./gradlew :app:assembleDebug       # release: ./gradlew :app:assembleRelease (minifikace; podpis přes KEYSTORE_* env)
+./gradlew :app:testDebugUnitTest          # 127 unit testů (JVM, bez emulátoru)
+./gradlew :app:connectedDebugAndroidTest  # 21 UI a instrumentačních testů (běžící emulátor nebo telefon)
+./gradlew :app:assembleDebug              # release: ./gradlew :app:assembleRelease (minifikace; podpis přes KEYSTORE_* env)
 ```
 
 Vyžaduje JDK 17 a Android SDK 35.
+
+#### Unit testy (127)
+
+Běží na JVM — nepotřebují emulátor.
 
 | Třída | Co ověřuje |
 |---|---|
 | `JTest` | Odolné čtení JSON: chybějící klíč, `null`, nestavový objekt → nikdy výjimka; české formátování ceny |
 | `ErrorMessageTest` | Česká chybová hláška ze serveru (`messageCs`) pro toast; jinak záložní text s HTTP stavem, i u HTML nebo prázdné odpovědi |
-| `ValidateTest` | Stejná pravidla jako backend: e-mail, heslo, délky názvu a popisu, celočíselná kladná cena, PSČ, datum narození, IBAN včetně kontrolního součtu mod-97 |
+| `ValidateTest` | Stejná pravidla jako backend: e-mail, heslo, jméno a příjmení, délky názvu a popisu, cena (nejvýš 2 desetinná místa, 0,01 Kč – 100 000 000 Kč), PSČ, datum narození, IBAN včetně kontrolního součtu mod-97; hláška nese i název pole |
+| `CzkTest` | Zápis ceny s čárkou, tečkou i mezerami v tisících, nejvýš 2 desetinná místa, limity backendu, zobrazení celých částek bez haléřů |
+| `CatalogTest` | Kódy kategorií, stavů, řazení a souhlasů přesně sedí s webem a backendem; každá volba má vlastní popisek |
+| `DatesTest` | Datum a čas z API česky (`5. 3. 2026 9:07`), chybějící a nečitelné datum |
+| `ChatTimeTest` | Čas zprávy v chatu: dnes jen čas, letos den a čas, starší celé datum; převod z UTC do místního času |
+| `SellerInfoCacheTest` | Hvězdičky prodejce: zaokrouhlení průměru, vždy 5 znaků |
+| `ListingDraftTest` | Koncept inzerátu se ukládá, jen když je něco vyplněné |
 | `FilesTest` | Typ fotky nebo dokladu podle obsahu (PNG, JPEG, GIF, WebP, PDF), neznámý obsah → `null` |
+| `ImageCompressorTest` | Komprese fotek: kdy poslat originál, zmenšení delší strany (nikdy nezvětší), dohodnuté limity |
+| `ImageVariantTest` | Velikosti fotek: URL s `?variant=thumb/medium` (full bez parametru) a rozpoznání velikosti z URL pro limit dekódování |
 | `AlertsTest` | Počítání nepřečtených konverzací (cizí poslední zpráva novější než naposledy viděná) a součet pro odznak |
-| `BazarApiTest` | Kontrakt s API přes MockWebServer: cesty, metody a těla požadavků (inzeráty, chat, upozornění, geokód, nahrání a smazání fotky), validace všech metod Retrofitem, chybové stavy 422 a 403 |
+| `BazarApiTest` | Kontrakt s API přes MockWebServer: cesty, metody a těla požadavků (inzeráty, chat, počet zájemců, upozornění, geokód, nahrání a smazání fotky), validace všech metod Retrofitem, chybové stavy 422 a 403 |
 | `BazarClientTest` | Obnova access tokenu při 401 (single-flight, rotace, čištění relace při zamítnutí) |
 | `TokenStoreTest` | Role admina z uloženého tokenu (i po obnově a odhlášení), uložení jen platné adresy serveru |
 | `JwtClaimTest` | Čtení claimu `admin` z JWT; poškozený token nikdy neznamená admina |
 | `ServerUrlTest` | Validace adresy serveru (HTTPS v release, HTTP jen debug/loopback) |
-| `ImageVariantTest` | Velikosti fotek: URL s `?variant=thumb/medium` (full bez parametru) a rozpoznání velikosti z URL pro limit dekódování |
 
-Běží na JVM — nepotřebují emulátor.
+#### UI a instrumentační testy (21)
+
+Běží na emulátoru nebo telefonu (Espresso, `src/androidTest/`). Nepotřebují
+běžící backend — kontrolují jen to, co aplikace udělá sama před odesláním
+na server. Každý test se nejdřív odhlásí, takže v emulátoru odhlásí i vás.
+Animace se při testech vypínají (`animationsDisabled` v `build.gradle.kts`).
+
+| Třída | Co ověřuje |
+|---|---|
+| `AuthActivityTest` | Přihlášení: chybný e-mail a krátké heslo ukážou hlášku; přepnutí na registraci zobrazí jméno a příjmení; registrace bez jména; po otočení telefonu zůstane režim i vyplněný e-mail |
+| `MainNavigationTest` | Host: start na *Domů*, spodní navigace, ve *Více* není Můj účet ani Administrace, *Prodat* vyžaduje přihlášení, tlačítka Přihlásit/Registrovat, neplatné PSČ, prázdné Oblíbené a návrat na *Domů* |
+| `LocalStoresTest` | Úložiště v telefonu: naposledy zobrazené (pořadí, bez duplicit, max 8), oblíbené hosta, koncept inzerátu zvlášť pro každého uživatele |
 
 ### Co záměrně netestujeme
 
-- **E2E testy přes UI.** Ověření plného toku (kliknutí v prohlížeči, emulátor)
-  je křehké a pomalé; totéž chování kryjí integrační testy backendu přes
-  HTTP a testy kontraktu v klientech.
+- **E2E testy proti běžícímu serveru.** Obrazovky, které potřebují data ze
+  serveru (detail, chat, obchody, administrace), se v UI testech neověřují —
+  byly by křehké a závislé na stavu databáze. Totéž chování kryjí integrační
+  testy backendu přes HTTP a testy kontraktu v klientech.
+- **Načítání obrázků** (`ImageLoader`) — ověřuje se jen výpočet variant
+  a komprese, ne samotné stahování.
 - **Vizuální layout.** Ručně na emulátoru a v prohlížeči.
 - **Cron pro DAC7** — spouští se ročně; jeho logika je pokryta testy
   `Dac7ServiceTest`, takže se testuje logika, ne plánovač.
@@ -1062,7 +1092,11 @@ Běží na JVM — nepotřebují emulátor.
    repository, metoda `ok(...)`/`ne(...)` podle názvu testu.
 2. **Backend integrační** — třída `*IT` v `src/test/java/cz/bazar/it/` dědí z
    `AbstractIntegrationTest`, volá API přes `get/post/...` helpery.
-3. **Android** — `src/test/java/cz/bazar/android/util/` nebo `api/`.
+3. **Android unit** — `src/test/java/cz/bazar/android/util/` nebo `api/`
+   (čistá logika bez `Context`).
+4. **Android UI** — `src/androidTest/java/cz/bazar/android/ui/`, obrazovka se
+   spustí přes `ActivityScenario.launch(...)` a ovládá Espressem
+   (`onView(withId(...)).perform(click())`).
 
 ## 6. Uživatelská příručka
 
@@ -1072,9 +1106,9 @@ prohlíží, po administrátora. Nepředpokládá žádné technické znalosti.
 Obsah:
 1. [Začínáme](#1-začínáme)
 2. [Prohlížení a hledání](#2-prohlížení-a-hledání)
-3. [Registrace a účet](#3-registrace-a-účet) 
+3. [Registrace a účet](#3-registrace-a-účet)
 4. [Prodej](#4-prodej)
-5. [Chat a rezervace](#5-chat-a-rezervace) 
+5. [Chat a rezervace](#5-chat-a-rezervace)
 6. [Nabídka vlastní ceny](#6-nabídka-vlastní-ceny)
 7. [Oblíbené a upozornění](#7-oblíbené-a-upozornění)
 8. [Hodnocení a námitky](#8-hodnocení-a-námitky)
@@ -1328,8 +1362,8 @@ Cítíte-li hodnocení jako nespravedlivé, můžete se **proti němu ohradit**
 1. Napište důvod (minimálně 10 znaků) a podajte námitku.
 2. **Administrátor ji posoudí.** U recenze se pak objeví *Námitka se řeší*.
 3. Rozhodnutí:
-   - **námitka potvrzena** → recenze se odstraní a nepočítá se do hodnocení,
-   - **námitka zamítnuta** → recenze zůstává v platnosti.
+    - **námitka potvrzena** → recenze se odstraní a nepočítá se do hodnocení,
+    - **námitka zamítnuta** → recenze zůstává v platnosti.
 
 Do rozhodnutí **vaše hodnocení pro ostatní kupce nemění** — to je záměr,
 aby se hodnocení nedalo snadno mazat. Námitky evidujeme, abychom opakované
@@ -1938,7 +1972,8 @@ stack v Dockeru.
 ```bash
 cd android
 ./gradlew :app:installDebug        # na připojené zařízení
-./gradlew :app:testDebugUnitTest    # testy
+./gradlew :app:testDebugUnitTest    # unit testy
+./gradlew :app:connectedDebugAndroidTest   # UI testy (běžící emulátor)
 ```
 
 Adresa API je defaultně `http://10.0.2.2:8081` (hostitel z pohledu

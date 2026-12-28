@@ -253,7 +253,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
   (`options.ts:2-12`, `SearchFragment.kt:202-217`, `SellFragment.kt:238`), and
   backend doesn't validate category/condition against any allowlist at all.
   → One canonical rule set enforced server-side, mirrored by both clients.
-- [ ] **Type drift vs backend.** (Web types fixed: Consent optionals, upload response. Android still parses raw `JsonObject` — typed models deferred.) `types.ts:273-278` `Consent{id,createdAt}` vs
+- [ ] **Type drift vs backend.** (Web types fixed: Consent optionals, upload response. Android still parses raw `JsonObject` — typed models deferred; mitigated by `BazarApiTest` contract tests and `CatalogTest`, which pins category/condition/sort/consent codes to the web and backend values; the interest-count key guessing in `DetailActivity` was removed in favour of the single `interestCount` key.) `types.ts:273-278` `Consent{id,createdAt}` vs
   export omitting `id` and POST omitting `createdAt`; `api.ts:142` types ID
   upload response as `VerificationState` but backend returns `{status:"ok"}`;
   Android `BazarApi.kt` is all `JsonObject` + manual key strings.
@@ -306,7 +306,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
   stars are bare text glyphs (`widgets.tsx:52-60`); Android thumbnails/gallery
   views lack `contentDescription`, inputs are hint-only labels.
   → Focus management, ARIA wiring, `role="img"` labels, Android descriptions.
-- [ ] **No frontend tests; Android tests bypass the risky parts.** (Web Vitest suites added: api refresh/download/revoke, alerts mapping, TTL cache, validation, Deals withdraw modal, Search URL sync, Sell draft keys, toast. Android: authenticator + server-URL tests added; Espresso/instrumentation and ImageLoader UI flows still untested.)
+- [x] **No frontend tests; Android tests bypass the risky parts.** (Web Vitest suites added: api refresh/download/revoke, alerts mapping, TTL cache, validation, Deals withdraw modal, Search URL sync, Sell draft keys, toast. Android done: authenticator + server-URL tests; 127 JVM unit tests incl. catalog codes vs web/backend, dates, drafts; 21 Espresso/instrumentation tests — login form validation, guest navigation and protected tabs, rotation state, local stores. Accepted gap: server-backed screens and `ImageLoader` network path are not UI-tested — see README § Testování.)
   `frontend/package.json` has no test runner at all (refresh race, favs merge,
   validation untested). `BazarApiTest.kt:30-35` builds Retrofit *without* the
   auth interceptor; no instrumentation tests despite `testInstrumentationRunner`.
@@ -451,6 +451,21 @@ The scattered docs (`README.md` + `docs/01–07` + `frontend/android/README.md`
   **not** carried over into the unified doc (rotation is in P0 above).
 - `application.yml` and Java comments pointing at deleted doc files updated
   to reference `README.md` sections.
+
+## Android polish before submission (2026-12-28) — done, do not re-file
+
+- All user-facing texts moved from Kotlin and layouts to `res/values/strings.xml`
+  (~580 strings); `Validate` returns a string-resource `Problem` instead of Czech
+  text, `Catalog` keeps API codes in code and labels in resources.
+- Czech plural forms via `<plurals>` (stars, photos, favourites, unread messages,
+  open disputes); numeric format arguments use `%d` (Lint `StringFormatMatches`).
+- Form labels linked to inputs with `android:labelFor`; label-less spinners have
+  `contentDescription` (TalkBack).
+- State kept across rotation / process death on all forms, chat, search and gallery.
+- Typos „Ohnotit prodejce“, „Prodejovat“, „Název je povinné“ fixed.
+- **Still open:** release default server URL is the emulator address
+  `http://10.0.2.2:8081` until a public URL exists (one line via
+  `buildConfigField` for the release build type).
 
 ## Verified OK (no action)
 
