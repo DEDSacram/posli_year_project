@@ -102,6 +102,7 @@
 
                 <TextView
                     style="@style/Bazar.Label"
+                    android:labelFor="@id/seller_type"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="Typ prodejce" />
@@ -114,6 +115,7 @@
 
                 <TextView
                     style="@style/Bazar.Label"
+                    android:labelFor="@id/dob"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="Datum narození *" />
@@ -140,6 +142,7 @@
 
                         <TextView
                             style="@style/Bazar.Label"
+                            android:labelFor="@id/first_name"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="Jméno *" />
@@ -163,6 +166,7 @@
 
                         <TextView
                             style="@style/Bazar.Label"
+                            android:labelFor="@id/last_name"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="Příjmení *" />
@@ -180,6 +184,7 @@
 
                 <TextView
                     style="@style/Bazar.Label"
+                    android:labelFor="@id/street"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="Ulice a číslo *" />
@@ -206,6 +211,7 @@
 
                         <TextView
                             style="@style/Bazar.Label"
+                            android:labelFor="@id/city"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="Město *" />
@@ -229,6 +235,7 @@
 
                         <TextView
                             style="@style/Bazar.Label"
+                            android:labelFor="@id/zip"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="PSČ *" />
@@ -257,6 +264,7 @@
 
                         <TextView
                             style="@style/Bazar.Label"
+                            android:labelFor="@id/country"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="Země *" />
@@ -280,6 +288,7 @@
 
                         <TextView
                             style="@style/Bazar.Label"
+                            android:labelFor="@id/tax_id"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="DIČ (volitelné)" />
@@ -297,6 +306,7 @@
 
                 <TextView
                     style="@style/Bazar.Label"
+                    android:labelFor="@id/ico"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="IČO (povinné pro obchodníka)" />
@@ -312,6 +322,7 @@
 
                 <TextView
                     style="@style/Bazar.Label"
+                    android:labelFor="@id/iban"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="IBAN *" />
@@ -526,6 +537,7 @@
                 <Spinner
                     android:id="@+id/consent_purpose"
                     style="@style/Bazar.Spinner"
+                    android:contentDescription="Účel souhlasu"
                     android:layout_width="match_parent"
                     android:layout_height="44dp"
                     android:layout_marginTop="10dp" />

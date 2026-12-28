@@ -343,4 +343,17 @@ class BazarApiTest {
         assertEquals("DELETE", request.method)
         assertEquals("/listings/42/images/5", request.path)
     }
+
+    @Test
+    fun `interest count is read from interestCount`() {
+        // Tvar odpovědi ChatService.interest — detail z něj čte jen `interestCount`.
+        enqueue("""{"listingId":42,"interestCount":3}""")
+
+        val body = call { api.interest(42).execute() }
+
+        assertEquals(3, body.get("interestCount").asInt)
+        val url = server.takeRequest().requestUrl
+        assertEquals("/chat/interest", url?.encodedPath)
+        assertEquals("42", url?.queryParameter("listingId"))
+    }
 }

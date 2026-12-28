@@ -478,6 +478,7 @@
                     <Spinner
                         android:id="@+id/review_tx"
                         style="@style/Bazar.Spinner"
+                        android:contentDescription="Nákup, který hodnotíte"
                         android:layout_width="match_parent"
                         android:layout_height="44dp" />
 
@@ -491,6 +492,7 @@
                         <Spinner
                             android:id="@+id/review_rating"
                             style="@style/Bazar.Spinner"
+                            android:contentDescription="Počet hvězdiček"
                             android:layout_width="wrap_content"
                             android:layout_height="44dp"
                             android:minWidth="74dp" />

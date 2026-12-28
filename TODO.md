@@ -200,7 +200,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
   uploads, real limiter tests.
 - [x] **Actuator details public.** `application.yml:38` `show-details: always`
   + unauthenticated `/actuator/health|info` (`SecurityConfig.java:51`).
-  → `when-authorized`/`never`, restrict endpoints.
+    → `when-authorized`/`never`, restrict endpoints.
 - [x] **Error contract leaks/breaks.** `GlobalExceptionHandler.java:41-45`
   `printStackTrace(System.out)` instead of SLF4J; no handlers for malformed
   JSON, type mismatch (`/listings/abc`), missing params, oversized multipart
@@ -300,7 +300,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
   Completed-listing images 404 for strangers on web too unless fetched with
   token (`api.ts:265-285`) — Android just shows silent placeholders.
   → Token supplier (+401 refresh), cap bytes before decode.
-- [ ] **Accessibility gaps.** (Web done: field ARIA wiring, star semantics, focus-trapped dialogs. Android: image content descriptions done; EditText hint-only labels remain.) Dialogs/lightbox without focus trap or
+- [x] **Accessibility gaps.** (Web done: field ARIA wiring, star semantics, focus-trapped dialogs. Android done: image content descriptions; form labels linked to their fields via `android:labelFor`, spinners without a visible label have `contentDescription`; search/chat fields keep their hint as the accessible name.) Dialogs/lightbox without focus trap or
   focus-return (`QuickView.tsx:23-43`, `ListingDetail.tsx:441-483`); form
   fields without `id`/`aria-describedby`/`aria-invalid` (`Field.tsx:48-161`);
   stars are bare text glyphs (`widgets.tsx:52-60`); Android thumbnails/gallery
@@ -393,12 +393,12 @@ Documentation drift that the 2026-12-11 unification already fixed in
   reply and appends to seller text, duplicating "★…".
 - [x] **Misc UX gaps.** (Web done: all listing thumbs, image-error placeholder, recent-list already capped at 8 in code, export/delete error handling, guest consent syncs after login.)
   - [x] Android guest favorites parity with web (guest → login merge) — in Android commit. Android guest favorites unsupported vs web guest→login
-  merge; Android submit buttons not disabled while busy (double submits,
-  `AuthActivity.kt:61-125`); listing thumbs capped at 4 of up to 10 photos
-  (`ListingDetail.tsx:282`); `ListingImage.tsx:33` swallows load errors;
-  recent-ids never pruned (`recent.ts:14-22`); account export/delete have no
-  error handling (`Account.tsx:172-187`); consent choice by a guest is never
-  synced to the backend after login (`ConsentBanner.tsx:14-23`).
+    merge; Android submit buttons not disabled while busy (double submits,
+    `AuthActivity.kt:61-125`); listing thumbs capped at 4 of up to 10 photos
+    (`ListingDetail.tsx:282`); `ListingImage.tsx:33` swallows load errors;
+    recent-ids never pruned (`recent.ts:14-22`); account export/delete have no
+    error handling (`Account.tsx:172-187`); consent choice by a guest is never
+    synced to the backend after login (`ConsentBanner.tsx:14-23`).
 - [x] **Brittle healthchecks.** Frontend greps HTML for `poslitodal`
   (`docker-compose.yml:111`) — breaks if `<title>` changes; backend check relies
   on `wget` that the Dockerfile never installs (works by luck in the current
@@ -428,7 +428,7 @@ Documentation drift that the 2026-12-11 unification already fixed in
 
 The scattered docs (`README.md` + `docs/01–07` + `frontend/android/README.md`
 + `TODO/*.typ|*.pdf` + `design/design_doc.pdf`) were merged into the single
-`README.md`. Corrections made along the way — do not re-file:
+  `README.md`. Corrections made along the way — do not re-file:
 
 - Endpoint count 68 → **73** handler methods; added the missing
   `/admin/encryption/*` endpoints to the API reference.

@@ -48,6 +48,7 @@
 
                 <TextView
                     style="@style/Bazar.Label"
+                    android:labelFor="@id/title"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="0dp"
@@ -64,6 +65,7 @@
 
                 <TextView
                     style="@style/Bazar.Label"
+                    android:labelFor="@id/desc"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="Popis *" />
@@ -92,6 +94,7 @@
 
                         <TextView
                             style="@style/Bazar.Label"
+                            android:labelFor="@id/price"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="0dp"
@@ -116,6 +119,7 @@
 
                         <TextView
                             style="@style/Bazar.Label"
+                            android:labelFor="@id/category"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="0dp"
@@ -144,6 +148,7 @@
 
                         <TextView
                             style="@style/Bazar.Label"
+                            android:labelFor="@id/condition"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="0dp"
@@ -166,6 +171,7 @@
 
                         <TextView
                             style="@style/Bazar.Label"
+                            android:labelFor="@id/city"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="0dp"

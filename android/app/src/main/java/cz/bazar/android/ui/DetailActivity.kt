@@ -345,9 +345,8 @@ class DetailActivity : AppCompatActivity() {
             override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
                 val body = response.body()
                 if (!response.isSuccessful || body == null) return
-                val count = listOf("interestCount", "count", "interestedCount", "total")
-                    .map { J.lng(body, it) }
-                    .firstOrNull { it > 0L } ?: 0L
+                // Backend (ChatService.interest) vrací počet různých zájemců jako `interestCount`.
+                val count = J.lng(body, "interestCount")
                 if (count > 0L) {
                     badge.text = "🔥 ${count}× má zájem"
                     badge.visibility = View.VISIBLE

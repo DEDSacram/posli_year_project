@@ -257,6 +257,7 @@
             android:orientation="vertical">
 
             <TextView
+                android:labelFor="@id/server_url"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/server_url"
