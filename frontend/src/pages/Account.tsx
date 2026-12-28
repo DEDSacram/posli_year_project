@@ -8,8 +8,11 @@ import { ConfirmDialog } from "../components/Dialogs";
 import type { Consent, Dac7Status, Listing, VerificationState } from "../types";
 import { ErrorBox } from "./Auth";
 import Field from "../components/Field";
+import DateField from "../components/DateField";
 import { useFavIds } from "../components/favs";
-import { vCzechPostal, vDob, vIban, vPersonName, vRequired } from "../components/validation";
+import {
+  fromIsoDate, parseCzechDate, vCzechPostal, vDob, vIban, vPersonName, vRequired,
+} from "../components/validation";
 import { listingStatusLabel } from "../components/options";
 
 function Section({ title, children }: { title: string; children: ReactNode }): ReactElement {
@@ -136,7 +139,7 @@ export default function Account(): ReactElement | null {
           sellerType: d.sellerType ?? f.sellerType,
           firstName,
           lastName: rest.join(" "),
-          dateOfBirth: d.dateOfBirth ?? "",
+          dateOfBirth: d.dateOfBirth ? fromIsoDate(d.dateOfBirth) : "",
           street: d.street ?? "",
           city: d.city ?? "",
           postalCode: d.postalCode ?? "",
@@ -180,7 +183,7 @@ export default function Account(): ReactElement | null {
       await api.saveSellerInfo({
         sellerType: info.sellerType,
         fullName: `${info.firstName.trim()} ${info.lastName.trim()}`,
-        dateOfBirth: info.dateOfBirth.trim(),
+        dateOfBirth: parseCzechDate(info.dateOfBirth) ?? "",
         street: info.street.trim(),
         city: info.city.trim(),
         postalCode: info.postalCode.trim(),
@@ -307,14 +310,15 @@ export default function Account(): ReactElement | null {
               <option value="trader">Obchodník</option>
             </select>
           </label>
-          <Field
+          <DateField
             label="Datum narození"
             required
             value={info.dateOfBirth}
             onChange={(v) => set("dateOfBirth", v)}
             validate={infoRules.dateOfBirth}
-            placeholder="např. 1990-05-05"
-            hint="Formát RRRR-MM-DD."
+            placeholder="např. 05.05.1990"
+            hint="Zadejte jako DD.MM.RRRR nebo vyberte z kalendáře."
+            autoComplete="bday"
           />
           <Field
             label="Jméno"

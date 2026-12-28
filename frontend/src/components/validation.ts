@@ -73,12 +73,41 @@ export const vCzechPostal = (v: unknown): string => {
   return /^\d{3} ?\d{2}$/.test(s) ? "" : "PSČ má tvar 110 00.";
 };
 
+const pad2 = (n: number): string => String(n).padStart(2, "0");
+
+/** Převede české datum (DD.MM.RRRR) na ISO (RRRR-MM-DD); při neplatném vstupu vrátí null. */
+export function parseCzechDate(v: unknown): string | null {
+  const s = String(v ?? "").trim();
+  const m = /^(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})$/.exec(s);
+  if (!m) return null;
+  const day = Number(m[1]);
+  const month = Number(m[2]);
+  const year = Number(m[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const d = new Date(Date.UTC(year, month - 1, day));
+  d.setUTCFullYear(year);
+  // Date normalizuje neexistující data (31. 4. → 1. 5.), proto zpětná kontrola.
+  if (d.getUTCFullYear() !== year || d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) {
+    return null;
+  }
+  return `${year}-${pad2(month)}-${pad2(day)}`;
+}
+
+/** Převede ISO datum (RRRR-MM-DD) na české DD.MM.RRRR. */
+export function fromIsoDate(v: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v.trim());
+  return m ? `${m[3]}.${m[2]}.${m[1]}` : v;
+}
+
 export const vDob = (v: unknown): string => {
   const s = String(v ?? "").trim();
   if (!s) return "Datum narození je povinné.";
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return "Datum ve tvaru RRRR-MM-DD (např. 1990-05-05).";
-  const d = new Date(s + "T00:00:00");
-  if (Number.isNaN(d.getTime())) return "Neplatné datum.";
+  if (!/^\d{1,2}\.\s*\d{1,2}\.\s*\d{4}$/.test(s))
+    return "Datum ve tvaru DD.MM.RRRR (např. 05.05.1990).";
+  const iso = parseCzechDate(s);
+  if (!iso) return "Neplatné datum.";
+  const [y, mo, day] = iso.split("-").map(Number);
+  const d = new Date(y, mo - 1, day);
   if (d >= new Date()) return "Datum narození musí být v minulosti.";
   const age = (Date.now() - d.getTime()) / (365.25 * 24 * 3600 * 1000);
   if (age < 15) return "Musí vám být aspoň 15 let.";
