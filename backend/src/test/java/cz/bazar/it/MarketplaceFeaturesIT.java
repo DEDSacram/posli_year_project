@@ -84,6 +84,35 @@ class MarketplaceFeaturesIT extends AbstractIntegrationTest {
   }
 
   @Test
+  void buyerReservationIsShownOnMainPageOnlyAfterSellerConfirmation() {
+    Seller seller = sellerWithListing("confirm-seller@t.cz", 1400);
+    Account buyer = registerAccount("confirm-buyer@t.cz", "private");
+
+    // buyer click "Koupit nyní" → reservation awaits seller confirmation
+    post("/transactions", Map.of("listingId", seller.listingId()), buyer.token());
+    JsonNode afterBuyer = get("/listings/search?q=confirm-seller", buyer.token());
+    JsonNode found = null;
+    for (JsonNode row : afterBuyer.get("data")) {
+      if (row.get("id").asLong() == seller.listingId()) found = row;
+    }
+    assertThat(found).isNotNull();
+    assertThat(found.get("reserved").asBoolean()).isFalse();
+
+    // seller confirms by assigning the reservation to the buyer in chat
+    long convId = post("/chat/conversations", Map.of("listingId", seller.listingId()), buyer.token())
+        .get("id").asLong();
+    post("/chat/conversations/" + convId + "/reserve", Map.of(), seller.account().token());
+
+    JsonNode afterSeller = get("/listings/search?q=confirm-seller", null);
+    JsonNode confirmed = null;
+    for (JsonNode row : afterSeller.get("data")) {
+      if (row.get("id").asLong() == seller.listingId()) confirmed = row;
+    }
+    assertThat(confirmed).isNotNull();
+    assertThat(confirmed.get("reserved").asBoolean()).isTrue();
+  }
+
+  @Test
   void sellerCanReassignReservationToChosenBuyer() {
     Seller seller = sellerWithListing("reassign-seller@t.cz", 3000);
     Account buyer1 = registerAccount("reassign-buyer1@t.cz", "private");

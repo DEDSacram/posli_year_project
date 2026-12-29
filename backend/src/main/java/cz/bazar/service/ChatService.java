@@ -218,6 +218,8 @@ public class ChatService {
     m.put("status", t.getStatus());
     m.put("completedAt", t.getCompletedAt());
     m.put("withdrawnAt", t.getWithdrawnAt());
+    m.put("confirmed", t.getConfirmedAt() != null);
+    m.put("confirmedAt", t.getConfirmedAt());
     return m;
   }
 

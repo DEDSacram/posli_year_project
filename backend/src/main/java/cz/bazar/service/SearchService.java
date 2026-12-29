@@ -14,6 +14,7 @@ import java.util.*;
 import cz.bazar.domain.User;
 import cz.bazar.repository.ImageMeta;
 import cz.bazar.repository.ListingImageRepository;
+import cz.bazar.repository.SaleTransactionRepository;
 import cz.bazar.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -30,6 +31,12 @@ public class SearchService {
 
   @Autowired
   private ListingImageRepository images;
+
+  @Autowired
+  private SaleTransactionRepository transactions;
+
+  @Autowired
+  private CurrentUserService current;
 
   /** Rozparsovaný kurzor: klíč řazení poslední položky stránky + její id. */
   record ParsedCursor(BigDecimal priceKey, Double scoreKey, long id) {}
@@ -260,6 +267,22 @@ public class SearchService {
     List<Map<String, Object>> data = new ArrayList<>();
     Map<Long, String> names = sellerNames(page);
     Map<Long, List<Map<String, Object>>> imagesForId = imagesFor(page);
+    List<Long> listingIds = page.stream().map(r -> ((Number) r[0]).longValue()).distinct().toList();
+    Map<Long, Long> reservedByListing = new HashMap<>();
+    if (!listingIds.isEmpty()) {
+      for (var tx : transactions.findByListingIdInAndStatus(listingIds, "reserved")) {
+        if (tx.getConfirmedAt() != null) {
+          reservedByListing.putIfAbsent(tx.getListingId(), tx.getBuyerId());
+        }
+      }
+    }
+    Map<Long, String> reservedBuyerNames = new HashMap<>();
+    if (!reservedByListing.isEmpty()) {
+      for (User u : users.findAllById(new HashSet<>(reservedByListing.values()))) {
+        reservedBuyerNames.put(u.getId(), u.getDisplayName());
+      }
+    }
+    Long viewerId = current != null ? current.optionalId() : null;
     for (Object[] r : page) {
       Map<String, Object> m = new LinkedHashMap<>();
       m.put("id", ((Number) r[0]).longValue());
@@ -279,6 +302,20 @@ public class SearchService {
       m.put("status", r[11]);
       m.put("createdAt", r[12]);
       m.put("images", imagesForId.getOrDefault(((Number) r[0]).longValue(), List.of()));
+      long listingId = ((Number) r[0]).longValue();
+      long sellerId = ((Number) r[1]).longValue();
+      Long reservedBuyerId = reservedByListing.get(listingId);
+      boolean reserved = reservedBuyerId != null;
+      boolean viewerIsSeller = viewerId != null && viewerId == sellerId;
+      boolean viewerIsBuyer = viewerId != null && viewerId.equals(reservedBuyerId);
+      m.put("reserved", reserved);
+      m.put("reservedForMe", reserved && viewerIsBuyer);
+      if (reserved && (viewerIsSeller || viewerIsBuyer)) {
+        m.put("reservedBuyerId", reservedBuyerId);
+      }
+      if (reserved && viewerIsSeller) {
+        m.put("reservedBuyerName", reservedBuyerNames.get(reservedBuyerId));
+      }
       data.add(m);
     }
     return new Page<>(data, next);

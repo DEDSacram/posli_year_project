@@ -28,6 +28,9 @@ public class SaleTransaction {
   private String sellerTypeSnapshot;
   @Column(name = "completed_at")
   private OffsetDateTime completedAt;
+  /** Potvrzení rezervace prodejcem (null = čeká na potvrzení). */
+  @Column(name = "confirmed_at")
+  private OffsetDateTime confirmedAt;
   /** Odstoupení spotřebitele od smlouvy (14 dní od dokončení, § 1829 OZ). */
   @Column(name = "withdrawn_at")
   private OffsetDateTime withdrawnAt;

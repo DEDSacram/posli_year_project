@@ -63,4 +63,7 @@
   <changeSet id="V20__buyer_reviews" author="bazar">
     <sqlFile path="db/changelog/V20__buyer_reviews.sql" relativeToChangelogFile="false" splitStatements="true" stripComments="true"/>
   </changeSet>
+  <changeSet id="V21__reservation_confirmation" author="bazar">
+    <sqlFile path="db/changelog/V21__reservation_confirmation.sql" relativeToChangelogFile="false" splitStatements="true" stripComments="true"/>
+  </changeSet>
 </databaseChangeLog>

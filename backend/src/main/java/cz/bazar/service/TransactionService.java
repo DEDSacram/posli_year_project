@@ -71,6 +71,7 @@ public class TransactionService {
     t.setPriceCzk(l.getPriceCzk()); // snapshot ceny, ne priznani prodejce
     t.setStatus("reserved");
     t.setSellerTypeSnapshot(l.getSellerTypeSnapshot());
+    t.setConfirmedAt(null); // buyer-initiated reservation awaits seller confirmation
     return transactions.save(t);
   }
 
@@ -99,8 +100,10 @@ public class TransactionService {
       }
     }
     SaleTransaction t;
+    OffsetDateTime now = OffsetDateTime.now();
     if (existingSame != null) {
       existingSame.setPriceCzk(snapshot);
+      if (existingSame.getConfirmedAt() == null) existingSame.setConfirmedAt(now);
       t = transactions.save(existingSame);
     } else {
       t = new SaleTransaction();
@@ -110,6 +113,7 @@ public class TransactionService {
       t.setPriceCzk(snapshot);
       t.setStatus("reserved");
       t.setSellerTypeSnapshot(listing.getSellerTypeSnapshot());
+      t.setConfirmedAt(now);
       t = transactions.save(t);
     }
     audit.log(actorId, "RESERVATION_ASSIGNED", "transaction", t.getId());
@@ -131,6 +135,7 @@ public class TransactionService {
     }
     t.setStatus("completed");
     t.setCompletedAt(OffsetDateTime.now()); // completed = znalost provedeni pro DAC7
+    if (t.getConfirmedAt() == null) t.setConfirmedAt(t.getCompletedAt());
     SaleTransaction saved = transactions.save(t);
 
     listing.setStatus("completed");
@@ -267,6 +272,8 @@ public class TransactionService {
     m.put("sellerType", t.getSellerTypeSnapshot());
     m.put("completedAt", t.getCompletedAt());
     m.put("withdrawnAt", t.getWithdrawnAt());
+    m.put("confirmed", t.getConfirmedAt() != null);
+    m.put("confirmedAt", t.getConfirmedAt());
     m.put("role", roleOf(t));
     m.put("hasReview", hasReview);
     m.put("hasMyReview", hasMyReview);

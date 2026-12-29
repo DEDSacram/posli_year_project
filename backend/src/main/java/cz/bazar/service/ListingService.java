@@ -453,10 +453,12 @@ public class ListingService {
       imagesByListing.computeIfAbsent(img.getListingId(), k -> new ArrayList<>())
           .add(imageMeta(img));
     }
-    // Aktivní rezervace: inzerát zůstává v nabídce (active), jen nese příznak rezervace.
+    // Aktivní potvrzená rezervace: inzerát zůstává v nabídce (active), jen nese příznak rezervace.
     Map<Long, Long> reservedByListing = new HashMap<>();
     for (var tx : transactions.findByListingIdInAndStatus(listingIds, "reserved")) {
-      reservedByListing.putIfAbsent(tx.getListingId(), tx.getBuyerId());
+      if (tx.getConfirmedAt() != null) {
+        reservedByListing.putIfAbsent(tx.getListingId(), tx.getBuyerId());
+      }
     }
     Map<Long, String> reservedBuyerNames = new HashMap<>();
     if (!reservedByListing.isEmpty()) {
