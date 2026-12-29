@@ -5,7 +5,7 @@ import type { Listing } from "../types";
 import { useFav } from "./favs";
 import ListingImage from "./ListingImage";
 import { SellerRating } from "./widgets";
-import { catLabel, listingStatusLabel } from "./options";
+import { listingStatusLabel } from "./options";
 import { FavoriteStar } from "./FavoriteButton";
 
 /** Náhradník obrázku, dokud se fotka načítá nebo když inzerát žádnou nemá. */
@@ -128,10 +128,6 @@ export default function ListingCard({
           {item.description}
         </p>
         <p className="mt-1 text-[11px] leading-tight text-gray-600">
-          Stav: <span className="text-gray-800">{item.condition}</span>
-          {" · "}Kategorie: <span className="text-gray-800">{catLabel(item.category)}</span>
-        </p>
-        <p className="text-[11px] leading-tight text-gray-600">
           Lokalita: <span className="text-gray-800 font-medium">{item.city}</span>
         </p>
         <p className="text-[19px] font-bold mt-1.5 leading-none">{fmtPrice(item.priceCzk)}</p>
