@@ -204,6 +204,19 @@ public class ChatService {
     } else {
       out.put("activeReservation", null);
     }
+    // Akce nad rezervací počítá server pro přihlášeného uživatele; klienti je jen zobrazují.
+    boolean reservationForConversation = activeReservation != null
+        && activeReservation.getBuyerId().equals(c.getBuyerId())
+        && activeReservation.getSellerId().equals(c.getSellerId());
+    boolean listingActive = l != null && "active".equals(l.getStatus());
+    boolean reservationConfirmed = activeReservation != null && activeReservation.getConfirmedAt() != null;
+    Map<String, Object> reservationActions = new LinkedHashMap<>();
+    reservationActions.put("canConfirmReservation",
+        !iAmBuyer && reservationForConversation && listingActive && !reservationConfirmed);
+    reservationActions.put("canConfirmSale",
+        !iAmBuyer && reservationForConversation && listingActive && reservationConfirmed);
+    reservationActions.put("canCancelReservation", reservationForConversation);
+    out.put("reservationActions", reservationActions);
     List<SaleTransaction> txs = transactions.findByListingIdAndBuyerIdOrderByIdDesc(
         c.getListingId(), c.getBuyerId(), PageRequest.of(0, 20));
     SaleTransaction relevant = txs.stream().filter(tx -> "completed".equals(tx.getStatus())).findFirst()

@@ -555,7 +555,10 @@ na `(user_id, listing_id, new_price_czk)` pro nepřečtené záznamy.
 Stavy: `reserved` → `completed` | `cancelled` | `withdrawn`.
 
 Rezervace je **idempotentní** — opakovaný požadavek stejného kupce na stejný
-inzerát vrátí existující rezervaci. Inzerát smí mít **nejvýše jednu aktivní
+inzerát vrátí existující rezervaci s `created: false` (nová rezervace má
+`created: true`). Klienti pošlou úvodní zprávu o rezervaci jen při skutečném
+vzniku; tlačítko „Rezervováno pro vás · otevřít chat“ už jen otevře konverzaci.
+Inzerát smí mít **nejvýše jednu aktivní
 rezervaci**: rezervace jiného kupce vrací `409 LISTING_RESERVED` (souběžné
 požadavky serializuje řádkový zámek inzerátu) a dokončit lze jen transakci
 aktivního inzerátu. Prodejce může rezervaci z chatu přiřadit vybranému kupci
@@ -620,6 +623,12 @@ recenzi (DB index). U veřejných recenzí se vrací `disputeStatus`
 | POST | `/chat/conversations/{id}/offers/{messageId}/accept` | Prodejce přijme nabídku: změní cenu inzerátu na nabízenou a rezervuje ho kupci |
 | POST | `/chat/conversations/{id}/reserve` | Prodejce přiřadí rezervaci kupci z této konverzace (bez změny ceny) |
 | GET | `/chat/interest?listingId=` | Počet zájemců (veřejné) |
+
+Detail konverzace obsahuje `reservationActions` vypočtené serverem pro
+přihlášeného uživatele. Prodejce může z chatu potvrdit prodej (u již potvrzené
+rezervace tohoto kupce) a zrušit rezervaci, kupující může zrušit svou rezervaci.
+Akce volají stejné `POST /transactions/{id}/complete` a `/cancel` jako sekce
+*Moje obchody*; cena se bere ze snapshotu rezervace a v chatu se needituje.
 
 Konverzace je jednoznačná pro dvojici `(buyer, seller, listing)` — UNIQUE
 v databázi. Změny chatu a upozornění se webovému klientovi doručují živě přes

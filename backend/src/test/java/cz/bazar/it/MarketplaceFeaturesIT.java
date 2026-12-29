@@ -89,7 +89,11 @@ class MarketplaceFeaturesIT extends AbstractIntegrationTest {
     Account buyer = registerAccount("confirm-buyer@t.cz", "private");
 
     // buyer click "Koupit nyní" → reservation awaits seller confirmation
-    post("/transactions", Map.of("listingId", seller.listingId()), buyer.token());
+    JsonNode firstReservation = post("/transactions", Map.of("listingId", seller.listingId()), buyer.token());
+    assertThat(firstReservation.get("created").asBoolean()).isTrue();
+    JsonNode repeatedReservation = post("/transactions", Map.of("listingId", seller.listingId()), buyer.token());
+    assertThat(repeatedReservation.get("created").asBoolean()).isFalse();
+    assertThat(repeatedReservation.get("id").asLong()).isEqualTo(firstReservation.get("id").asLong());
     JsonNode afterBuyer = get("/listings/search?q=confirm-seller", buyer.token());
     JsonNode found = null;
     for (JsonNode row : afterBuyer.get("data")) {
@@ -110,6 +114,24 @@ class MarketplaceFeaturesIT extends AbstractIntegrationTest {
     }
     assertThat(confirmed).isNotNull();
     assertThat(confirmed.get("reserved").asBoolean()).isTrue();
+
+    // chat nabízí prodejci potvrzení prodeje a zrušení, kupci jen zrušení vlastní rezervace
+    JsonNode sellerDetail = get("/chat/conversations/" + convId, seller.account().token());
+    JsonNode reservation = sellerDetail.get("activeReservation");
+    assertThat(sellerDetail.get("reservationActions").get("canConfirmSale").asBoolean()).isTrue();
+    assertThat(sellerDetail.get("reservationActions").get("canCancelReservation").asBoolean()).isTrue();
+    JsonNode buyerDetail = get("/chat/conversations/" + convId, buyer.token());
+    assertThat(buyerDetail.get("reservationActions").get("canConfirmSale").asBoolean()).isFalse();
+    assertThat(buyerDetail.get("reservationActions").get("canCancelReservation").asBoolean()).isTrue();
+
+    // potvrzení prodeje z chatu je stejný endpoint jako v Moje obchody
+    JsonNode completed = post("/transactions/" + reservation.get("id").asLong() + "/complete", Map.of(),
+        seller.account().token());
+    assertThat(completed.get("status").asText()).isEqualTo("completed");
+    JsonNode completedDetail = get("/chat/conversations/" + convId, seller.account().token());
+    assertThat(completedDetail.get("transaction").get("status").asText()).isEqualTo("completed");
+    assertThat(completedDetail.get("reservationActions").get("canConfirmSale").asBoolean()).isFalse();
+    assertThat(completedDetail.get("reservationActions").get("canCancelReservation").asBoolean()).isFalse();
   }
 
   @Test

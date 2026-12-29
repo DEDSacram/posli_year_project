@@ -40,8 +40,11 @@ public class TransactionController {
 
   @PostMapping("/transactions")
   public ResponseEntity<Map<String, Object>> reserve(@Valid @RequestBody TransactionCreate r) {
-    var t = transactions.reserve(r.listingId());
-    return ResponseEntity.status(201).body(transactions.toMap(t));
+    var result = transactions.reserve(r.listingId());
+    Map<String, Object> out = transactions.toMap(result.transaction());
+    // Klient pošle úvodní zprávu o rezervaci jen při skutečném vzniku rezervace.
+    out.put("created", result.created());
+    return ResponseEntity.status(201).body(out);
   }
 
   @PostMapping("/transactions/{id}/complete")

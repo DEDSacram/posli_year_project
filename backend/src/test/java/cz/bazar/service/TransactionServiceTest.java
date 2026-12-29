@@ -261,7 +261,9 @@ class TransactionServiceTest {
     when(transactions.findFirstByListingIdAndBuyerIdAndStatusOrderByIdDesc(7L, 1L, "reserved"))
         .thenReturn(Optional.of(existing));
 
-    assertThat(service.reserve(7L)).isSameAs(existing);
+    var result = service.reserve(7L);
+    assertThat(result.transaction()).isSameAs(existing);
+    assertThat(result.created()).isFalse();
     verify(transactions, never()).save(any());
   }
 
@@ -295,8 +297,9 @@ class TransactionServiceTest {
 
     var out = service.reserve(7L);
 
-    assertThat(out.getPriceCzk()).isEqualByComparingTo("4200");
-    assertThat(out.getSellerTypeSnapshot()).isEqualTo("trader");
+    assertThat(out.created()).isTrue();
+    assertThat(out.transaction().getPriceCzk()).isEqualByComparingTo("4200");
+    assertThat(out.transaction().getSellerTypeSnapshot()).isEqualTo("trader");
   }
 
   // ---------- přehled obchodů ----------

@@ -46,8 +46,11 @@ public class TransactionService {
   /** Výsledek přiřazení rezervace prodejcem: nová/aktualizovaná rezervace + zrušené cizí. */
   public record AssignmentResult(SaleTransaction transaction, List<SaleTransaction> cancelled) {}
 
+  /** Rezervace + příznak, zda vznikla nově (klient podle toho posílá úvodní zprávu). */
+  public record ReserveResult(SaleTransaction transaction, boolean created) {}
+
   @Transactional
-  public SaleTransaction reserve(Long listingId) {
+  public ReserveResult reserve(Long listingId) {
     User buyer = current.require();
     rateLimiter.check("tx:" + buyer.getId(), limits.getReservation(),
         "Příliš mnoho rezervací. Zkuste to později.");
@@ -58,7 +61,7 @@ public class TransactionService {
     if (l.getSellerId().equals(buyer.getId())) throw ApiException.badRequest("OWN_LISTING", "Vlastní inzerát nelze rezervovat.");
     // Idempotence: stejný kupec + inzerát → vrátit existující rezervaci místo duplikátu.
     var existing = transactions.findFirstByListingIdAndBuyerIdAndStatusOrderByIdDesc(listingId, buyer.getId(), "reserved");
-    if (existing.isPresent()) return existing.get();
+    if (existing.isPresent()) return new ReserveResult(existing.get(), false);
     // Jeden inzerát smí mít nejvýše jednu aktivní rezervaci — jinak by šel
     // prodat dvakrát (dvě dokončení, dvě DAC7 evidence na jednu věc).
     if (transactions.existsByListingIdAndStatusAndBuyerIdNot(listingId, "reserved", buyer.getId())) {
@@ -72,7 +75,7 @@ public class TransactionService {
     t.setStatus("reserved");
     t.setSellerTypeSnapshot(l.getSellerTypeSnapshot());
     t.setConfirmedAt(null); // buyer-initiated reservation awaits seller confirmation
-    return transactions.save(t);
+    return new ReserveResult(transactions.save(t), true);
   }
 
   /**
