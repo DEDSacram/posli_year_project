@@ -316,10 +316,6 @@
     <string name="error_reserve">Rezervace selhala</string>
     <string name="interested_short">💬 Mám zájem</string>
     <string name="listing_inactive">Inzerát už není aktivní (%1$s).</string>
-    <string name="quick_view">Rychlý náhled</string>
-    <string name="quick_view_close">Zavřít náhled</string>
-    <string name="quick_view_meta">Stav: %1$s · Lokalita: %2$s · Prodejce: %3$s</string>
-    <string name="quick_view_named">Rychlý náhled %1$s</string>
 
     <!-- Detail inzerátu -->
     <string name="detail_duplicate">Duplikovat inzerát</string>
