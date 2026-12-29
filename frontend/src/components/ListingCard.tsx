@@ -122,10 +122,12 @@ export default function ListingCard({
         <p className="mt-1 text-[11px] leading-snug text-gray-600 line-clamp-2 [overflow-wrap:anywhere]">
           {item.description}
         </p>
-        <p className="mt-1 text-[11px] leading-tight text-gray-600 line-clamp-1">
+        <p className="mt-1 text-[11px] leading-tight text-gray-600">
           Stav: <span className="text-gray-800">{item.condition}</span>
           {" · "}Kategorie: <span className="text-gray-800">{catLabel(item.category)}</span>
-          {" · "}Lokalita: <span className="text-gray-800">{item.city}</span>
+        </p>
+        <p className="text-[11px] leading-tight text-gray-600">
+          Lokalita: <span className="text-gray-800 font-medium">{item.city}</span>
         </p>
         <p className="text-[19px] font-bold mt-1.5 leading-none">{fmtPrice(item.priceCzk)}</p>
         <div className="mt-2 flex gap-1.5 items-stretch">
