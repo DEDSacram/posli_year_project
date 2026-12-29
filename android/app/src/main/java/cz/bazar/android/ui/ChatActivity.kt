@@ -465,6 +465,7 @@ class ChatActivity : AppCompatActivity() {
 
         val tx = d?.let { if (it.has("transaction") && !it.get("transaction").isJsonNull) J.obj(it, "transaction") else null }
         val reservation = activeReservation()
+        val reservationConfirmed = reservation == null || J.bool(reservation, "confirmed")
         val txStatus = J.str(tx, "status")
         if (tx != null && J.lng(tx, "id") > 0 && txStatus == "completed") {
             val price = J.price(J.dec(tx, "priceCzk"))
@@ -479,13 +480,19 @@ class ChatActivity : AppCompatActivity() {
         } else if (reservation != null) {
             val price = J.price(J.dec(reservation, "priceCzk"))
             val reservedForThis = J.lng(reservation, "buyerId") == J.lng(d, "buyerId")
-            txBanner.text = when {
-                reservedForThis && isSeller -> getString(R.string.chat_reserved_for_buyer, price, other)
-                reservedForThis -> getString(R.string.chat_reserved_for_me, price)
-                else -> getString(R.string.chat_reserved_other, price)
+            if (!reservationConfirmed) {
+                txBanner.text = getString(R.string.chat_reserved_pending, price)
+                txBanner.setBackgroundResource(R.drawable.bg_box_amber_bg)
+                txBanner.setTextColor(ContextCompat.getColor(this, R.color.amber_dark))
+            } else {
+                txBanner.text = when {
+                    reservedForThis && isSeller -> getString(R.string.chat_reserved_for_buyer, price, other)
+                    reservedForThis -> getString(R.string.chat_reserved_for_me, price)
+                    else -> getString(R.string.chat_reserved_other, price)
+                }
+                txBanner.setBackgroundResource(R.drawable.bg_box_blue_bg)
+                txBanner.setTextColor(ContextCompat.getColor(this, R.color.navy))
             }
-            txBanner.setBackgroundResource(R.drawable.bg_box_blue_bg)
-            txBanner.setTextColor(ContextCompat.getColor(this, R.color.navy))
             txBanner.visibility = View.VISIBLE
         } else {
             txBanner.visibility = View.GONE
@@ -493,14 +500,16 @@ class ChatActivity : AppCompatActivity() {
 
         val listing = listingObj()
         val listingActive = listingIsActive()
-        val reservedForThis = reservation != null && d != null &&
+        val sameBuyer = reservation != null && d != null &&
                 J.lng(reservation, "buyerId") == J.lng(d, "buyerId")
-        if (isSeller && listingActive && !reservedForThis && d != null) {
-            val price = J.price(J.dec(listing, "priceCzk"))
-            btnReserveBuyer.text = if (reservation != null) {
-                getString(R.string.chat_reserve_buyer_reassign)
-            } else {
-                getString(R.string.chat_reserve_buyer_price, price)
+        val reservedForThisConfirmed = sameBuyer && reservationConfirmed
+        val pendingForThis = sameBuyer && !reservationConfirmed
+        if (isSeller && listingActive && !reservedForThisConfirmed && d != null) {
+            val price = J.price(J.dec(reservation ?: listing, "priceCzk"))
+            btnReserveBuyer.text = when {
+                pendingForThis -> getString(R.string.chat_confirm_reservation_price, price)
+                reservation != null -> getString(R.string.chat_reserve_buyer_reassign)
+                else -> getString(R.string.chat_reserve_buyer_price, price)
             }
             btnReserveBuyer.visibility = View.VISIBLE
         } else {
@@ -770,18 +779,27 @@ class ChatActivity : AppCompatActivity() {
     private fun confirmReserveBuyer() {
         if (!isThreadOpen()) return
         val listing = listingObj()
-        val price = J.price(J.dec(listing, "priceCzk"))
         val reservation = activeReservation()
+        val d = detail
+        val pendingForThis = reservation != null && d != null &&
+                J.lng(reservation, "buyerId") == J.lng(d, "buyerId") && !J.bool(reservation, "confirmed")
+        val price = J.price(J.dec(reservation ?: listing, "priceCzk"))
         val other = otherDisplayName()
-        val message = if (reservation != null) {
+        val title = if (pendingForThis) getString(R.string.chat_confirm_reservation_title)
+        else getString(R.string.chat_reserve_title)
+        val message = if (pendingForThis) {
+            getString(R.string.chat_confirm_reservation_message, price, other)
+        } else if (reservation != null) {
             getString(R.string.chat_reserve_confirm_reassign, other, price)
         } else {
             getString(R.string.chat_reserve_confirm, other, price)
         }
+        val positiveLabel = if (pendingForThis) getString(R.string.chat_confirm_reservation_btn)
+        else getString(R.string.chat_reserve_confirm_btn)
         com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-            .setTitle(getString(R.string.chat_reserve_title))
+            .setTitle(title)
             .setMessage(message)
-            .setPositiveButton(getString(R.string.chat_reserve_confirm_btn)) { _, _ ->
+            .setPositiveButton(positiveLabel) { _, _ ->
                 val button = btnReserveBuyer
                 button.isEnabled = false
                 client.api().reserveForBuyer(openConv).enqueue(object : Ui<JsonObject>(this, getString(R.string.error_action_failed)) {
@@ -790,7 +808,11 @@ class ChatActivity : AppCompatActivity() {
                     }
 
                     override fun ok(body: JsonObject) {
-                        Toast.makeText(this@ChatActivity, R.string.chat_reserved_done, Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            this@ChatActivity,
+                            if (pendingForThis) R.string.chat_reservation_confirmed_done else R.string.chat_reserved_done,
+                            Toast.LENGTH_SHORT,
+                        ).show()
                         val convId = openConv
                         loadDetail(convId)
                         loadMessages(silent = false)

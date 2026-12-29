@@ -764,6 +764,12 @@
     <string name="chat_reserved_for_buyer">🔒 Rezervováno za %1$s pro %2$s</string>
     <string name="chat_reserved_for_me">🔒 Rezervováno za %1$s pro vás</string>
     <string name="chat_reserved_other">🔒 Rezervováno za %1$s (aktivní rezervace jiného kupce)</string>
+    <string name="chat_reserved_pending">⏳ Rezervace za %1$s čeká na potvrzení prodejcem</string>
+    <string name="chat_confirm_reservation_price">Potvrdit rezervaci (%1$s)</string>
+    <string name="chat_confirm_reservation_title">Potvrdit rezervaci tohoto kupujícího?</string>
+    <string name="chat_confirm_reservation_message">Potvrzením se rezervace za %1$s přiřadí kupujícímu %2$s a zobrazí se na hlavní stránce jako rezervovaná. Inzerát zůstane aktivní.</string>
+    <string name="chat_confirm_reservation_btn">Potvrdit rezervaci</string>
+    <string name="chat_reservation_confirmed_done">Rezervace potvrzena. Na hlavní stránce se zobrazí jako rezervovaná.</string>
     <string name="chat_offer_card_title">💰 Cenová nabídka</string>
     <string name="chat_offer_mine">(vaše)</string>
     <string name="chat_offer_pending">Čeká na vyjádření</string>
