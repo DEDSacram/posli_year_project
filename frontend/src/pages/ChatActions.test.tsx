@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   messages: vi.fn(),
   completeTransaction: vi.fn(),
   cancelTransaction: vi.fn(),
+  rejectOffer: vi.fn(),
 }));
 
 vi.mock("../api", () => ({
@@ -22,6 +23,7 @@ vi.mock("../api", () => ({
     sendMessage: vi.fn(),
     sendOffer: vi.fn(),
     acceptOffer: vi.fn(),
+    rejectOffer: mocks.rejectOffer,
     reserveForBuyer: vi.fn(),
     report: vi.fn(),
   },
@@ -76,6 +78,7 @@ beforeEach(() => {
   mocks.messages.mockResolvedValue({ data: [], nextCursor: null });
   mocks.completeTransaction.mockResolvedValue({ ...reservation, status: "completed" });
   mocks.cancelTransaction.mockResolvedValue({ ...reservation, status: "cancelled" });
+  mocks.rejectOffer.mockResolvedValue({ id: 33 });
 });
 
 afterEach(() => cleanup());
@@ -107,5 +110,42 @@ describe("akce rezervace v chatu", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Zrušit rezervaci" }).at(-1)!);
 
     await waitFor(() => expect(mocks.cancelTransaction).toHaveBeenCalledWith(55));
+  });
+
+  it("prodejce zamítne cenovou nabídku až po potvrzení v dialogu", async () => {
+    mocks.conversationDetail.mockResolvedValue(detail("seller", {
+      canConfirmReservation: false, canConfirmSale: false, canCancelReservation: false,
+    }));
+    mocks.messages.mockResolvedValue({
+      data: [{
+        id: 77, conversationId: 33, senderId: 2, bodyText: "Nabízím 80 Kč",
+        sentAt: "2026-12-01T00:00:00Z", kind: "offer", offerPriceCzk: 80, offerStatus: "pending",
+      }],
+      nextCursor: null,
+    });
+    renderChat();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Zamítnout" }));
+    expect(mocks.rejectOffer).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Zamítnout nabídku" }));
+
+    await waitFor(() => expect(mocks.rejectOffer).toHaveBeenCalledWith(33, 77));
+  });
+
+  it("kupující odmítnutí nabídky nevidí, jen stav zamítnuto", async () => {
+    mocks.conversationDetail.mockResolvedValue(detail("buyer", {
+      canConfirmReservation: false, canConfirmSale: false, canCancelReservation: false,
+    }));
+    mocks.messages.mockResolvedValue({
+      data: [{
+        id: 77, conversationId: 33, senderId: 1, bodyText: "Nabízím 80 Kč",
+        sentAt: "2026-12-01T00:00:00Z", kind: "offer", offerPriceCzk: 80, offerStatus: "rejected",
+      }],
+      nextCursor: null,
+    });
+    renderChat();
+
+    expect(await screen.findByText("Tato nabídka byla zamítnuta a cenu inzerátu nezměnila.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Zamítnout" })).toBeNull();
   });
 });

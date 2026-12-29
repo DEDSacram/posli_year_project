@@ -326,6 +326,12 @@ export const api = {
       body: {},
       auth: true,
     }),
+  rejectOffer: (conversationId: Id, messageId: Id) =>
+    request<ConversationDetail>(`/chat/conversations/${conversationId}/offers/${messageId}/reject`, {
+      method: "POST",
+      body: {},
+      auth: true,
+    }),
   reserveForBuyer: (conversationId: Id) =>
     request<ConversationDetail>(`/chat/conversations/${conversationId}/reserve`, {
       method: "POST",

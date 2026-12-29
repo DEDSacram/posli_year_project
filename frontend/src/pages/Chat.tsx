@@ -59,6 +59,8 @@ export default function Chat(): ReactElement | null {
   const [reportBusy, setReportBusy] = useState(false);
   const [acceptTarget, setAcceptTarget] = useState<{ messageId: number; price: number } | null>(null);
   const [acceptBusy, setAcceptBusy] = useState(false);
+  const [rejectTarget, setRejectTarget] = useState<{ messageId: number; price: number } | null>(null);
+  const [rejectBusy, setRejectBusy] = useState(false);
   const [reserveConfirm, setReserveConfirm] = useState(false);
   const [reserveBusy, setReserveBusy] = useState(false);
   const [completeConfirm, setCompleteConfirm] = useState(false);
@@ -138,6 +140,8 @@ export default function Chat(): ReactElement | null {
     setReportOpen(false);
     setReportReason("");
     setOfferDraft("");
+    setAcceptTarget(null);
+    setRejectTarget(null);
     setCompleteConfirm(false);
     setCancelConfirm(false);
     void loadDetail(convId);
@@ -287,6 +291,21 @@ export default function Chat(): ReactElement | null {
       toastError(err);
     } finally {
       setAcceptBusy(false);
+    }
+  };
+
+  const confirmRejectOffer = async () => {
+    if (!convId || !rejectTarget) return;
+    setRejectBusy(true);
+    try {
+      await api.rejectOffer(convId, rejectTarget.messageId);
+      setRejectTarget(null);
+      toast(`Nabídka ${fmtPrice(rejectTarget.price)} byla zamítnuta. Cena inzerátu zůstala beze změny.`, "success");
+      await Promise.all([loadDetail(convId), loadMessages(convId, true), loadSummaries()]);
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setRejectBusy(false);
     }
   };
 
@@ -645,19 +664,32 @@ export default function Chat(): ReactElement | null {
                       {m.bodyText && (
                         <p className="text-xs text-gray-600 mt-0.5 [overflow-wrap:anywhere]">{m.bodyText}</p>
                       )}
-                      {status === "pending" && canAcceptOffers && (
+                      {status === "pending" && isSeller && (
                         <div className="mt-2 pt-2 border-t border-amber-200">
-                          <button
-                            type="button"
-                            onClick={() => setAcceptTarget({ messageId: m.id, price: m.offerPriceCzk ?? 0 })}
-                            className="bg-green-700 hover:bg-green-800 text-white rounded px-3 py-1.5 text-xs font-semibold"
-                          >
-                            Přijmout nabídku
-                          </button>
-                          <p className="text-[11px] text-amber-900 mt-1">
-                            Přijetím se změní cena inzerátu na {m.offerPriceCzk != null ? fmtPrice(m.offerPriceCzk) : "—"} Kč
-                            a inzerát bude rezervován kupujícímu {otherName}.
-                          </p>
+                          <div className="flex flex-wrap gap-2">
+                            {canAcceptOffers && (
+                              <button
+                                type="button"
+                                onClick={() => setAcceptTarget({ messageId: m.id, price: m.offerPriceCzk ?? 0 })}
+                                className="bg-green-700 hover:bg-green-800 text-white rounded px-3 py-1.5 text-xs font-semibold"
+                              >
+                                Přijmout nabídku
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setRejectTarget({ messageId: m.id, price: m.offerPriceCzk ?? 0 })}
+                              className="border border-red-300 bg-white hover:bg-red-50 text-red-700 rounded px-3 py-1.5 text-xs font-semibold"
+                            >
+                              Zamítnout
+                            </button>
+                          </div>
+                          {canAcceptOffers && (
+                            <p className="text-[11px] text-amber-900 mt-1">
+                              Přijetím se změní cena inzerátu na {m.offerPriceCzk != null ? fmtPrice(m.offerPriceCzk) : "—"} Kč
+                              a inzerát bude rezervován kupujícímu {otherName}.
+                            </p>
+                          )}
                         </div>
                       )}
                       {status === "pending" && !isSeller && (
@@ -668,6 +700,11 @@ export default function Chat(): ReactElement | null {
                       {status === "accepted" && (
                         <p className="text-[11px] text-green-800 mt-1">
                           Nabídka přijata — cena inzerátu byla změněna na tuto částku.
+                        </p>
+                      )}
+                      {status === "rejected" && (
+                        <p className="text-[11px] text-gray-600 mt-1">
+                          Tato nabídka byla zamítnuta a cenu inzerátu nezměnila.
                         </p>
                       )}
                     </div>
@@ -744,6 +781,16 @@ export default function Chat(): ReactElement | null {
         confirmDisabled={acceptBusy}
         onConfirm={() => void confirmAcceptOffer()}
         onCancel={() => setAcceptTarget(null)}
+      />
+      <ConfirmDialog
+        open={rejectTarget !== null}
+        title={`Zamítnout nabídku za ${rejectTarget ? fmtPrice(rejectTarget.price) : ""}?`}
+        message={`Nabídka za ${rejectTarget ? fmtPrice(rejectTarget.price) : ""} bude zamítnuta. Cena inzerátu zůstane beze změny a kupující může poslat novou nabídku.`}
+        confirmLabel={rejectBusy ? "Zamítám…" : "Zamítnout nabídku"}
+        confirmDisabled={rejectBusy}
+        danger
+        onConfirm={() => void confirmRejectOffer()}
+        onCancel={() => setRejectTarget(null)}
       />
       <ConfirmDialog
         open={reserveConfirm}
