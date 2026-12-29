@@ -101,6 +101,8 @@ export interface TransactionSummary {
   status: TransactionStatus;
   completedAt: string | null;
   withdrawnAt: string | null;
+  confirmed?: boolean;
+  confirmedAt?: string | null;
 }
 
 export interface SaleTransaction {

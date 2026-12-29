@@ -195,8 +195,13 @@ export default function Chat(): ReactElement | null {
     || (detail ? `inzerát #${detail.listingId}` : "Inzerát");
   const listing = detail?.listing;
   const activeReservation = detail?.activeReservation ?? null;
-  const reservedForThisBuyer = !!activeReservation && !!detail && activeReservation.buyerId === detail.buyerId;
+  const reservationConfirmed = !!activeReservation && (activeReservation.confirmed ?? true);
+  const reservedForThisBuyer = !!activeReservation && !!detail
+    && activeReservation.buyerId === detail.buyerId && reservationConfirmed;
+  const pendingForThisBuyer = !!activeReservation && !!detail
+    && activeReservation.buyerId === detail.buyerId && !reservationConfirmed;
   const reservedForOther = !!activeReservation && !!detail && activeReservation.buyerId !== detail.buyerId;
+  const canReserveAction = isSeller && listing?.status === "active" && !reservedForThisBuyer;
   const tx = detail?.transaction ?? null;
   const canAcceptOffers = isSeller && listing?.status === "active";
 
@@ -282,7 +287,12 @@ export default function Chat(): ReactElement | null {
     try {
       await api.reserveForBuyer(convId);
       setReserveConfirm(false);
-      toast("Rezervace přiřazena kupujícímu. Inzerát zůstává v nabídce jako rezervovaný.", "success");
+      toast(
+        pendingForThisBuyer
+          ? "Rezervace potvrzena. Na hlavní stránce se zobrazí jako rezervovaná."
+          : "Rezervace přiřazena kupujícímu. Na hlavní stránce se zobrazí jako rezervovaná.",
+        "success",
+      );
       await Promise.all([loadDetail(convId), loadMessages(convId, true), loadSummaries()]);
     } catch (err) {
       toastError(err);
@@ -456,7 +466,26 @@ export default function Chat(): ReactElement | null {
                 {isSeller ? `kupujícímu ${otherName}` : `od ${otherName}`}.
               </div>
             )}
-            {tx?.status !== "completed" && activeReservation && (
+            {tx?.status !== "completed" && activeReservation && !reservationConfirmed && (
+              <div className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  ⏳ Rezervace za <strong>{fmtPrice(activeReservation.priceCzk)}</strong>{" "}
+                  {pendingForThisBuyer
+                    ? (isSeller ? `pro ${otherName} čeká na potvrzení.` : "čeká na potvrzení prodejcem.")
+                    : "(aktivní rezervace jiného kupce čeká na potvrzení)."}
+                </span>
+                {canReserveAction && (
+                  <button
+                    type="button"
+                    onClick={() => setReserveConfirm(true)}
+                    className="bg-navy hover:bg-navydeep text-white rounded px-3 py-1 text-xs font-semibold"
+                  >
+                    {pendingForThisBuyer ? "Potvrdit rezervaci" : "Rezervovat tohoto kupujícího"}
+                  </button>
+                )}
+              </div>
+            )}
+            {tx?.status !== "completed" && activeReservation && reservationConfirmed && (
               <div className="mb-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-navydeep flex flex-wrap items-center justify-between gap-2">
                 <span>
                   🔒 Rezervováno za <strong>{fmtPrice(activeReservation.priceCzk)}</strong>
@@ -464,7 +493,7 @@ export default function Chat(): ReactElement | null {
                     ? (isSeller ? ` pro ${otherName}` : " pro vás")
                     : ` (aktivní rezervace jiného kupce)`}
                 </span>
-                {isSeller && listing?.status === "active" && !reservedForThisBuyer && (
+                {canReserveAction && (
                   <button
                     type="button"
                     onClick={() => setReserveConfirm(true)}
@@ -475,7 +504,7 @@ export default function Chat(): ReactElement | null {
                 )}
               </div>
             )}
-            {isSeller && listing?.status === "active" && !reservedForThisBuyer && !activeReservation && (
+            {canReserveAction && !activeReservation && (
               <div className="mb-2 flex justify-end">
                 <button
                   type="button"
@@ -644,9 +673,11 @@ export default function Chat(): ReactElement | null {
       />
       <ConfirmDialog
         open={reserveConfirm}
-        title="Rezervovat inzerát tomuto kupujícímu?"
-        message={`Inzerát bude rezervován kupujícímu ${otherName} za ${listing ? fmtPrice(listing.priceCzk) : "—"}${reservedForOther ? ". Dosavadní rezervace jiného kupce bude zrušena" : ""}. Inzerát zůstane aktivní a v nabídce jako rezervovaný.`}
-        confirmLabel={reserveBusy ? "Rezervuji…" : "Rezervovat"}
+        title={pendingForThisBuyer ? "Potvrdit rezervaci tohoto kupujícího?" : "Rezervovat inzerát tomuto kupujícímu?"}
+        message={pendingForThisBuyer
+          ? `Potvrzením se rezervace za ${activeReservation ? fmtPrice(activeReservation.priceCzk) : "—"} přiřadí kupujícímu ${otherName} a zobrazí se na hlavní stránce jako rezervovaná. Inzerát zůstane aktivní.`
+          : `Inzerát bude rezervován kupujícímu ${otherName} za ${listing ? fmtPrice(listing.priceCzk) : "—"}${reservedForOther ? ". Dosavadní rezervace jiného kupce bude zrušena" : ""}. Inzerát zůstane aktivní a v nabídce jako rezervovaný.`}
+        confirmLabel={reserveBusy ? "Rezervuji…" : pendingForThisBuyer ? "Potvrdit rezervaci" : "Rezervovat"}
         confirmDisabled={reserveBusy}
         onConfirm={() => void confirmReserve()}
         onCancel={() => setReserveConfirm(false)}

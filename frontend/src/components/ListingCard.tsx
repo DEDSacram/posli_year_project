@@ -46,6 +46,7 @@ export default function ListingCard({
   const isActive = item.status === "active";
   // Kupní akce dávají smysl jen kupci u aktivního inzerátu.
   const canBuy = isActive && !isOwner;
+  const reservedForOther = isActive && !!item.reserved && !item.reservedForMe && !isOwner;
   const statusText = listingStatusLabel(item.status || "active");
 
   return (
@@ -76,8 +77,12 @@ export default function ListingCard({
             size={14}
           />
           {isActive && item.reserved && (
-            <span className="absolute bottom-1 left-1 z-10 rounded bg-navydeep/90 text-white text-[9px] font-semibold px-1 py-0.5 shadow">
-              {item.reservedForMe ? "Rezervováno pro vás" : "Rezervováno"}
+            <span className="absolute bottom-1 left-1 z-10 max-w-[calc(100%-8px)] truncate rounded bg-navydeep/95 text-white text-[10px] font-semibold px-1.5 py-0.5 shadow">
+              🔒 {item.reservedForMe
+                ? "Rezervováno pro vás"
+                : isOwner && item.reservedBuyerName
+                  ? `Rezervováno pro ${item.reservedBuyerName}`
+                  : "Rezervováno"}
             </span>
           )}
         </div>
@@ -132,12 +137,21 @@ export default function ListingCard({
         <p className="text-[19px] font-bold mt-1.5 leading-none">{fmtPrice(item.priceCzk)}</p>
         <div className="mt-2 flex gap-1.5 items-stretch">
           {canBuy ? (
-            <button
-              onClick={() => onBuy?.(item)}
-              className="flex-1 min-w-0 inline-flex items-center justify-center text-center leading-tight min-h-8 px-2 bg-brand hover:bg-branddark text-white rounded font-semibold text-xs transition-colors shadow-sm"
-            >
-              {item.reservedForMe ? "Rezervováno pro vás" : "Koupit nyní"}
-            </button>
+            reservedForOther ? (
+              <button
+                disabled
+                className="flex-1 min-w-0 inline-flex items-center justify-center text-center leading-tight min-h-8 px-2 bg-gray-100 border border-gray-300 text-gray-600 rounded font-semibold text-xs cursor-not-allowed"
+              >
+                Rezervováno
+              </button>
+            ) : (
+              <button
+                onClick={() => onBuy?.(item)}
+                className="flex-1 min-w-0 inline-flex items-center justify-center text-center leading-tight min-h-8 px-2 bg-brand hover:bg-branddark text-white rounded font-semibold text-xs transition-colors shadow-sm"
+              >
+                {item.reservedForMe ? "Rezervováno pro vás" : "Koupit nyní"}
+              </button>
+            )
           ) : isOwner && isActive ? (
             <Link
               to={`/inzerat/${item.id}/upravit`}
