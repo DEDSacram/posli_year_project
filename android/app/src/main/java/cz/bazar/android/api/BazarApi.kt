@@ -217,6 +217,10 @@ interface BazarApi {
     @POST("chat/conversations/{id}/offers/{messageId}/accept")
     fun acceptOffer(@Path("id") id: Long, @Path("messageId") messageId: Long): Call<JsonObject>
 
+    /** Prodejce zamítne cenovou nabídku bez změny ceny a rezervace. */
+    @POST("chat/conversations/{id}/offers/{messageId}/reject")
+    fun rejectOffer(@Path("id") id: Long, @Path("messageId") messageId: Long): Call<JsonObject>
+
     /** Prodejce přiřadí rezervaci kupci z této konverzace. */
     @POST("chat/conversations/{id}/reserve")
     fun reserveForBuyer(@Path("id") id: Long): Call<JsonObject>

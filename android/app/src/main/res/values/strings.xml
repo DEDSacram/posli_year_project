@@ -785,6 +785,12 @@
     <string name="chat_offer_accept_hint">Přijetím se změní cena inzerátu na %1$s a inzerát bude rezervován kupujícímu %2$s.</string>
     <string name="chat_offer_pending_buyer_note">Prodejce nabídku ještě nevyjádřil. Přijetím prodejcem se cena inzerátu změní na tuto částku.</string>
     <string name="chat_offer_accepted_note">Nabídka přijata — cena inzerátu byla změněna na tuto částku.</string>
+    <string name="chat_offer_reject_btn">Zamítnout</string>
+    <string name="chat_offer_reject_title">Zamítnout nabídku za %1$s?</string>
+    <string name="chat_offer_reject_message">Nabídka za %1$s bude zamítnuta. Cena inzerátu zůstane beze změny a kupující může poslat novou nabídku.</string>
+    <string name="chat_offer_reject_confirm">Zamítnout nabídku</string>
+    <string name="chat_offer_rejected_toast">Nabídka zamítnuta. Cena inzerátu zůstala beze změny.</string>
+    <string name="chat_offer_rejected_note">Tato nabídka byla zamítnuta a cenu inzerátu nezměnila.</string>
     <string name="chat_offer_preview">Nabídka %1$s</string>
 
     <!-- Moje obchody: hodnocení kupujícího -->

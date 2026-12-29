@@ -929,6 +929,27 @@ class ChatActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun confirmRejectOffer(line: Line) {
+        if (!isThreadOpen()) return
+        val priceText = Czk.format(line.offerPrice)
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(getString(R.string.chat_offer_reject_title, priceText))
+            .setMessage(getString(R.string.chat_offer_reject_message, priceText))
+            .setPositiveButton(getString(R.string.chat_offer_reject_confirm)) { _, _ ->
+                client.api().rejectOffer(openConv, line.id).enqueue(object : Ui<JsonObject>(this, getString(R.string.error_action_failed)) {
+                    override fun ok(body: JsonObject) {
+                        Toast.makeText(this@ChatActivity, R.string.chat_offer_rejected_toast, Toast.LENGTH_SHORT).show()
+                        val convId = openConv
+                        loadDetail(convId)
+                        loadMessages(silent = false)
+                        loadList(silent = true)
+                    }
+                })
+            }
+            .setNegativeButton(getString(R.string.cancel), null)
+            .show()
+    }
+
     private fun isMine(message: JsonObject): Boolean {
         val me = client.userId()
         return me != null && me == J.lng(message, "senderId")
@@ -1092,25 +1113,43 @@ class ChatActivity : AppCompatActivity() {
             if (line.text.isNotBlank()) {
                 card.addView(Widgets.tv(this@ChatActivity, line.text, 12f, R.color.text_muted))
             }
-            if (status == "pending" && isSeller && listingIsActive()) {
+            if (status == "pending" && isSeller) {
                 val priceText = Czk.format(line.offerPrice)
                 val other = otherDisplayName()
-                val accept = Widgets.button(
+                val actions = LinearLayout(this@ChatActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                    ).apply { topMargin = dp(6) }
+                }
+                if (listingIsActive()) {
+                    val accept = Widgets.button(
+                        this@ChatActivity,
+                        getString(R.string.chat_offer_accept_btn),
+                        Widgets.Btn.NAVY, small = true,
+                    )
+                    accept.setOnClickListener { confirmAcceptOffer(line) }
+                    actions.addView(accept, LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                    ).apply { marginEnd = dp(6) })
+                }
+                val reject = Widgets.button(
                     this@ChatActivity,
-                    getString(R.string.chat_offer_accept_btn),
-                    Widgets.Btn.NAVY, small = true,
+                    getString(R.string.chat_offer_reject_btn),
+                    Widgets.Btn.OUTLINE_AMBER, small = true,
                 )
-                accept.layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                ).apply { topMargin = dp(6) }
-                accept.setOnClickListener { confirmAcceptOffer(line) }
-                card.addView(accept)
-                card.addView(Widgets.tv(
-                    this@ChatActivity,
-                    getString(R.string.chat_offer_accept_hint, priceText, other),
-                    11f, R.color.amber_dark,
-                ).apply { setPadding(0, dp(4), 0, 0) })
+                reject.setOnClickListener { confirmRejectOffer(line) }
+                actions.addView(reject)
+                card.addView(actions)
+                if (listingIsActive()) {
+                    card.addView(Widgets.tv(
+                        this@ChatActivity,
+                        getString(R.string.chat_offer_accept_hint, priceText, other),
+                        11f, R.color.amber_dark,
+                    ).apply { setPadding(0, dp(4), 0, 0) })
+                }
             } else if (status == "pending" && !isSeller) {
                 card.addView(Widgets.tv(
                     this@ChatActivity,
@@ -1122,6 +1161,12 @@ class ChatActivity : AppCompatActivity() {
                     this@ChatActivity,
                     getString(R.string.chat_offer_accepted_note),
                     11f, R.color.green_dark,
+                ).apply { setPadding(0, dp(4), 0, 0) })
+            } else if (status == "rejected") {
+                card.addView(Widgets.tv(
+                    this@ChatActivity,
+                    getString(R.string.chat_offer_rejected_note),
+                    11f, R.color.text_muted,
                 ).apply { setPadding(0, dp(4), 0, 0) })
             }
             return card
