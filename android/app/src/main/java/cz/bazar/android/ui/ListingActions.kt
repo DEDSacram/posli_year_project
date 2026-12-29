@@ -25,9 +25,16 @@ object ListingActions {
 
     fun buy(activity: Activity, client: BazarClient, item: JsonObject, onFinished: () -> Unit = {}) {
         if (!requireLogin(activity, client)) return
+        // Existující rezervace (tlačítko „Rezervováno pro vás“) jen otevře chat bez další zprávy.
+        if (J.bool(item, "reservedForMe")) {
+            contact(activity, client, item, sendInterest = false)
+            return
+        }
         val id = J.lng(item, "id")
         apiCall(activity, client.api().reserve(mapOf("listingId" to id)), activity.getString(R.string.error_reserve)) { tx ->
             val txId = J.lng(tx, "id")
+            // Zprávu posíláme jen při skutečném vzniku rezervace, ne při idempotentním opakování.
+            val created = J.bool(tx, "created")
             client.api().conversation(mapOf("listingId" to id)).enqueue(object : Callback<JsonObject> {
                 override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
                     val conv = response.body()
@@ -36,6 +43,14 @@ object ListingActions {
                         return
                     }
                     val convId = J.lng(conv, "id")
+                    if (!created) {
+                        activity.runOnUiThread {
+                            if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                            onFinished()
+                            ChatActivity.openThread(activity, convId)
+                        }
+                        return
+                    }
                     val message = activity.getString(
                         R.string.msg_reserve,
                         J.str(item, "title"),

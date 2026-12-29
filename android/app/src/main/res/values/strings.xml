@@ -766,6 +766,12 @@
     <string name="chat_confirm_reservation_message">Potvrzením se rezervace za %1$s přiřadí kupujícímu %2$s a zobrazí se na hlavní stránce jako rezervovaná. Inzerát zůstane aktivní.</string>
     <string name="chat_confirm_reservation_btn">Potvrdit rezervaci</string>
     <string name="chat_reservation_confirmed_done">Rezervace potvrzena. Na hlavní stránce se zobrazí jako rezervovaná.</string>
+    <string name="chat_confirm_sale_title">Potvrdit prodej?</string>
+    <string name="chat_confirm_sale_message">Prodej inzerátu „%1$s“ kupujícímu %2$s za %3$s bude dokončen. Inzerát se označí jako prodaný a obchod se zapíše do historie.</string>
+    <string name="chat_confirm_sale_btn">Potvrdit prodej za %1$s</string>
+    <string name="chat_cancel_reservation_title">Zrušit rezervaci?</string>
+    <string name="chat_cancel_reservation_seller_message">Rezervace inzerátu „%1$s“ pro %2$s za %3$s bude zrušena. Inzerát se uvolní dalším zájemcům.</string>
+    <string name="chat_cancel_reservation_buyer_message">Vaše rezervace inzerátu „%1$s“ za %2$s bude zrušena. Inzerát se uvolní dalším zájemcům.</string>
     <string name="chat_offer_card_title">💰 Cenová nabídka</string>
     <string name="chat_offer_mine">(vaše)</string>
     <string name="chat_offer_pending">Čeká na vyjádření</string>

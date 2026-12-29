@@ -69,6 +69,9 @@ class ChatActivity : AppCompatActivity() {
     private lateinit var btnReport: MaterialButton
     private lateinit var txBanner: TextView
     private lateinit var btnReserveBuyer: MaterialButton
+    private lateinit var reservationActions: View
+    private lateinit var btnConfirmSale: MaterialButton
+    private lateinit var btnCancelReservation: MaterialButton
     private lateinit var offerRow: View
     private lateinit var offerInput: EditText
     private lateinit var input: EditText
@@ -139,6 +142,9 @@ class ChatActivity : AppCompatActivity() {
         btnReport = findViewById(R.id.btn_report)
         txBanner = findViewById(R.id.tx_banner)
         btnReserveBuyer = findViewById(R.id.btn_reserve_buyer)
+        reservationActions = findViewById(R.id.reservation_actions)
+        btnConfirmSale = findViewById(R.id.btn_confirm_sale)
+        btnCancelReservation = findViewById(R.id.btn_cancel_reservation)
         offerRow = findViewById(R.id.offer_row)
         offerInput = findViewById(R.id.offer_input)
         input = findViewById(R.id.input)
@@ -170,6 +176,8 @@ class ChatActivity : AppCompatActivity() {
         }
         btnReport.setOnClickListener { showReportDialog() }
         btnReserveBuyer.setOnClickListener { confirmReserveBuyer() }
+        btnConfirmSale.setOnClickListener { confirmCompleteSale() }
+        btnCancelReservation.setOnClickListener { confirmCancelReservation() }
         findViewById<View>(R.id.btn_offer_chat).setOnClickListener { sendOfferFromChat() }
 
         onBackPressedDispatcher.addCallback(
@@ -291,6 +299,13 @@ class ChatActivity : AppCompatActivity() {
     private fun listingIsActive(): Boolean =
         J.str(listingObj(), "status").ifEmpty { "active" } == "active"
 
+    private fun currentListingTitle(): String {
+        val title = J.str(listingObj(), "title")
+        if (title.isNotBlank()) return title
+        return currentSummary()?.let { listingTitle(it) }
+            ?: getString(R.string.chat_listing_fallback, J.lng(detail, "listingId"))
+    }
+
     private fun otherDisplayName(): String {
         val d = detail
         if (d != null) {
@@ -387,6 +402,7 @@ class ChatActivity : AppCompatActivity() {
         btnLoadOlder.visibility = View.GONE
         txBanner.visibility = View.GONE
         btnReserveBuyer.visibility = View.GONE
+        reservationActions.visibility = View.GONE
         offerRow.visibility = View.GONE
         convRating.visibility = View.GONE
         btnReport.visibility = View.VISIBLE
@@ -515,6 +531,17 @@ class ChatActivity : AppCompatActivity() {
         } else {
             btnReserveBuyer.visibility = View.GONE
         }
+
+        val actions = d?.let {
+            if (it.has("reservationActions") && it.get("reservationActions").isJsonObject) {
+                J.obj(it, "reservationActions")
+            } else null
+        }
+        val canConfirmSale = reservation != null && J.bool(actions, "canConfirmSale")
+        val canCancelReservation = reservation != null && J.bool(actions, "canCancelReservation")
+        btnConfirmSale.visibility = if (canConfirmSale) View.VISIBLE else View.GONE
+        btnCancelReservation.visibility = if (canCancelReservation) View.VISIBLE else View.GONE
+        reservationActions.visibility = if (canConfirmSale || canCancelReservation) View.VISIBLE else View.GONE
 
         offerRow.visibility = if (!isSeller && listingActive && d != null) View.VISIBLE else View.GONE
         updateThreadTitle()
@@ -813,6 +840,62 @@ class ChatActivity : AppCompatActivity() {
                             if (pendingForThis) R.string.chat_reservation_confirmed_done else R.string.chat_reserved_done,
                             Toast.LENGTH_SHORT,
                         ).show()
+                        val convId = openConv
+                        loadDetail(convId)
+                        loadMessages(silent = false)
+                        loadList(silent = true)
+                    }
+                })
+            }
+            .setNegativeButton(getString(R.string.cancel), null)
+            .show()
+    }
+
+    private fun confirmCompleteSale() {
+        if (!isThreadOpen()) return
+        val reservation = activeReservation() ?: return
+        val txId = J.lng(reservation, "id")
+        val price = J.price(J.dec(reservation, "priceCzk"))
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.chat_confirm_sale_title)
+            .setMessage(getString(
+                R.string.chat_confirm_sale_message,
+                currentListingTitle(),
+                otherDisplayName(),
+                price,
+            ))
+            .setPositiveButton(getString(R.string.chat_confirm_sale_btn, price)) { _, _ ->
+                client.api().complete(txId).enqueue(object : Ui<JsonObject>(this, getString(R.string.error_action_failed)) {
+                    override fun ok(body: JsonObject) {
+                        Toast.makeText(this@ChatActivity, R.string.deal_done, Toast.LENGTH_SHORT).show()
+                        val convId = openConv
+                        loadDetail(convId)
+                        loadMessages(silent = false)
+                        loadList(silent = true)
+                    }
+                })
+            }
+            .setNegativeButton(getString(R.string.cancel), null)
+            .show()
+    }
+
+    private fun confirmCancelReservation() {
+        if (!isThreadOpen()) return
+        val reservation = activeReservation() ?: return
+        val txId = J.lng(reservation, "id")
+        val price = J.price(J.dec(reservation, "priceCzk"))
+        val message = if (isSellerFor(openConv)) {
+            getString(R.string.chat_cancel_reservation_seller_message, currentListingTitle(), otherDisplayName(), price)
+        } else {
+            getString(R.string.chat_cancel_reservation_buyer_message, currentListingTitle(), price)
+        }
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.chat_cancel_reservation_title)
+            .setMessage(message)
+            .setPositiveButton(R.string.cancel_reservation) { _, _ ->
+                client.api().cancel(txId).enqueue(object : Ui<JsonObject>(this, getString(R.string.error_action_failed)) {
+                    override fun ok(body: JsonObject) {
+                        Toast.makeText(this@ChatActivity, R.string.reservation_cancelled, Toast.LENGTH_SHORT).show()
                         val convId = openConv
                         loadDetail(convId)
                         loadMessages(silent = false)
