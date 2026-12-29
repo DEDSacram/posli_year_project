@@ -164,7 +164,6 @@ class DetailActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.facts).text = getString(
             R.string.detail_facts,
             J.str(data, "condition"),
-            Catalog.catLabel(this, J.str(data, "category")),
             J.str(data, "city"),
         )
         findViewById<TextView>(R.id.price).text = J.price(J.dec(data, "priceCzk"))

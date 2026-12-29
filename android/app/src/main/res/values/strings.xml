@@ -642,7 +642,7 @@
     <string name="consent_location">Poloha</string>
     <string name="consent_location_desc">Souhlas se zadáváním polohy u inzerátů.</string>
     <string name="consent_individual_desc">Individuální souhlas.</string>
-    <string name="detail_facts">"Stav: %1$s   Kategorie: %2$s   Lokalita: %3$s"</string>
+    <string name="detail_facts">"Stav: %1$s   Lokalita: %2$s"</string>
     <string name="sell_preview_facts">Stav: %1$s\nKategorie: %2$s\nLokalita: %3$s\nProdejce: Vy</string>
     <string-array name="chat_quick_replies_seller">
         <item>Ano, je stále k dispozici.</item>
