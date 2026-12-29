@@ -195,7 +195,12 @@ public class ChatService {
       out.put("listing", lm);
     }
     if (activeReservation != null) {
-      out.put("activeReservation", transactionSummary(activeReservation));
+      Map<String, Object> active = transactionSummary(activeReservation);
+      // Cizí rezervace nesmí jinému zájemci prozradit ID (a přes veřejný profil ani jméno) kupujícího.
+      if (iAmBuyer && !activeReservation.getBuyerId().equals(me.getId())) {
+        active.remove("buyerId");
+      }
+      out.put("activeReservation", active);
     } else {
       out.put("activeReservation", null);
     }

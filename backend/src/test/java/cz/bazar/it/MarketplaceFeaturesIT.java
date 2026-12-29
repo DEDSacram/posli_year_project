@@ -113,6 +113,66 @@ class MarketplaceFeaturesIT extends AbstractIntegrationTest {
   }
 
   @Test
+  void reservedBuyerIdentityIsExposedOnlyToSellerAndThatBuyer() {
+    Seller seller = sellerWithListing("privacy-seller@t.cz", 1000);
+    Account buyer1 = registerAccount("privacy-buyer1@t.cz", "private");
+    Account buyer2 = registerAccount("privacy-buyer2@t.cz", "private");
+    long conv1 = post("/chat/conversations", Map.of("listingId", seller.listingId()), buyer1.token())
+        .get("id").asLong();
+    post("/transactions", Map.of("listingId", seller.listingId()), buyer1.token());
+    post("/chat/conversations/" + conv1 + "/reserve", Map.of(), seller.account().token());
+
+    // veřejný výpis, cizí kupující i oblíbené neprozradí identitu rezervovaného kupujícího
+    JsonNode anonymous = get("/listings/" + seller.listingId(), null);
+    assertThat(anonymous.get("reserved").asBoolean()).isTrue();
+    assertThat(anonymous.has("reservedBuyerId")).isFalse();
+    assertThat(anonymous.has("reservedBuyerName")).isFalse();
+    assertThat(anonymous.get("reservedForMe").asBoolean()).isFalse();
+
+    JsonNode otherListing = get("/listings/" + seller.listingId(), buyer2.token());
+    assertThat(otherListing.has("reservedBuyerId")).isFalse();
+    assertThat(otherListing.has("reservedBuyerName")).isFalse();
+    assertThat(otherListing.get("reservedForMe").asBoolean()).isFalse();
+
+    JsonNode search = get("/listings/search?q=privacy-seller", buyer2.token());
+    JsonNode found = null;
+    for (JsonNode row : search.get("data")) {
+      if (row.get("id").asLong() == seller.listingId()) found = row;
+    }
+    assertThat(found).isNotNull();
+    assertThat(found.has("reservedBuyerId")).isFalse();
+    assertThat(found.has("reservedBuyerName")).isFalse();
+
+    post("/favorites/" + seller.listingId(), null, buyer2.token());
+    JsonNode favorite = get("/favorites/mine", buyer2.token()).get("data").get(0);
+    assertThat(favorite.has("reservedBuyerId")).isFalse();
+    assertThat(favorite.has("reservedBuyerName")).isFalse();
+
+    // cizí konverzace nesmí prozradit ani ID rezervovaného kupujícího (přes které lze dohledat jméno)
+    long conv2 = post("/chat/conversations", Map.of("listingId", seller.listingId()), buyer2.token())
+        .get("id").asLong();
+    JsonNode otherDetail = get("/chat/conversations/" + conv2, buyer2.token());
+    assertThat(otherDetail.get("listing").has("reservedBuyerName")).isFalse();
+    assertThat(otherDetail.get("activeReservation")).isNotNull();
+    assertThat(otherDetail.get("activeReservation").has("buyerId")).isFalse();
+
+    // prodejce a rezervovaný kupující vidí povolené údaje
+    JsonNode sellerListing = get("/listings/" + seller.listingId(), seller.account().token());
+    assertThat(sellerListing.get("reservedBuyerId").asLong()).isEqualTo(buyer1.id());
+    assertThat(sellerListing.get("reservedBuyerName").asText()).isNotBlank();
+    JsonNode sellerDetail = get("/chat/conversations/" + conv1, seller.account().token());
+    assertThat(sellerDetail.get("listing").get("reservedBuyerName").asText()).isNotBlank();
+    assertThat(sellerDetail.get("activeReservation").get("buyerId").asLong()).isEqualTo(buyer1.id());
+
+    JsonNode buyerListing = get("/listings/" + seller.listingId(), buyer1.token());
+    assertThat(buyerListing.get("reservedForMe").asBoolean()).isTrue();
+    assertThat(buyerListing.has("reservedBuyerName")).isFalse();
+    JsonNode buyerDetail = get("/chat/conversations/" + conv1, buyer1.token());
+    assertThat(buyerDetail.get("listing").has("reservedBuyerName")).isFalse();
+    assertThat(buyerDetail.get("activeReservation").get("buyerId").asLong()).isEqualTo(buyer1.id());
+  }
+
+  @Test
   void sellerCanReassignReservationToChosenBuyer() {
     Seller seller = sellerWithListing("reassign-seller@t.cz", 3000);
     Account buyer1 = registerAccount("reassign-buyer1@t.cz", "private");

@@ -95,7 +95,8 @@ export interface WithdrawalRights {
 export interface TransactionSummary {
   id: number;
   listingId: number;
-  buyerId: number;
+  /** Chybí u cizí aktivní rezervace v detailu konverzace (ochrana soukromí kupujícího). */
+  buyerId?: number;
   sellerId: number;
   priceCzk: number;
   status: TransactionStatus;
