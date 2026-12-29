@@ -55,6 +55,7 @@ interface BazarApi {
     @GET("users/{id}/reviews")
     fun reviews(
         @Path("id") id: Long,
+        @Query("role") role: String?,
         @Query("cursor") cursor: Long?,
         @Query("limit") limit: Int?,
     ): Call<JsonObject>
@@ -201,12 +202,24 @@ interface BazarApi {
     @POST("chat/messages")
     fun message(@Body body: Map<String, Any>): Call<JsonObject>
 
+    /** Detail konverzace: protistrana, aktuální cena inzerátu, rezervace a obchod. */
+    @GET("chat/conversations/{id}")
+    fun conversationDetail(@Path("id") id: Long): Call<JsonObject>
+
     @GET("chat/conversations/{id}/messages")
     fun messages(
         @Path("id") id: Long,
         @Query("cursor") cursor: Long?,
         @Query("limit") limit: Int?,
     ): Call<JsonObject>
+
+    /** Prodejce přijme cenovou nabídku — změní cenu inzerátu a rezervuje ho kupci. */
+    @POST("chat/conversations/{id}/offers/{messageId}/accept")
+    fun acceptOffer(@Path("id") id: Long, @Path("messageId") messageId: Long): Call<JsonObject>
+
+    /** Prodejce přiřadí rezervaci kupci z této konverzace. */
+    @POST("chat/conversations/{id}/reserve")
+    fun reserveForBuyer(@Path("id") id: Long): Call<JsonObject>
 
     @GET("chat/interest")
     fun interest(@Query("listingId") listingId: Long): Call<JsonObject>
@@ -223,6 +236,10 @@ interface BazarApi {
     // ---------- administrace ----------
     @GET("admin/moderation/queue")
     fun queue(@Query("limit") limit: Int): Call<JsonObject>
+
+    /** Detail hlášení včetně přepisu chatu / obsahu inzerátu či recenze. */
+    @GET("admin/moderation/reports/{id}")
+    fun reportDetail(@Path("id") id: Long): Call<JsonObject>
 
     @POST("admin/moderation/{id}/approve")
     fun approve(@Path("id") id: Long): Call<JsonObject>

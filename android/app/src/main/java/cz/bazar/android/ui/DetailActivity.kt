@@ -88,6 +88,12 @@ class DetailActivity : AppCompatActivity() {
 
         findViewById<View>(R.id.btn_back).setOnClickListener { finish() }
         imageMain.setOnClickListener { openLightbox() }
+        findViewById<View>(R.id.detail_prev).setOnClickListener {
+            if (galleryIds.isNotEmpty()) selectPhoto((currentPhotoIndex - 1 + galleryIds.size) % galleryIds.size)
+        }
+        findViewById<View>(R.id.detail_next).setOnClickListener {
+            if (galleryIds.isNotEmpty()) selectPhoto((currentPhotoIndex + 1) % galleryIds.size)
+        }
 
         setupActions()
         restorePhotoIndex = savedInstanceState?.getInt(STATE_PHOTO_INDEX)
@@ -177,6 +183,28 @@ class DetailActivity : AppCompatActivity() {
             statusBadge.text = statusLabel
             statusBadge.visibility = View.VISIBLE
         }
+        val reserved = isActive && J.bool(data, "reserved")
+        val reservedForMe = reserved && J.bool(data, "reservedForMe")
+        val reservedForOther = reserved && !reservedForMe && !owner
+        val reservedBadge = findViewById<TextView>(R.id.reserved_badge)
+        if (reserved) {
+            reservedBadge.text = when {
+                reservedForMe -> getString(R.string.reserved_for_you)
+                owner && J.str(data, "reservedBuyerName").isNotBlank() ->
+                    getString(R.string.reserved_for_named, J.str(data, "reservedBuyerName"))
+                else -> getString(R.string.reserved_short)
+            }
+            reservedBadge.visibility = View.VISIBLE
+        } else {
+            reservedBadge.visibility = View.GONE
+        }
+        val buyButton = findViewById<MaterialButton>(R.id.btn_buy)
+        buyButton.isEnabled = !reservedForOther
+        buyButton.text = when {
+            reservedForOther -> getString(R.string.reserved_other)
+            reservedForMe -> getString(R.string.reserved_for_you)
+            else -> getString(R.string.buy_now)
+        }
 
         renderGallery(data)
         renderMap(data)
@@ -240,6 +268,10 @@ class DetailActivity : AppCompatActivity() {
         val dp = { v: Int -> Widgets.dp(this, v) }
         images.forEachIndexed { idx, img ->
             galleryIds.add(J.lng(img, "id"))
+        }
+        // Náhledy jen dalších fotek (hlavní fotka už je nahoře — žádná duplicita).
+        images.drop(1).forEachIndexed { extraIdx, img ->
+            val idx = extraIdx + 1
             val box = FrameLayout(this).apply {
                 layoutParams = LinearLayout.LayoutParams(dp(78), dp(58)).apply { marginEnd = dp(6) }
                 background = ContextCompat.getDrawable(this@DetailActivity, R.drawable.bg_thumb_normal)
@@ -262,6 +294,11 @@ class DetailActivity : AppCompatActivity() {
             thumbViews.add(box)
             thumbs.addView(box)
         }
+        thumbScroll.visibility = if (images.size > 1) View.VISIBLE else View.GONE
+        val multiple = images.size > 1
+        findViewById<View>(R.id.detail_prev).visibility = if (multiple) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.detail_next).visibility = if (multiple) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.detail_counter).visibility = if (multiple) View.VISIBLE else View.GONE
         selectPhoto(restorePhotoIndex ?: 0)
         restorePhotoIndex = null
     }
@@ -273,9 +310,10 @@ class DetailActivity : AppCompatActivity() {
         thumbViews.forEachIndexed { i, view ->
             view.background = ContextCompat.getDrawable(
                 this,
-                if (i == currentPhotoIndex) R.drawable.bg_thumb_selected else R.drawable.bg_thumb_normal,
+                if (i + 1 == currentPhotoIndex) R.drawable.bg_thumb_selected else R.drawable.bg_thumb_normal,
             )
         }
+        findViewById<TextView>(R.id.detail_counter).text = "${currentPhotoIndex + 1} / ${galleryIds.size}"
     }
 
     private fun openLightbox() {
@@ -305,7 +343,12 @@ class DetailActivity : AppCompatActivity() {
         SellerInfoCache.rating(client, sellerId) { r ->
             if (isFinishing || isDestroyed) return@rating
             if (r != null && r.count > 0) {
-                view.text = "${SellerInfoCache.stars(r.average)} (${r.count}×)"
+                view.text = getString(R.string.rating_value_count, SellerInfoCache.formatRating(r.average), r.count)
+                view.setTextColor(ContextCompat.getColor(this, R.color.green))
+                view.visibility = View.VISIBLE
+            } else if (r != null) {
+                view.text = getString(R.string.rating_empty)
+                view.setTextColor(ContextCompat.getColor(this, R.color.text_muted))
                 view.visibility = View.VISIBLE
             } else view.visibility = View.GONE
         }
@@ -425,14 +468,6 @@ class DetailActivity : AppCompatActivity() {
         findViewById<View>(R.id.btn_buy).setOnClickListener {
             item?.let { ListingActions.buy(this, client, it) }
         }
-        findViewById<View>(R.id.btn_interest).setOnClickListener {
-            item?.let {
-                if (!ListingActions.requireLogin(this, client)) return@setOnClickListener
-                val button = findViewById<MaterialButton>(R.id.btn_interest)
-                ListingActions.contact(this, client, it, sendInterest = true)
-                button.isEnabled = true
-            }
-        }
         findViewById<View>(R.id.btn_contact).setOnClickListener {
             item?.let { ListingActions.contact(this, client, it, sendInterest = false) }
         }
@@ -468,7 +503,7 @@ class DetailActivity : AppCompatActivity() {
     }
 
     private fun paintFavorite() {
-        val label = if (isFav) getString(R.string.in_fav_check) else getString(R.string.add_fav)
+        val label = if (isFav) "★ " + getString(R.string.in_fav) else "☆ " + getString(R.string.add_fav)
         findViewById<MaterialButton>(R.id.btn_fav).text = label
         findViewById<MaterialButton>(R.id.btn_inactive_fav).text = label
     }
@@ -595,7 +630,7 @@ class DetailActivity : AppCompatActivity() {
     // ---------- recenze, odpovědi a námitky ----------
 
     private fun loadReviews(sellerId: Long) {
-        client.api().reviews(sellerId, null, 20).enqueue(object : Callback<JsonObject> {
+        client.api().reviews(sellerId, "seller", null, 20).enqueue(object : Callback<JsonObject> {
             override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
                 val body = response.body()
                 val container = findViewById<LinearLayout>(R.id.reviews)
@@ -629,7 +664,7 @@ class DetailActivity : AppCompatActivity() {
                     J.lng(tx, "buyerId") == myId &&
                             J.lng(tx, "listingId") == listingId &&
                             J.str(tx, "status") == "completed" &&
-                            !J.bool(tx, "hasReview")
+                            !(if (tx.has("hasMyReview")) J.bool(tx, "hasMyReview") else J.bool(tx, "hasReview"))
                 }
                 if (!isActive && eligible.isEmpty()) {
                     section.visibility = View.GONE

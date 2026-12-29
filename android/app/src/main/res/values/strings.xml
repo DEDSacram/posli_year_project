@@ -318,7 +318,7 @@
     <string name="listing_inactive">Inzerát už není aktivní (%1$s).</string>
     <string name="quick_view">Rychlý náhled</string>
     <string name="quick_view_close">Zavřít náhled</string>
-    <string name="quick_view_meta">Stav: %1$s · %2$s · Prodejce: %3$s</string>
+    <string name="quick_view_meta">Stav: %1$s · Lokalita: %2$s · Prodejce: %3$s</string>
     <string name="quick_view_named">Rychlý náhled %1$s</string>
 
     <!-- Detail inzerátu -->
@@ -718,4 +718,84 @@
         <item quantity="many">" (%d otevřené)"</item>
         <item quantity="other">" (%d otevřených)"</item>
     </plurals>
+
+    <!-- Rezervace, hodnocení a kompaktní karty -->
+    <string name="reserved_for_you">Rezervováno pro vás</string>
+    <string name="reserved_for_named">Rezervováno pro %1$s</string>
+    <string name="reserved_short">Rezervováno</string>
+    <string name="reserved_other">Rezervováno jiným kupcem</string>
+    <string name="rating_empty">bez hodnocení</string>
+    <string name="rating_value_count">★ %1$s (%2$d×)</string>
+    <string name="rating_label_value_count">%1$s: ★ %2$s (%3$d×)</string>
+    <string name="rating_seller_empty">Hodnocení prodejce: bez hodnocení</string>
+    <string name="remove_fav">Odebrat z oblíbených</string>
+    <string name="card_meta_line">Stav: %1$s · Kategorie: %2$s</string>
+    <string name="card_location">Lokalita: %1$s</string>
+    <string name="profile_rating_seller_value">Hodnocení jako prodejce: ★ %1$s (%2$d×)</string>
+    <string name="profile_rating_seller_empty">Hodnocení jako prodejce: zatím bez hodnocení</string>
+    <string name="profile_rating_buyer_value">Hodnocení jako kupující: ★ %1$s (%2$d×)</string>
+    <string name="profile_rating_buyer_empty">Hodnocení jako kupující: zatím bez hodnocení</string>
+    <string name="profile_no_buyer_reviews">Zatím žádné viditelné recenze nákupů.</string>
+    <string name="reviews_seller_title">Recenze jako prodejce</string>
+    <string name="reviews_buyer_title">Recenze jako kupující</string>
+    <string name="profile_your_buyer_rating">Vaše hodnocení kupujícího: %1$s (%2$d×)</string>
+    <string name="profile_your_buyer_rating_none">Vaše hodnocení kupujícího: zatím bez hodnocení</string>
+
+    <!-- Chat: nabídky, rezervace, dokončení, nahlášení -->
+    <string name="chat_profile_link">Profil</string>
+    <string name="chat_report_btn">🚩 Nahlásit</string>
+    <string name="chat_report_title">Nahlásit konverzaci</string>
+    <string name="chat_report_hint">Popište, co je v konverzaci nevhodné (spam, podvod, obtěžování…)…</string>
+    <string name="chat_report_submit">Odeslat hlášení</string>
+    <string name="chat_report_error">Hlášení se nepodařilo odeslat</string>
+    <string name="chat_report_sent">Hlášení odesláno administrátorovi. Děkujeme.</string>
+    <string name="chat_reserve_buyer">Rezervovat kupujícího</string>
+    <string name="chat_reserve_buyer_reassign">Rezervovat tohoto kupujícího</string>
+    <string name="chat_reserve_buyer_price">Rezervovat tohoto kupujícího (%1$s)</string>
+    <string name="chat_reserve_title">Rezervovat inzerát tomuto kupujícímu?</string>
+    <string name="chat_reserve_confirm">Inzerát bude rezervován kupujícímu %1$s za %2$s. Inzerát zůstane aktivní a v nabídce jako rezervovaný.</string>
+    <string name="chat_reserve_confirm_reassign">Inzerát bude rezervován kupujícímu %1$s za %2$s. Dosavadní rezervace jiného kupce bude zrušena. Inzerát zůstane aktivní a v nabídce.</string>
+    <string name="chat_reserve_confirm_btn">Rezervovat</string>
+    <string name="chat_reserved_done">Rezervace přiřazena kupujícímu. Inzerát zůstává v nabídce jako rezervovaný.</string>
+    <string name="chat_rating_value">%1$s: ★ %2$s (%3$d×)</string>
+    <string name="chat_rating_empty">%1$s: bez hodnocení</string>
+    <string name="chat_completed_seller">Dokončeno — prodáno za %1$s kupujícímu %2$s.</string>
+    <string name="chat_completed_buyer">Dokončeno — zakoupeno za %1$s od %2$s.</string>
+    <string name="chat_reserved_for_buyer">🔒 Rezervováno za %1$s pro %2$s</string>
+    <string name="chat_reserved_for_me">🔒 Rezervováno za %1$s pro vás</string>
+    <string name="chat_reserved_other">🔒 Rezervováno za %1$s (aktivní rezervace jiného kupce)</string>
+    <string name="chat_offer_card_title">💰 Cenová nabídka</string>
+    <string name="chat_offer_mine">(vaše)</string>
+    <string name="chat_offer_pending">Čeká na vyjádření</string>
+    <string name="chat_offer_accepted">Přijato</string>
+    <string name="chat_offer_rejected">Zamítnuto</string>
+    <string name="chat_offer_accept_btn">Přijmout nabídku</string>
+    <string name="chat_offer_accept_title">Přijmout nabídku za %1$s?</string>
+    <string name="chat_offer_accept_message">Přijetím nabídky se cena inzerátu změní na %1$s a inzerát bude rezervován kupujícímu %2$s. Inzerát zůstane v nabídce jako rezervovaný, dokud obchod nedokončíte.</string>
+    <string name="chat_offer_accept_confirm">Přijmout a změnit cenu</string>
+    <string name="chat_offer_accepted_toast">Nabídka přijata. Cena inzerátu změněna na %1$s a inzerát je rezervován.</string>
+    <string name="chat_offer_accept_hint">Přijetím se změní cena inzerátu na %1$s a inzerát bude rezervován kupujícímu %2$s.</string>
+    <string name="chat_offer_pending_buyer_note">Prodejce nabídku ještě nevyjádřil. Přijetím prodejcem se cena inzerátu změní na tuto částku.</string>
+    <string name="chat_offer_accepted_note">Nabídka přijata — cena inzerátu byla změněna na tuto částku.</string>
+    <string name="chat_offer_preview">Nabídka %1$s</string>
+
+    <!-- Moje obchody: hodnocení kupujícího -->
+    <string name="deals_buyer_hint_rating">%1$d v rezervaci · hodnocení %2$s</string>
+    <string name="deals_rate_buyer">Ohodnotit kupujícího</string>
+    <string name="deals_rate_buyer_btn">⭐ Ohodnotit kupujícího</string>
+    <string name="deals_review_buyer_hint">Jaký byl kupující? (komunikace, předání, spolehlivost)</string>
+
+    <!-- Administrace: detail hlášení -->
+    <string name="admin_show_content">Zobrazit obsah</string>
+    <string name="admin_report_detail_title">Hlášení #%1$d</string>
+    <string name="admin_report_detail_reporter">Hlásil: %1$s · Důvod: %2$s</string>
+    <string name="admin_report_detail_missing">Cílový obsah už neexistuje.</string>
+    <string name="admin_report_detail_chat">Chat #%1$d · inzerát: %2$s · kupující: %3$s · prodejce: %4$s</string>
+    <string name="admin_report_detail_hidden"> · skryto %1$s</string>
+    <string name="admin_report_detail_message">%1$s · %2$s — %3$s</string>
+    <string name="admin_report_detail_offer"> (nabídka %1$s, %2$s)</string>
+    <string name="admin_report_detail_listing">%1$s · %2$s · %3$s · prodávající %4$s</string>
+    <string name="admin_report_detail_review">Recenze #%1$d · %2$d/5 · %3$s → %4$s</string>
+    <string name="admin_report_detail_error">Detail hlášení se nepodařilo načíst</string>
+    <string name="admin_chat_no_messages">Konverzace nemá žádné zprávy.</string>
 </resources>

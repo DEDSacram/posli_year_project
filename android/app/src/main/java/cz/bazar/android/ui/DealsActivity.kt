@@ -249,25 +249,34 @@ class DealsActivity : AppCompatActivity() {
         val reservedSeller = J.lng(seller, "reserved")
         val buyerCompleted = J.lng(buyer, "completed")
         val buyerReserved = J.lng(buyer, "reserved")
+        val buyerRatingCount = J.lng(buyer, "ratingCount")
+        val buyerRatingAvg = J.dbl(buyer, "ratingAverage", 0.0)
 
         findViewById<TextView>(R.id.stat_sales_value).text = sellerCompleted.toString()
         findViewById<TextView>(R.id.stat_sales_hint).text = getString(R.string.deals_turnover, J.price(J.dec(seller, "revenueCzk")))
 
         findViewById<TextView>(R.id.stat_rating_value).text =
-            if (ratingCount > 0) String.format(java.util.Locale("cs", "CZ"), "%.1f ★", ratingAvg) else "—"
+            if (ratingCount > 0) SellerInfoCache.formatRating(ratingAvg) else "—"
         findViewById<TextView>(R.id.stat_rating_hint).text =
             if (ratingCount > 0) getString(R.string.deals_rating_count, ratingCount) else getString(R.string.deals_no_rating)
 
         findViewById<TextView>(R.id.stat_pending_value).text = reservedSeller.toString()
         findViewById<TextView>(R.id.stat_buyer_value).text = buyerCompleted.toString()
-        findViewById<TextView>(R.id.stat_buyer_hint).text = getString(R.string.deals_reserved_count, buyerReserved)
+        val buyerRatingText = if (buyerRatingCount > 0) SellerInfoCache.formatRating(buyerRatingAvg)
+        else getString(R.string.rating_empty)
+        findViewById<TextView>(R.id.stat_buyer_hint).text =
+            getString(R.string.deals_buyer_hint_rating, buyerReserved, buyerRatingText)
 
         val line = findViewById<TextView>(R.id.seller_rating_line)
         if (sellerCompleted > 0 || ratingCount > 0) {
             val text = StringBuilder()
             text.append(getString(R.string.deals_your_seller_rating))
-                .append(SellerInfoCache.stars(ratingAvg))
-                .append(" (${ratingCount}×)")
+            if (ratingCount > 0) {
+                text.append("★ ").append(SellerInfoCache.formatRating(ratingAvg))
+                    .append(" (${ratingCount}×)")
+            } else {
+                text.append(getString(R.string.rating_empty))
+            }
             val withdrawn = J.lng(seller, "withdrawn")
             if (withdrawn > 0) text.append(getString(R.string.deals_withdrawn_count, withdrawn))
             line.text = text.toString()
@@ -382,9 +391,11 @@ class DealsActivity : AppCompatActivity() {
             addActionRow(confirm, cancel)
         }
 
-        val hasReview = J.bool(tx, "hasReview")
-        if (txRole == "buyer" && status == "completed" && !hasReview) {
-            val review = Widgets.button(this, getString(R.string.deals_rate_seller_btn), Widgets.Btn.OUTLINE, small = true)
+        val hasReview = if (tx.has("hasMyReview")) J.bool(tx, "hasMyReview") else J.bool(tx, "hasReview")
+        if (status == "completed" && !hasReview && (txRole == "buyer" || txRole == "seller")) {
+            val label = if (txRole == "seller") getString(R.string.deals_rate_buyer_btn)
+            else getString(R.string.deals_rate_seller_btn)
+            val review = Widgets.button(this, label, Widgets.Btn.OUTLINE, small = true)
             review.setOnClickListener {
                 reviewFor = if (reviewFor == txId) null else txId
                 reviewStars = 5
@@ -442,7 +453,12 @@ class DealsActivity : AppCompatActivity() {
                 LinearLayout.LayoutParams.WRAP_CONTENT,
             ).apply { topMargin = dp(8) }
         }
-        box.addView(Widgets.tv(this, getString(R.string.deals_rate_seller), 14f, R.color.text_primary, true))
+        val txRole = J.str(tx, "role")
+        box.addView(Widgets.tv(
+            this,
+            if (txRole == "seller") getString(R.string.deals_rate_buyer) else getString(R.string.deals_rate_seller),
+            14f, R.color.text_primary, true,
+        ))
 
         val starsRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -472,7 +488,9 @@ class DealsActivity : AppCompatActivity() {
         box.addView(starsRow)
 
         val input = EditText(this).apply {
-            hint = getString(R.string.deals_review_hint)
+            hint = getString(
+                if (J.str(tx, "role") == "seller") R.string.deals_review_buyer_hint else R.string.deals_review_hint,
+            )
             textSize = 13f
             minLines = 3
             gravity = Gravity.TOP
@@ -523,8 +541,8 @@ class DealsActivity : AppCompatActivity() {
                         msg.text = getString(R.string.review_sent)
                         msg.visibility = View.VISIBLE
                         err.visibility = View.GONE
-                        val sellerId = J.lng(tx, "sellerId")
-                        if (sellerId > 0) SellerInfoCache.bust(sellerId)
+                        val otherId = if (J.str(tx, "role") == "seller") J.lng(tx, "buyerId") else J.lng(tx, "sellerId")
+                        if (otherId > 0) SellerInfoCache.bust(otherId)
                         reviewFor = null
                         reviewDraft = ""
                         load()

@@ -293,6 +293,13 @@ class AdminActivity : AppCompatActivity() {
                 card.addView(Widgets.tv(this, Dates.dateTime(J.str(r, "createdAt")), 11f, R.color.text_light).apply {
                     setPadding(0, dp(2), 0, dp(4))
                 })
+                val detail = Widgets.button(this, getString(R.string.admin_show_content), Widgets.Btn.OUTLINE_GRAY, small = true)
+                detail.setOnClickListener { showReportDetail(id) }
+                detail.layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = dp(4) }
+                card.addView(detail)
                 val keep = Widgets.button(this, getString(R.string.keep), Widgets.Btn.OUTLINE, small = true)
                 val remove = Widgets.button(this, getString(R.string.remove), Widgets.Btn.PRIMARY, small = true)
                 keep.setOnClickListener {
@@ -312,6 +319,134 @@ class AdminActivity : AppCompatActivity() {
                 panel.addView(card)
             }
         }
+    }
+
+    private fun showReportDetail(reportId: Long) {
+        client.api().reportDetail(reportId).enqueue(object : Callback<JsonObject> {
+            override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    val body = response.body()
+                    if (!response.isSuccessful || body == null) {
+                        showError(J.errMsg(response, getString(R.string.admin_report_detail_error)))
+                        return@runOnUiThread
+                    }
+                    showReportDetailDialog(body)
+                }
+            }
+
+            override fun onFailure(call: Call<JsonObject>, t: Throwable) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        showError(getString(R.string.error_network, t.message))
+                    }
+                }
+            }
+        })
+    }
+
+    private fun showReportDetailDialog(detail: JsonObject) {
+        val dp = { v: Int -> Widgets.dp(this, v) }
+        val report = J.obj(detail, "report")
+        val reportId = J.lng(report, "id")
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(10), dp(18), dp(10))
+        }
+        val reporter = J.str(detail, "reporterName").ifEmpty {
+            "#${J.lng(report, "reporterId")}"
+        }
+        box.addView(Widgets.tv(
+            this,
+            getString(R.string.admin_report_detail_reporter, reporter, J.str(report, "reason")),
+            13f, R.color.text_muted,
+        ))
+        val target = if (detail.has("target") && !detail.get("target").isJsonNull) J.obj(detail, "target") else null
+        if (target == null) {
+            box.addView(Widgets.tv(this, getString(R.string.admin_report_detail_missing), 14f, R.color.text_muted).apply {
+                setPadding(0, dp(8), 0, 0)
+            })
+        } else {
+            when (J.str(report, "targetType")) {
+                "chat" -> {
+                    val hidden = J.str(target, "hiddenAt")
+                    val header = getString(
+                        R.string.admin_report_detail_chat,
+                        J.lng(target, "id"),
+                        J.str(target, "listingTitle").ifEmpty { "#${J.lng(target, "listingId")}" },
+                        J.str(target, "buyerName").ifEmpty { "#${J.lng(target, "buyerId")}" },
+                        J.str(target, "sellerName").ifEmpty { "#${J.lng(target, "sellerId")}" },
+                    ) + if (hidden.isNotBlank()) getString(R.string.admin_report_detail_hidden, Dates.dateTime(hidden)) else ""
+                    box.addView(Widgets.tv(this, header, 14f, R.color.navydeep, true).apply {
+                        setPadding(0, dp(8), 0, dp(6))
+                    })
+                    val chatMessages = J.arr(target, "messages")
+                    if (chatMessages.isEmpty()) {
+                        box.addView(Widgets.tv(this, getString(R.string.admin_chat_no_messages), 13f, R.color.text_muted))
+                    }
+                    for (m in chatMessages) {
+                        val kind = J.str(m, "kind").ifEmpty { "user" }
+                        val bodyText = J.str(m, "bodyText")
+                        val text = if (kind == "system") {
+                            bodyText
+                        } else {
+                            val sender = J.str(m, "senderName").ifEmpty { "#${J.lng(m, "senderId")}" }
+                            val time = Dates.dateTime(J.str(m, "sentAt"))
+                            val offer = if (kind == "offer") {
+                                val price = J.dec(m, "offerPriceCzk")?.let { J.price(it) }.orEmpty()
+                                val status = J.str(m, "offerStatus")
+                                getString(R.string.admin_report_detail_offer, price, status)
+                            } else ""
+                            getString(R.string.admin_report_detail_message, sender, time, bodyText) + offer
+                        }
+                        box.addView(Widgets.tv(this, text, 13f, R.color.text_primary).apply {
+                            setPadding(0, dp(3), 0, dp(3))
+                        })
+                    }
+                }
+                "listing" -> {
+                    val header = getString(
+                        R.string.admin_report_detail_listing,
+                        J.str(target, "title"),
+                        J.price(J.dec(target, "priceCzk")),
+                        J.str(target, "status"),
+                        J.str(target, "sellerName").ifEmpty { "#${J.lng(target, "sellerId")}" },
+                    )
+                    box.addView(Widgets.tv(this, header, 14f, R.color.navydeep, true).apply {
+                        setPadding(0, dp(8), 0, dp(4))
+                    })
+                    box.addView(Widgets.tv(
+                        this,
+                        "${J.str(target, "category")} · ${J.str(target, "condition")} · ${J.str(target, "city")}",
+                        12f, R.color.text_muted,
+                    ))
+                    box.addView(Widgets.tv(this, J.str(target, "description"), 14f, R.color.text_primary).apply {
+                        setPadding(0, dp(4), 0, 0)
+                    })
+                }
+                "review" -> {
+                    val role = if (J.str(target, "revieweeRole") == "buyer") getString(R.string.role_buyer)
+                    else getString(R.string.role_seller)
+                    val header = getString(
+                        R.string.admin_report_detail_review,
+                        J.lng(target, "id"),
+                        J.integer(target, "rating"),
+                        J.str(target, "reviewerName").ifEmpty { "#${J.lng(target, "reviewerId")}" },
+                        J.str(target, "revieweeName").ifEmpty { "#${J.lng(target, "revieweeId")}" },
+                    ) + " ($role)"
+                    box.addView(Widgets.tv(this, header, 14f, R.color.navydeep, true).apply {
+                        setPadding(0, dp(8), 0, dp(4))
+                    })
+                    box.addView(Widgets.tv(this, J.str(target, "text"), 14f, R.color.text_primary))
+                }
+            }
+        }
+        val scroll = android.widget.ScrollView(this).apply { addView(box) }
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(getString(R.string.admin_report_detail_title, reportId))
+            .setView(scroll)
+            .setPositiveButton(getString(R.string.close), null)
+            .show()
     }
 
     private fun decideReport(id: Long, decision: String) {

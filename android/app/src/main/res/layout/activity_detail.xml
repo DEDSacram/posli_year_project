@@ -58,6 +58,51 @@
                     android:textColor="@color/text_muted"
                     android:textSize="14sp"
                     android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/detail_prev"
+                    android:layout_width="38dp"
+                    android:layout_height="60dp"
+                    android:layout_gravity="center_vertical|start"
+                    android:layout_marginStart="6dp"
+                    android:gravity="center"
+                    android:background="@drawable/bg_media_arrow"
+                    android:text="‹"
+                    android:textColor="@color/white"
+                    android:textSize="28sp"
+                    android:textStyle="bold"
+                    android:contentDescription="@string/previous"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/detail_next"
+                    android:layout_width="38dp"
+                    android:layout_height="60dp"
+                    android:layout_gravity="center_vertical|end"
+                    android:layout_marginEnd="6dp"
+                    android:gravity="center"
+                    android:background="@drawable/bg_media_arrow"
+                    android:text="›"
+                    android:textColor="@color/white"
+                    android:textSize="28sp"
+                    android:textStyle="bold"
+                    android:contentDescription="@string/next"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/detail_counter"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="bottom|end"
+                    android:layout_margin="6dp"
+                    android:background="@drawable/bg_media_arrow"
+                    android:paddingStart="6dp"
+                    android:paddingEnd="6dp"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="2dp"
+                    android:textColor="@color/white"
+                    android:textSize="11sp"
+                    android:visibility="gone" />
             </FrameLayout>
 
             <HorizontalScrollView
@@ -132,6 +177,21 @@
                     android:textSize="12sp"
                     android:textStyle="bold"
                     android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/reserved_badge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_chip_blue_soft"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:paddingTop="3dp"
+                    android:paddingBottom="3dp"
+                    android:textColor="@color/navy"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
             </LinearLayout>
 
             <TextView
@@ -168,14 +228,6 @@
                     android:minHeight="50dp"
                     android:text="@string/buy_now"
                     android:textSize="16sp" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_interest"
-                    style="@style/Bazar.Button.Navy"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:text="@string/interested" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_fav"

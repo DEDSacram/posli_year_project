@@ -128,7 +128,9 @@ object ListingActions {
                 }
                 val convId = J.lng(conv, "id")
                 val message = activity.getString(R.string.msg_offer, J.price(price), J.str(item, "title"))
-                client.api().message(mapOf("conversationId" to convId, "bodyText" to message))
+                client.api().message(
+                    mapOf("conversationId" to convId, "bodyText" to message, "offerPriceCzk" to price),
+                )
                     .enqueue(object : Callback<JsonObject> {
                         override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
                             activity.runOnUiThread {

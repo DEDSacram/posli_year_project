@@ -8,7 +8,12 @@ import java.util.concurrent.ConcurrentHashMap
 
 /** Krátká TTL cache hodnocení a odznaků prodejce (60 s) — jako web `widgets.tsx`. */
 object SellerInfoCache {
-    data class Rating(val average: Double, val count: Int)
+    data class Rating(
+        val average: Double,
+        val count: Int,
+        val buyerAverage: Double = 0.0,
+        val buyerCount: Int = 0,
+    )
 
     private val handler = Handler(Looper.getMainLooper())
     private data class Entry<T>(val value: T, val at: Long)
@@ -26,7 +31,14 @@ object SellerInfoCache {
             override fun onResponse(call: retrofit2.Call<JsonObject>, response: retrofit2.Response<JsonObject>) {
                 val body = response.body()
                 if (response.isSuccessful && body != null) {
-                    val r = Rating(J.dbl(body, "average", 0.0), J.integer(body, "count"))
+                    val sellerAvg = J.dbl(body, "sellerAverage", J.dbl(body, "average", 0.0))
+                    val sellerCount = if (body.has("sellerCount")) J.integer(body, "sellerCount") else J.integer(body, "count")
+                    val r = Rating(
+                        average = sellerAvg,
+                        count = sellerCount,
+                        buyerAverage = J.dbl(body, "buyerAverage", 0.0),
+                        buyerCount = J.integer(body, "buyerCount"),
+                    )
                     ratings[userId] = Entry(r, System.currentTimeMillis())
                     handler.post { callback(r) }
                 } else {
@@ -68,8 +80,13 @@ object SellerInfoCache {
         badges.remove(userId)
     }
 
-    fun stars(rating: Double): String {
-        val full = Math.round(rating).toInt().coerceIn(0, 5)
-        return "★".repeat(full) + "☆".repeat(5 - full)
+    /** Hodnocení jako 4/5 nebo 4.5/5 (max. jedno desetinné místo). */
+    fun formatRating(rating: Double): String {
+        val rounded = Math.round(rating.coerceIn(0.0, 5.0) * 10.0) / 10.0
+        val number = if (rounded == Math.floor(rounded)) rounded.toInt().toString()
+        else String.format(java.util.Locale.US, "%.1f", rounded)
+        return "$number/5"
     }
+
+    fun stars(rating: Double): String = "★ ${formatRating(rating)}"
 }

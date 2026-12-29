@@ -28,10 +28,13 @@ class ProfileActivity : AppCompatActivity() {
 
     private lateinit var client: BazarClient
     private var sellerId = -1L
-    private lateinit var renderer: ReviewsRenderer
+    private lateinit var sellerRenderer: ReviewsRenderer
+    private lateinit var buyerRenderer: ReviewsRenderer
     private var firstResume = true
     private var ratingCount = 0
     private var ratingAverage = 0.0
+    private var buyerRatingCount = 0
+    private var buyerRatingAverage = 0.0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,12 +44,17 @@ class ProfileActivity : AppCompatActivity() {
         findViewById<View>(R.id.btn_back).setOnClickListener { finish() }
         sellerId = intent.getLongExtra("id", -1)
 
-        val reviewsBox = findViewById<LinearLayout>(R.id.reviews)
-        renderer = ReviewsRenderer(
+        sellerRenderer = ReviewsRenderer(
             this,
             client,
-            reviewsBox,
+            findViewById<LinearLayout>(R.id.reviews_seller),
             getString(R.string.profile_no_reviews),
+        ) { loadReviews() }
+        buyerRenderer = ReviewsRenderer(
+            this,
+            client,
+            findViewById<LinearLayout>(R.id.reviews_buyer),
+            getString(R.string.profile_no_buyer_reviews),
         ) { loadReviews() }
 
         findViewById<View>(R.id.btn_deals).setOnClickListener { DealsActivity.open(this) }
@@ -85,11 +93,30 @@ class ProfileActivity : AppCompatActivity() {
             if (isFinishing || isDestroyed) return@rating
             ratingCount = r?.count ?: 0
             ratingAverage = r?.average ?: 0.0
-            val view = findViewById<TextView>(R.id.rating)
-            view.visibility = if (ratingCount > 0) View.VISIBLE else View.GONE
-            if (ratingCount > 0) view.text = "${SellerInfoCache.stars(ratingAverage)} (${ratingCount}×)"
+            buyerRatingCount = r?.buyerCount ?: 0
+            buyerRatingAverage = r?.buyerAverage ?: 0.0
+            paintRatings()
             paintOwner()
         }
+    }
+
+    private fun paintRatings() {
+        val sellerView = findViewById<TextView>(R.id.rating_seller)
+        val buyerView = findViewById<TextView>(R.id.rating_buyer)
+        sellerView.text = if (ratingCount > 0) {
+            getString(
+                R.string.profile_rating_seller_value,
+                SellerInfoCache.formatRating(ratingAverage),
+                ratingCount,
+            )
+        } else getString(R.string.profile_rating_seller_empty)
+        buyerView.text = if (buyerRatingCount > 0) {
+            getString(
+                R.string.profile_rating_buyer_value,
+                SellerInfoCache.formatRating(buyerRatingAverage),
+                buyerRatingCount,
+            )
+        } else getString(R.string.profile_rating_buyer_empty)
     }
 
     private fun loadBadges() {
@@ -121,14 +148,26 @@ class ProfileActivity : AppCompatActivity() {
     }
 
     private fun loadReviews() {
-        client.api().reviews(sellerId, null, 20).enqueue(object : Callback<JsonObject> {
+        client.api().reviews(sellerId, "seller", null, 20).enqueue(object : Callback<JsonObject> {
             override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
                 val body = response.body()
                 if (!response.isSuccessful || body == null) {
-                    renderer.render(emptyList(), showUpheldNote = true)
+                    sellerRenderer.render(emptyList(), showUpheldNote = true)
                     return
                 }
-                renderer.render(J.data(body), showUpheldNote = true)
+                sellerRenderer.render(J.data(body), showUpheldNote = true)
+            }
+
+            override fun onFailure(call: Call<JsonObject>, t: Throwable) = Unit
+        })
+        client.api().reviews(sellerId, "buyer", null, 20).enqueue(object : Callback<JsonObject> {
+            override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
+                val body = response.body()
+                if (!response.isSuccessful || body == null) {
+                    buyerRenderer.render(emptyList(), showUpheldNote = true)
+                    return
+                }
+                buyerRenderer.render(J.data(body), showUpheldNote = true)
             }
 
             override fun onFailure(call: Call<JsonObject>, t: Throwable) = Unit
@@ -140,12 +179,17 @@ class ProfileActivity : AppCompatActivity() {
         val isOwner = client.isLoggedIn() && client.userId() == sellerId
         ownerBox.visibility = if (isOwner) View.VISIBLE else View.GONE
         if (isOwner) {
-            val text = if (ratingCount > 0) {
-                getString(R.string.profile_your_rating, SellerInfoCache.stars(ratingAverage), ratingCount)
+            val seller = if (ratingCount > 0) {
+                getString(R.string.profile_your_rating, SellerInfoCache.formatRating(ratingAverage), ratingCount)
             } else {
                 getString(R.string.profile_your_rating_none)
             }
-            findViewById<TextView>(R.id.owner_rating).text = text
+            val buyer = if (buyerRatingCount > 0) {
+                getString(R.string.profile_your_buyer_rating, SellerInfoCache.formatRating(buyerRatingAverage), buyerRatingCount)
+            } else {
+                getString(R.string.profile_your_buyer_rating_none)
+            }
+            findViewById<TextView>(R.id.owner_rating).text = "$seller\n$buyer"
         }
     }
 

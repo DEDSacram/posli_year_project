@@ -57,7 +57,7 @@ class ReviewsRenderer(
             gravity = Gravity.CENTER_VERTICAL
         }
         val rating = J.integer(r, "rating")
-        header.addView(Widgets.tv(activity, "★".repeat(rating.coerceIn(0, 5)), 14f, R.color.green, true))
+        header.addView(Widgets.tv(activity, "★ ${SellerInfoCache.formatRating(rating.toDouble())}", 14f, R.color.green, true))
         if (J.bool(r, "verifiedPurchase")) {
             header.addView(Widgets.tv(activity, activity.getString(R.string.review_verified_purchase), 12f, R.color.green).apply {
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
