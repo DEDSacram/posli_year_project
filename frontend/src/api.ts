@@ -280,7 +280,11 @@ export const api = {
     request<Page<SaleTransaction>>(`/transactions/mine?role=${role}`, { auth: true }),
   dealOverview: () => request<DealOverview>("/transactions/overview", { auth: true }),
   reserve: (listingId: number) =>
-    request<SaleTransaction>("/transactions", { method: "POST", body: { listingId }, auth: true }),
+    request<SaleTransaction & { created: boolean }>("/transactions", {
+      method: "POST",
+      body: { listingId },
+      auth: true,
+    }),
   completeTransaction: (id: Id) =>
     request<SaleTransaction>(`/transactions/${id}/complete`, { method: "POST", auth: true }),
   cancelTransaction: (id: Id) =>

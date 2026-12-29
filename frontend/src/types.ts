@@ -301,6 +301,13 @@ export interface ConversationSummary {
   lastMessage: ChatMessage | null;
 }
 
+/** Serverem vypočtené akce nad rezervací v konverzaci pro přihlášeného uživatele. */
+export interface ReservationActions {
+  canConfirmReservation: boolean;
+  canConfirmSale: boolean;
+  canCancelReservation: boolean;
+}
+
 export interface ChatListing {
   id: number;
   title: string;
@@ -322,6 +329,7 @@ export interface ConversationDetail {
   otherUser?: { id: number; displayName: string; sellerType: SellerType };
   listing?: ChatListing;
   activeReservation?: TransactionSummary | null;
+  reservationActions?: ReservationActions;
   transaction?: TransactionSummary | null;
   acceptedMessageId?: number;
 }

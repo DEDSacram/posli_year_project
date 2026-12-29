@@ -19,13 +19,15 @@ import { copyLink, lensSearchByUrl, lensUploadUrl, whatsappShareUrl } from "../c
 import {
   SellerBadges, SellerRating, VerifiedReview, WithdrawalBanner,
 } from "../components/widgets";
-import { offerMessage, reserveMessage } from "../components/listingActions";
+import { offerMessage, useBuy, useContact } from "../components/listingActions";
 import { listingStatusLabel } from "../components/options";
 
 export default function ListingDetail(): ReactElement {
   const { id } = useParams();
   const { user } = useAuth();
   const nav = useNavigate();
+  const buy = useBuy();
+  const contact = useContact();
   const [item, setItem] = useState<Listing | null>(null);
   const [active, setActive] = useState(0);
   const [reviews, setReviews] = useState<Review[]>([]);
@@ -129,34 +131,6 @@ export default function ListingDetail(): ReactElement {
     if (user) return true;
     nav("/prihlaseni");
     return false;
-  };
-
-  const buy = async () => {
-    if (!guard()) return;
-    try {
-      const tx = await api.reserve(item.id);
-      const conv = await api.conversation(item.id);
-      bustInterest(item.id);
-      try {
-        await api.sendMessage(conv.id, reserveMessage(item, tx.id));
-      } catch {
-        /* rezervace platí i bez zprávy */
-      }
-      nav(`/chat/${conv.id}`);
-    } catch (e) {
-      toastError(e);
-    }
-  };
-
-  const contact = async () => {
-    if (!guard()) return;
-    try {
-      const conv = await api.conversation(item.id);
-      bustInterest(item.id);
-      nav(`/chat/${conv.id}`);
-    } catch (e) {
-      toastError(e);
-    }
   };
 
   /** Nabídnout cenu: konverzace + zpráva s nabízenou částkou. */
@@ -361,7 +335,7 @@ export default function ListingDetail(): ReactElement {
               isActive ? (
               <div className="flex flex-col gap-3 w-full mb-4">
                 <button
-                  onClick={() => void buy()}
+                  onClick={() => void buy(item)}
                   disabled={reservedByOther}
                   className="w-full bg-brand hover:bg-branddark text-white rounded-lg py-3.5 text-lg font-semibold shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
                 >
@@ -372,7 +346,7 @@ export default function ListingDetail(): ReactElement {
                       : "Koupit nyní"}
                 </button>
                 <button
-                  onClick={() => void contact()}
+                  onClick={() => void contact(item)}
                   className="w-full border border-navy text-navy rounded-lg py-2.5 font-semibold hover:bg-navy hover:text-white"
                 >
                   Napsat prodejci

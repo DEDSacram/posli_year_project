@@ -14,8 +14,8 @@ export const offerMessage = (item: Listing, price: number): string =>
   `💰 Nabízím ${fmtPrice(price)} za „${item.title}“. Platí?`;
 
 /**
- * „Koupit nyní“ — rezervuje inzerát a otevře chat s předvyplněnou zprávou,
- * aby prodejce hned věděl, o co jde.
+ * „Koupit nyní“ — nově rezervuje inzerát a pošle úvodní zprávu. Když už
+ * rezervace pro přihlášeného existuje, jen otevře chat bez další zprávy.
  */
 export function useBuy(): (item: Listing) => Promise<void> {
   const { user } = useAuth();
@@ -28,13 +28,17 @@ export function useBuy(): (item: Listing) => Promise<void> {
         return;
       }
       try {
-        const tx = await api.reserve(item.id);
+        // Existující rezervace (např. tlačítko „Rezervováno pro vás“) jen otevře chat.
+        const reservation = item.reservedForMe ? null : await api.reserve(item.id);
         const conv = await api.conversation(item.id);
         bustInterest(item.id);
-        try {
-          await api.sendMessage(conv.id, reserveMessage(item, tx.id));
-        } catch {
-          /* rezervace platí i bez zprávy */
+        // Zprávu posíláme jen při skutečném vzniku rezervace, ne při idempotentním opakování.
+        if (reservation?.created) {
+          try {
+            await api.sendMessage(conv.id, reserveMessage(item, reservation.id));
+          } catch {
+            /* rezervace platí i bez zprávy */
+          }
         }
         nav(`/chat/${conv.id}`);
       } catch (e) {

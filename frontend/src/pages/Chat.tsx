@@ -61,6 +61,10 @@ export default function Chat(): ReactElement | null {
   const [acceptBusy, setAcceptBusy] = useState(false);
   const [reserveConfirm, setReserveConfirm] = useState(false);
   const [reserveBusy, setReserveBusy] = useState(false);
+  const [completeConfirm, setCompleteConfirm] = useState(false);
+  const [completeBusy, setCompleteBusy] = useState(false);
+  const [cancelConfirm, setCancelConfirm] = useState(false);
+  const [cancelBusy, setCancelBusy] = useState(false);
 
   const listRef = useRef<HTMLDivElement>(null);
   const skipScrollRef = useRef(false);
@@ -134,6 +138,8 @@ export default function Chat(): ReactElement | null {
     setReportOpen(false);
     setReportReason("");
     setOfferDraft("");
+    setCompleteConfirm(false);
+    setCancelConfirm(false);
     void loadDetail(convId);
     void loadMessages(convId);
   }, [convId, user, loadDetail, loadMessages]);
@@ -204,6 +210,9 @@ export default function Chat(): ReactElement | null {
   const canReserveAction = isSeller && listing?.status === "active" && !reservedForThisBuyer;
   const tx = detail?.transaction ?? null;
   const canAcceptOffers = isSeller && listing?.status === "active";
+  const reservationActions = detail?.reservationActions;
+  const canConfirmSale = !!reservationActions?.canConfirmSale && !!activeReservation;
+  const canCancelReservation = !!reservationActions?.canCancelReservation && !!activeReservation;
 
   const submitMessage = async (text: string): Promise<void> => {
     if (!convId) return;
@@ -298,6 +307,40 @@ export default function Chat(): ReactElement | null {
       toastError(err);
     } finally {
       setReserveBusy(false);
+    }
+  };
+
+  const confirmComplete = async () => {
+    if (!convId || !activeReservation) return;
+    setCompleteBusy(true);
+    try {
+      await api.completeTransaction(activeReservation.id);
+      setCompleteConfirm(false);
+      toast("Prodej byl dokončen. Inzerát je označený jako prodaný.", "success");
+      await Promise.all([loadDetail(convId), loadMessages(convId, true), loadSummaries()]);
+    } catch (err) {
+      toastError(err);
+      setCompleteConfirm(false);
+      await loadDetail(convId);
+    } finally {
+      setCompleteBusy(false);
+    }
+  };
+
+  const confirmCancelReservation = async () => {
+    if (!convId || !activeReservation) return;
+    setCancelBusy(true);
+    try {
+      await api.cancelTransaction(activeReservation.id);
+      setCancelConfirm(false);
+      toast("Rezervace byla zrušena. Inzerát se uvolnil dalším zájemcům.", "success");
+      await Promise.all([loadDetail(convId), loadMessages(convId, true), loadSummaries()]);
+    } catch (err) {
+      toastError(err);
+      setCancelConfirm(false);
+      await loadDetail(convId);
+    } finally {
+      setCancelBusy(false);
     }
   };
 
@@ -474,15 +517,26 @@ export default function Chat(): ReactElement | null {
                     ? (isSeller ? `pro ${otherName} čeká na potvrzení.` : "čeká na potvrzení prodejcem.")
                     : "(aktivní rezervace jiného kupce čeká na potvrzení)."}
                 </span>
-                {canReserveAction && (
-                  <button
-                    type="button"
-                    onClick={() => setReserveConfirm(true)}
-                    className="bg-navy hover:bg-navydeep text-white rounded px-3 py-1 text-xs font-semibold"
-                  >
-                    {pendingForThisBuyer ? "Potvrdit rezervaci" : "Rezervovat tohoto kupujícího"}
-                  </button>
-                )}
+                <div className="flex flex-wrap gap-1.5">
+                  {canReserveAction && (
+                    <button
+                      type="button"
+                      onClick={() => setReserveConfirm(true)}
+                      className="bg-navy hover:bg-navydeep text-white rounded px-3 py-1 text-xs font-semibold"
+                    >
+                      {pendingForThisBuyer ? "Potvrdit rezervaci" : "Rezervovat tohoto kupujícího"}
+                    </button>
+                  )}
+                  {canCancelReservation && (
+                    <button
+                      type="button"
+                      onClick={() => setCancelConfirm(true)}
+                      className="border border-amber-400 bg-white hover:bg-amber-100 text-amber-900 rounded px-3 py-1 text-xs font-semibold"
+                    >
+                      Zrušit rezervaci
+                    </button>
+                  )}
+                </div>
               </div>
             )}
             {tx?.status !== "completed" && activeReservation && reservationConfirmed && (
@@ -493,15 +547,35 @@ export default function Chat(): ReactElement | null {
                     ? (isSeller ? ` pro ${otherName}` : " pro vás")
                     : ` (aktivní rezervace jiného kupce)`}
                 </span>
-                {canReserveAction && (
-                  <button
-                    type="button"
-                    onClick={() => setReserveConfirm(true)}
-                    className="bg-navy hover:bg-navydeep text-white rounded px-3 py-1 text-xs font-semibold"
-                  >
-                    Rezervovat tohoto kupujícího
-                  </button>
-                )}
+                <div className="flex flex-wrap gap-1.5">
+                  {canConfirmSale && (
+                    <button
+                      type="button"
+                      onClick={() => setCompleteConfirm(true)}
+                      className="bg-brand hover:bg-branddark text-white rounded px-3 py-1 text-xs font-semibold"
+                    >
+                      Potvrdit prodej
+                    </button>
+                  )}
+                  {canReserveAction && (
+                    <button
+                      type="button"
+                      onClick={() => setReserveConfirm(true)}
+                      className="bg-navy hover:bg-navydeep text-white rounded px-3 py-1 text-xs font-semibold"
+                    >
+                      Rezervovat tohoto kupujícího
+                    </button>
+                  )}
+                  {canCancelReservation && (
+                    <button
+                      type="button"
+                      onClick={() => setCancelConfirm(true)}
+                      className="border border-gray-300 bg-white hover:border-brand hover:text-brand text-gray-700 rounded px-3 py-1 text-xs font-semibold"
+                    >
+                      Zrušit rezervaci
+                    </button>
+                  )}
+                </div>
               </div>
             )}
             {canReserveAction && !activeReservation && (
@@ -681,6 +755,33 @@ export default function Chat(): ReactElement | null {
         confirmDisabled={reserveBusy}
         onConfirm={() => void confirmReserve()}
         onCancel={() => setReserveConfirm(false)}
+      />
+      <ConfirmDialog
+        open={completeConfirm && canConfirmSale}
+        title="Potvrdit prodej?"
+        message={activeReservation
+          ? `Prodej inzerátu „${listingTitle}“ kupujícímu ${otherName} za ${fmtPrice(activeReservation.priceCzk)} bude dokončen. Inzerát se označí jako prodaný a obchod se zapíše do historie.`
+          : ""}
+        confirmLabel={completeBusy
+          ? "Dokončuji…"
+          : `Potvrdit prodej za ${activeReservation ? fmtPrice(activeReservation.priceCzk) : ""}`}
+        confirmDisabled={completeBusy}
+        onConfirm={() => void confirmComplete()}
+        onCancel={() => setCompleteConfirm(false)}
+      />
+      <ConfirmDialog
+        open={cancelConfirm && canCancelReservation}
+        title="Zrušit rezervaci?"
+        message={activeReservation
+          ? isSeller
+            ? `Rezervace inzerátu „${listingTitle}“ pro ${otherName} za ${fmtPrice(activeReservation.priceCzk)} bude zrušena. Inzerát se uvolní dalším zájemcům.`
+            : `Vaše rezervace inzerátu „${listingTitle}“ za ${fmtPrice(activeReservation.priceCzk)} bude zrušena. Inzerát se uvolní dalším zájemcům.`
+          : ""}
+        confirmLabel={cancelBusy ? "Ruším…" : "Zrušit rezervaci"}
+        confirmDisabled={cancelBusy}
+        danger
+        onConfirm={() => void confirmCancelReservation()}
+        onCancel={() => setCancelConfirm(false)}
       />
     </div>
   );
