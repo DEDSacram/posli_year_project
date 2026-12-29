@@ -38,13 +38,20 @@ function useCached<T>(cache: TtlCache<T>, key: string, userId: number, load: () 
   return value;
 }
 
+/** Zobrazení hodnocení jako 4/5 nebo 4.5/5 (max. jedno desetinné místo). */
+export function formatRating(rating: number | null | undefined): string {
+  const value = Math.round((rating ?? 0) * 10) / 10;
+  const text = Number.isInteger(value) ? String(value) : value.toFixed(1);
+  return `${text}/5`;
+}
+
 /** Průměrné hodnocení uživatele v dané roli (prodejce / kupující) vedle jména. */
 export function UserRating({
   userId,
   role = "seller",
   showCount = false,
   label,
-  showEmpty = false,
+  showEmpty = true,
 }: {
   userId: number;
   role?: "seller" | "buyer";
@@ -59,15 +66,17 @@ export function UserRating({
   if (!count) {
     if (!showEmpty) return null;
     return (
-      <span className="ml-0.5 text-xs text-gray-500">
-        {label ? `${label} ` : ""}zatím bez hodnocení
+      <span className="ml-0.5 inline-flex items-center gap-1 text-xs text-gray-500"
+        title="Zatím bez hodnocení">
+        {label && <span>{label}</span>}
+        <span className="italic">bez hodnocení</span>
       </span>
     );
   }
   return (
     <span
       className="ml-0.5 inline-flex items-center gap-1"
-      title={`Hodnocení ${role === "buyer" ? "kupujícího" : "prodejce"}: ${average} z 5 (${count}×)`}
+      title={`Hodnocení ${role === "buyer" ? "kupujícího" : "prodejce"}: ${formatRating(average)} (${count}×)`}
     >
       {label && <span className="text-xs text-gray-500">{label}</span>}
       <Stars rating={average} />
@@ -76,7 +85,7 @@ export function UserRating({
   );
 }
 
-/** Průměrné hodnocení prodejce vedle jména (★★★★☆). */
+/** Průměrné hodnocení prodejce vedle jména (★ 4.5/5). */
 export function SellerRating({
   userId,
   showCount = false,
@@ -101,13 +110,16 @@ export function BuyerRating({
 }
 
 export function Stars({ rating }: { rating: number | null | undefined }): ReactElement {
-  const full = Math.round(rating ?? 0);
+  const text = formatRating(rating);
   return (
-    <span className="text-green-700 tracking-widest" role="img" aria-label={`Hodnocení ${rating ?? 0} z 5`}>
-      <span aria-hidden="true">
-        {"★".repeat(full)}
-        {"☆".repeat(Math.max(0, 5 - full))}
-      </span>
+    <span
+      className="inline-flex items-center gap-0.5 text-xs font-semibold text-green-700 whitespace-nowrap"
+      role="img"
+      aria-label={`Hodnocení ${text}`}
+      title={`Hodnocení ${text}`}
+    >
+      <span aria-hidden="true" className="text-amber-500">★</span>
+      <span>{text}</span>
     </span>
   );
 }

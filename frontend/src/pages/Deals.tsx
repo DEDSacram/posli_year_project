@@ -8,7 +8,7 @@ import { useAuth } from "../auth";
 import { useAlerts } from "../alerts";
 import type { DealOverview, SaleTransaction, WithdrawalRights } from "../types";
 import { ErrorBox } from "./Auth";
-import { Stars, bustUserCaches } from "../components/widgets";
+import { Stars, bustUserCaches, formatRating } from "../components/widgets";
 
 type Role = "all" | "buyer" | "seller";
 
@@ -164,12 +164,12 @@ export default function Deals(): ReactElement {
           />
           <Stat
             label="Hodnocení prodejce"
-            value={seller?.ratingCount ? `${seller.ratingAverage.toFixed(1)} ★` : "—"}
+            value={seller?.ratingCount ? formatRating(seller.ratingAverage) : "—"}
             hint={seller?.ratingCount ? `${seller.ratingCount}× hodnocení` : "zatím bez hodnocení"}
           />
           <Stat
             label="Hodnocení kupujícího"
-            value={buyer?.ratingCount ? `${buyer.ratingAverage.toFixed(1)} ★` : "—"}
+            value={buyer?.ratingCount ? formatRating(buyer.ratingAverage) : "—"}
             hint={buyer?.ratingCount ? `${buyer.ratingCount}× hodnocení` : "zatím bez hodnocení"}
           />
           <Stat label="Čeká na dokončení" value={String(seller?.reserved ?? 0)} hint="rezervace v prodeji" />
@@ -179,8 +179,15 @@ export default function Deals(): ReactElement {
 
       {seller && (seller.completed > 0 || seller.ratingCount > 0) && (
         <p className="text-sm text-gray-600 flex items-center gap-2">
-          Vaše hodnocení prodejce: <Stars rating={seller.ratingAverage} />
-          <span className="text-gray-500">({seller.ratingCount}×)</span>
+          Vaše hodnocení prodejce:{" "}
+          {seller.ratingCount > 0 ? (
+            <>
+              <Stars rating={seller.ratingAverage} />
+              <span className="text-gray-500">({seller.ratingCount}×)</span>
+            </>
+          ) : (
+            <span className="text-gray-500">zatím bez hodnocení</span>
+          )}
           {seller.withdrawn > 0 && (
             <span className="text-gray-400">· {seller.withdrawn}× odstoupeno spotřebitelem</span>
           )}

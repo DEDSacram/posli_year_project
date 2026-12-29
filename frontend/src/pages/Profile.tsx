@@ -154,7 +154,6 @@ export default function Profile(): ReactElement {
           {sellerCount > 0 ? (
             <p className="mt-1 flex items-center gap-2 text-sm">
               <Stars rating={sellerAvg} />
-              <span className="font-semibold text-navydeep">{sellerAvg.toFixed(1)}</span>
               <span className="text-gray-500">({sellerCount}×)</span>
             </p>
           ) : (
@@ -166,7 +165,6 @@ export default function Profile(): ReactElement {
           {buyerCount > 0 ? (
             <p className="mt-1 flex items-center gap-2 text-sm">
               <Stars rating={buyerAvg} />
-              <span className="font-semibold text-navydeep">{buyerAvg.toFixed(1)}</span>
               <span className="text-gray-500">({buyerCount}×)</span>
             </p>
           ) : (
@@ -193,8 +191,17 @@ export default function Profile(): ReactElement {
 
       {user?.id === profileId && (
         <p className="mt-6 text-sm text-gray-600 flex flex-wrap items-center gap-2">
-          Vaše hodnocení: <Stars rating={sellerAvg} /> <span>{sellerCount}× jako prodejce</span>
-          <span>·</span> <Stars rating={buyerAvg} /> <span>{buyerCount}× jako kupující</span>
+          {sellerCount > 0 ? (
+            <>Vaše hodnocení: <Stars rating={sellerAvg} /> <span>{sellerCount}× jako prodejce</span></>
+          ) : (
+            <span>Zatím bez hodnocení prodeje</span>
+          )}
+          <span>·</span>
+          {buyerCount > 0 ? (
+            <><Stars rating={buyerAvg} /> <span>{buyerCount}× jako kupující</span></>
+          ) : (
+            <span>zatím bez hodnocení nákupů</span>
+          )}
           <Link to="/obchody" className="text-brand font-semibold hover:underline">
             Přehled obchodů →
           </Link>

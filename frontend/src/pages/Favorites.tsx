@@ -135,7 +135,7 @@ export default function Favorites(): ReactElement {
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-12">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-7">
         {items.map((it) => (
           <div key={it.id} className="relative h-full min-w-0">
             {(it.priceDrop ?? 0) > 0 && (
