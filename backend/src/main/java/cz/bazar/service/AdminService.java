@@ -5,10 +5,13 @@ import cz.bazar.domain.User;
 import cz.bazar.exception.ApiException;
 import cz.bazar.repository.AuditLogRepository;
 import cz.bazar.repository.UserRepository;
+import cz.bazar.security.TokenRevocationStore;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
@@ -28,6 +31,8 @@ public class AdminService {
   private final UserRepository users;
   private final CurrentUserService current;
   private final AuditService audit;
+  private final RefreshTokenTxOps refreshTxOps;
+  private final TokenRevocationStore revocations;
 
   /**
    * Audit log — stránkovaný, volitelně filtrovaný podle akce.
@@ -88,7 +93,7 @@ public class AdminService {
   @Transactional
   public Map<String, Object> block(Long userId, String reason) {
     User admin = current.require();
-    User target = users.findById(userId)
+    User target = users.findByIdForUpdate(userId)
         .orElseThrow(() -> ApiException.notFound("USER_NOT_FOUND", "Uživatel nenalezen."));
     if (target.isAdmin())
       throw ApiException.forbidden("CANNOT_BLOCK_ADMIN", "Administrátora nelze zablokovat.");
@@ -97,6 +102,10 @@ public class AdminService {
     target.setBlockedAt(OffsetDateTime.now());
     target.setBlockReason(reason);
     users.save(target);
+    // Odvolání refresh session a zápis revokačního klíče před commitem: po úspěšné
+    // blokaci nesmí existovat token, který by ještě prošel.
+    refreshTxOps.revokeAllForUserInTx(target);
+    revocations.revokeUser(userId, TokenRevocationStore.REASON_BLOCKED);
     audit.log(admin.getId(), "USER_BLOCKED", "user", userId);
     return toUserMap(target);
   }
@@ -104,12 +113,19 @@ public class AdminService {
   @Transactional
   public Map<String, Object> unblock(Long userId) {
     User admin = current.require();
-    User target = users.findById(userId)
+    User target = users.findByIdForUpdate(userId)
         .orElseThrow(() -> ApiException.notFound("USER_NOT_FOUND", "Uživatel nenalezen."));
     target.setBlockedAt(null);
     target.setBlockReason(null);
     users.save(target);
     audit.log(admin.getId(), "USER_UNBLOCKED", "user", userId);
+    // Až po commitu; když by DB zápis spadl, uživatel nesmí zůstat odblokovaný jen v Redisu.
+    TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+      @Override
+      public void afterCommit() {
+        revocations.unrevokeUser(userId);
+      }
+    });
     return toUserMap(target);
   }
 

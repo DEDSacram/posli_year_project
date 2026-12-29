@@ -5,7 +5,9 @@ import cz.bazar.domain.Listing;
 import cz.bazar.domain.SaleTransaction;
 import cz.bazar.domain.User;
 import cz.bazar.dto.Dtos.*;
+import cz.bazar.exception.ApiException;
 import cz.bazar.repository.*;
+import cz.bazar.security.TokenRevocationStore;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -29,6 +31,8 @@ public class GdprService {
   private final NotificationRepository notifications;
   private final CurrentUserService current;
   private final AuditService audit;
+  private final RefreshTokenTxOps refreshTxOps;
+  private final TokenRevocationStore revocations;
 
   @Transactional
   public Consent consent(ConsentCreate r) {
@@ -131,8 +135,10 @@ public class GdprService {
    */
   @Transactional
   public void softDeleteMe() {
-    User me = current.require();
-    Long uid = me.getId();
+    Long uid = current.requireId();
+    // Stejný zámek uživatele jako refresh rotace: po smazání nesmí vzniknout nová session.
+    User me = users.findByIdForUpdate(uid)
+        .orElseThrow(() -> ApiException.unauthorized("UNAUTHORIZED", "Uživatel neexistuje."));
     audit.log(uid, "GDPR_ACCOUNT_DELETED", "user", uid);
 
     for (SaleTransaction t : transactions.findByBuyerIdOrSellerIdOrderByIdDesc(uid, uid)) {
@@ -154,5 +160,8 @@ public class GdprService {
     me.setDisplayName("Smazaný uživatel");
     me.setEmail("deleted-" + uid + "@deleted.invalid");
     users.save(me);
+    // Access tokeny se už neověřují podle e-mailu ani DB; smazání musí být revokace.
+    refreshTxOps.revokeAllForUserInTx(me);
+    revocations.revokeUser(uid, TokenRevocationStore.REASON_DELETED);
   }
 }

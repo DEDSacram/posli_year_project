@@ -32,6 +32,9 @@ public class User {
   private OffsetDateTime blockedAt;
   @Column(name = "block_reason")
   private String blockReason;
+  /** Monotónně roste při změně hesla; staré tokeny s nižší verzí přestanou platit. */
+  @Column(name = "auth_version", nullable = false)
+  private long authVersion;
 
     public boolean isBlocked() { return blockedAt != null; }
 }

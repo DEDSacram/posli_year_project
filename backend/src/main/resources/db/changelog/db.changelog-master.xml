@@ -54,4 +54,7 @@
   <changeSet id="V17__image_variants" author="bazar">
     <sqlFile path="db/changelog/V17__image_variants.sql" relativeToChangelogFile="false" splitStatements="true" stripComments="true"/>
   </changeSet>
+  <changeSet id="V18__auth_version" author="bazar">
+    <sqlFile path="db/changelog/V18__auth_version.sql" relativeToChangelogFile="false" splitStatements="true" stripComments="true"/>
+  </changeSet>
 </databaseChangeLog>

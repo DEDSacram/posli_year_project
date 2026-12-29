@@ -642,5 +642,6 @@ class CoreApiIT extends AbstractIntegrationTest {
     JsonNode health = get("/health", null);
     assertThat(health.get("status").asText()).isEqualTo("UP");
     assertThat(health.get("db").asText()).isEqualTo("UP");
+    assertThat(health.get("redis").asText()).isEqualTo("UP");
   }
 }

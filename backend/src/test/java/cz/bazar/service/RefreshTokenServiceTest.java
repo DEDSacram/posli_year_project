@@ -39,32 +39,31 @@ class RefreshTokenServiceTest {
         .isInstanceOfSatisfying(ApiException.class,
             e -> assertThat(e.getCode()).isEqualTo("INVALID_TOKEN"));
     verify(txOps, never()).rotateInTx(org.mockito.ArgumentMatchers.any(),
-        org.mockito.ArgumentMatchers.any());
+        org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyLong());
   }
 
   @Test
   void pristupovy_token_jako_refresh_neprojde() {
-    String access = jwt.accessToken(5L, "a@b.cz", false);
+    String access = jwt.accessToken(5L, "sid-1", 0L, false);
     assertThatThrownBy(() -> service.rotate(access))
         .isInstanceOfSatisfying(ApiException.class,
             e -> assertThat(e.getCode()).isEqualTo("INVALID_TOKEN"));
   }
 
   @Test
-  void platny_token_deleguje_rotaci_s_jti_a_subjektem() {
-    String raw = jwt.refreshToken(5L, "a@b.cz");
-    String jti = jwt.parse(raw).getId();
+  void platny_token_deleguje_rotaci_s_jti_subjektem_a_verzi() {
+    String raw = jwt.refreshToken(5L, "jti-1", 4L);
     AuthResponse expected = new AuthResponse(5L, "a2", "r2");
-    when(txOps.rotateInTx(jti, "5")).thenReturn(expected);
+    when(txOps.rotateInTx("jti-1", "5", 4L)).thenReturn(expected);
 
     assertThat(service.rotate(raw)).isEqualTo(expected);
   }
 
   @Test
   void reuse_tokenu_zneplatni_rodinu_a_vrati_401() {
-    String raw = jwt.refreshToken(5L, "a@b.cz");
+    String raw = jwt.refreshToken(5L, "jti-1", 0L);
     when(txOps.rotateInTx(org.mockito.ArgumentMatchers.any(),
-        org.mockito.ArgumentMatchers.any()))
+        org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyLong()))
         .thenThrow(new ReuseDetectedException("rodina-1"));
 
     assertThatThrownBy(() -> service.rotate(raw))
@@ -75,9 +74,8 @@ class RefreshTokenServiceTest {
 
   @Test
   void odhlaseni_zneplatni_rodinu_a_odpadek_ignoruje() {
-    String raw = jwt.refreshToken(5L, "a@b.cz");
-    String jti = jwt.parse(raw).getId();
-    when(txOps.familyOfJti(jti)).thenReturn(Optional.of("rodina-9"));
+    String raw = jwt.refreshToken(5L, "jti-1", 0L);
+    when(txOps.familyOfJti("jti-1")).thenReturn(Optional.of("rodina-9"));
 
     service.revokeFamilyOf(raw);
     service.revokeFamilyOf("nesmysl");

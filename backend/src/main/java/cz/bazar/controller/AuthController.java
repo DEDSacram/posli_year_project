@@ -2,6 +2,7 @@ package cz.bazar.controller;
 
 import cz.bazar.dto.Dtos.*;
 import cz.bazar.service.AuthService;
+import cz.bazar.service.CurrentUserService;
 import jakarta.validation.Valid;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
@@ -24,7 +25,11 @@ public class AuthController {
   static final String REFRESH_COOKIE = "bazar_refresh";
 
   private final AuthService auth;
-  public AuthController(AuthService auth) { this.auth = auth; }
+  private final CurrentUserService current;
+  public AuthController(AuthService auth, CurrentUserService current) {
+    this.auth = auth;
+    this.current = current;
+  }
 
   @PostMapping("/register")
   public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest r, HttpServletRequest req,
@@ -55,6 +60,19 @@ public class AuthController {
   public ResponseEntity<Void> logout(@Valid @RequestBody(required = false) RefreshRequest r,
                                      HttpServletRequest req, HttpServletResponse resp) {
     auth.logout(resolveRefreshToken(r, req));
+    clearRefreshCookie(resp, req);
+    return ResponseEntity.noContent().build();
+  }
+
+  /**
+   * Změna hesla přihlášeného uživatele. Zneplatní všechny jeho session včetně
+   * aktuální, proto odpověď maže refresh cookie a klient se musí znovu přihlásit.
+   */
+  @PostMapping("/change-password")
+  public ResponseEntity<Void> changePassword(@Valid @RequestBody ChangePasswordRequest r,
+                                             HttpServletRequest req, HttpServletResponse resp) {
+    Long userId = current.requireId();
+    auth.changePassword(userId, r);
     clearRefreshCookie(resp, req);
     return ResponseEntity.noContent().build();
   }

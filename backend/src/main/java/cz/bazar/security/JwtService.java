@@ -1,5 +1,6 @@
 package cz.bazar.security;
 
+import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.springframework.beans.factory.annotation.Value;
@@ -11,6 +12,13 @@ import java.util.Date;
 
 @Service
 public class JwtService {
+  public static final String CLAIM_TYPE = "typ";
+  public static final String CLAIM_SID = "sid";
+  public static final String CLAIM_VERSION = "ver";
+  public static final String CLAIM_ADMIN = "admin";
+  public static final String TYPE_ACCESS = "access";
+  public static final String TYPE_REFRESH = "refresh";
+
   private final SecretKey key;
   private final long accessMs;
   private final long refreshMs;
@@ -38,34 +46,52 @@ public class JwtService {
     this.refreshMs = refreshDays * 24L * 3600_000L;
   }
 
-  public String accessToken(Long userId, String email, boolean admin) {
-    return build(userId, email, admin, "access", accessMs, null);
-  }
-
-  public String refreshToken(Long userId, String email) {
-    return refreshToken(userId, email, java.util.UUID.randomUUID().toString());
-  }
-
-  /** Refresh token s konkrétním `jti` — server si podle něj token eviduje. */
-  public String refreshToken(Long userId, String email, String jti) {
-    return build(userId, email, false, "refresh", refreshMs, jti);
-  }
-
-  private String build(Long userId, String email, boolean admin, String type, long ttl, String jti) {
+  /**
+   * Access token nese jen to, co filtr skutečně ověřuje: stabilní ID uživatele,
+   * session (rodinu refresh tokenu), verzi oprávnění a admin příznak. E-mail ani
+   * jti se nepoužívají, proto v tokenu nejsou.
+   */
+  public String accessToken(Long userId, String sid, long authVersion, boolean admin) {
     long now = System.currentTimeMillis();
     return Jwts.builder()
-        .id(jti != null ? jti : java.util.UUID.randomUUID().toString())
         .subject(String.valueOf(userId))
-        .claim("email", email)
-        .claim("admin", admin)
-        .claim("typ", type)
-        .issuedAt(new Date(now))
-        .expiration(new Date(now + ttl))
+        .claim(CLAIM_TYPE, TYPE_ACCESS)
+        .claim(CLAIM_SID, sid)
+        .claim(CLAIM_VERSION, authVersion)
+        .claim(CLAIM_ADMIN, admin)
+        .expiration(new Date(now + accessMs))
         .signWith(key)
         .compact();
   }
 
-  public io.jsonwebtoken.Claims parse(String token) {
+  /** Refresh token potřebuje jti pro evidenci/rotaci a verzi pro kontrolu proti DB. */
+  public String refreshToken(Long userId, String jti, long authVersion) {
+    long now = System.currentTimeMillis();
+    return Jwts.builder()
+        .id(jti)
+        .subject(String.valueOf(userId))
+        .claim(CLAIM_TYPE, TYPE_REFRESH)
+        .claim(CLAIM_VERSION, authVersion)
+        .expiration(new Date(now + refreshMs))
+        .signWith(key)
+        .compact();
+  }
+
+  public Claims parse(String token) {
     return Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();
+  }
+
+  /** Číselný claim může JSON dekódovat jako Integer nebo Long; sjednotíme na long. */
+  public static Long longClaim(Claims claims, String name) {
+    Object value = claims.get(name);
+    if (value instanceof Number n) return n.longValue();
+    if (value instanceof String s) {
+      try {
+        return Long.parseLong(s);
+      } catch (NumberFormatException ignored) {
+        return null;
+      }
+    }
+    return null;
   }
 }

@@ -16,11 +16,8 @@ import org.springframework.stereotype.Service;
  *
  * Každý refresh token je evidovaný v DB (jen SHA-256 hash). Při obnově se starý
  * token zneplatní a vydá nový ze stejné rodiny; použití již zneplatněného tokenu
- * (reuse) se považuje za krádež a zneplatní celou rodinu. Uživatelé se po
- * nasazení přihlásí znovu — staré tokeny bez `jti` evidence nemají.
- *
- * Transakční práci dělá {@link RefreshTokenTxOps}; tahle třída jen orchestruje,
- * aby zneplatnění rodiny při reuse commitlo ve vlastní transakci.
+ * (reuse) se považuje za krádež a zneplatní celou rodinu včetně access tokenů
+ * vázaných na její sid.
  */
 @Service
 @RequiredArgsConstructor
@@ -37,28 +34,34 @@ public class RefreshTokenService {
   /** Vymění platný refresh token za nový pár; starý zneplatní (rotace). */
   public AuthResponse rotate(String rawToken) {
     Claims claims = parseOrInvalid(rawToken);
-    if (!"refresh".equals(claims.get("typ", String.class))) throw invalid();
-    String jti = claims.getId();
-    if (jti == null) throw invalid();
+    if (!JwtService.TYPE_REFRESH.equals(claims.get(JwtService.CLAIM_TYPE, String.class))) throw invalid();
+    if (claims.getId() == null || claims.getSubject() == null) throw invalid();
+    Long ver = JwtService.longClaim(claims, JwtService.CLAIM_VERSION);
+    if (ver == null) throw invalid();
     try {
-      return txOps.rotateInTx(jti, claims.getSubject());
+      return txOps.rotateInTx(claims.getId(), claims.getSubject(), ver);
     } catch (ReuseDetectedException reuse) {
       log.warn("Refresh token reuse detected (jti={}), revoking family {}",
-          jti, reuse.familyId());
+          claims.getId(), reuse.familyId());
       txOps.revokeFamily(reuse.familyId());
       throw invalid();
     }
   }
 
-  /** Odhlášení: zneplatní celou rodinu daného tokenu. Neplatný token tiše přejde. */
+  /** Odhlášení: zneplatní celou rodinu a access tokeny dané session. Neplatný token tiše přejde. */
   public void revokeFamilyOf(String rawToken) {
+    String jti;
     try {
-      String jti = jwt.parse(rawToken).getId();
-      if (jti == null) return;
-      txOps.familyOfJti(jti).ifPresent(txOps::revokeFamily);
+      Claims claims = jwt.parse(rawToken);
+      if (!JwtService.TYPE_REFRESH.equals(claims.get(JwtService.CLAIM_TYPE, String.class))) return;
+      jti = claims.getId();
     } catch (RuntimeException ignored) {
       // odhlášení s neplatným tokenem není chyba
+      return;
     }
+    if (jti == null) return;
+    // DB/Redis chyby už nesmí tiše skončit úspěšným logoutem.
+    txOps.familyOfJti(jti).ifPresent(txOps::revokeFamily);
   }
 
   private Claims parseOrInvalid(String rawToken) {

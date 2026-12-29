@@ -88,6 +88,43 @@ services:
       - bazar-net # SDÍLENÁ síť → backend: http://vault:8200
     restart: unless-stopped
 
+  # Redis drží jen krátkodobé revokační klíče (blokace, verze po změně hesla,
+  # odhlášené session). AOF + noeviction jsou podmínka bezpečnosti: klíč musí
+  # přežít po celou TTL, jinak by starý access token mohl znovu projít.
+  redis:
+    image: redis:7.4-alpine
+    container_name: bazar-redis
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required (set it in .env)}
+    command:
+      - sh
+      - -c
+      - >-
+        exec redis-server --appendonly yes --appendfsync always
+        --maxmemory-policy noeviction --requirepass "$$REDIS_PASSWORD"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: "0.5"
+    networks:
+      - bazar-net
+    restart: unless-stopped
+
   backend:
     build: ./backend
     container_name: bazar-backend
@@ -96,10 +133,17 @@ services:
         condition: service_healthy
       vault: # backend startuje až po odomčení Vaultu
         condition: service_healthy
+      redis:
+        condition: service_healthy
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-bazar}
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-bazar}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required (set it in .env)}
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: "6379"
+      SPRING_DATA_REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required (set it in .env)}
+      SPRING_DATA_REDIS_TIMEOUT: 2s
+      SPRING_DATA_REDIS_CONNECT_TIMEOUT: 2s
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required (set it in .env, at least 32 bytes)}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@bazar.cz}
       ADMIN_BOOTSTRAP_SECRET: ${ADMIN_BOOTSTRAP_SECRET:-}
@@ -213,6 +257,7 @@ networks:
 
 volumes:
   pgdata:
+  redis-data:
   vault-data: # stav Vaultu (file storage) — bez něj by se při restartu ztratila transit klíče
   vault-secrets: # init.txt + unseal.key — named volume mimo repozitář (stejně jako pgdata); Vault-only
   vault-approle: # pouze approle.env — sdílený s backendem (ro); root token/unseal sem nikdy nepatří

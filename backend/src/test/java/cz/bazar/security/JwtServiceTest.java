@@ -5,19 +5,40 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Tajné klíče: slabé/výchozí hodnoty musí start aplikace odmítnout. */
+/** Tajné klíče a přesný obsah claimů: jen hodnoty, které ověření skutečně používá. */
 class JwtServiceTest {
 
   private static final String GOOD = "test-secret-key-at-least-32-bytes-long!!";
 
   @Test
-  void dostatecne_dlouhy_tajny_klic_prijme() {
+  void access_token_obsahuje_jen_pouzivane_claimy() {
     JwtService jwt = new JwtService(GOOD, 15, 30);
-    String token = jwt.accessToken(7L, "a@b.cz", true);
+    String token = jwt.accessToken(7L, "session-1", 3L, true);
     var claims = jwt.parse(token);
+
     assertThat(claims.getSubject()).isEqualTo("7");
     assertThat(claims.get("typ", String.class)).isEqualTo("access");
+    assertThat(claims.get("sid", String.class)).isEqualTo("session-1");
+    assertThat(JwtService.longClaim(claims, "ver")).isEqualTo(3L);
     assertThat(claims.get("admin", Boolean.class)).isTrue();
+    assertThat(claims.get("email")).isNull();
+    assertThat(claims.getId()).isNull();
+    assertThat(claims.getIssuedAt()).isNull();
+  }
+
+  @Test
+  void refresh_token_obsahuje_jti_verzi_a_zadna_access_data() {
+    JwtService jwt = new JwtService(GOOD, 15, 30);
+    String token = jwt.refreshToken(7L, "jti-1", 4L);
+    var claims = jwt.parse(token);
+
+    assertThat(claims.getSubject()).isEqualTo("7");
+    assertThat(claims.getId()).isEqualTo("jti-1");
+    assertThat(claims.get("typ", String.class)).isEqualTo("refresh");
+    assertThat(JwtService.longClaim(claims, "ver")).isEqualTo(4L);
+    assertThat(claims.get("sid")).isNull();
+    assertThat(claims.get("admin")).isNull();
+    assertThat(claims.get("email")).isNull();
   }
 
   @Test

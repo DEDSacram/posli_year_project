@@ -18,6 +18,9 @@ public class Dtos {
   public record AuthResponse(Long id, String token, String refreshToken) {}
   /** Token může chybět v těle — web ho posílá httpOnly cookie (viz AuthController). */
   public record RefreshRequest(@Size(max = 4096) String refreshToken) {}
+  public record ChangePasswordRequest(
+      @NotBlank @Size(max = 128) String currentPassword,
+      @NotBlank @Size(min = 8, max = 128) String newPassword) {}
 
   public record SellerInfoRequest(
       @Pattern(regexp = "private|trader") String sellerType,

@@ -73,6 +73,7 @@ public class SecurityConfig {
         .contentSecurityPolicy(csp -> csp.policyDirectives("default-src 'self'; img-src 'self' data:; script-src 'self'"))
         .referrerPolicy(r -> r.policy(org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER)))
       .authorizeHttpRequests(a -> a
+        .requestMatchers("/auth/change-password").authenticated()
         .requestMatchers("/health", "/actuator/health", "/actuator/info", "/auth/**", "/error").permitAll()
         .requestMatchers(HttpMethod.GET, "/listings/mine").authenticated()
         .requestMatchers(HttpMethod.GET, "/listings/search", "/listings/feed", "/listings/*", "/listings/*/rights-info",

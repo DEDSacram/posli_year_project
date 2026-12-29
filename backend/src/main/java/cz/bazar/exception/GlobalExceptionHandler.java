@@ -3,6 +3,8 @@ package cz.bazar.exception;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.redis.RedisConnectionFailureException;
+import org.springframework.data.redis.RedisSystemException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -66,6 +68,13 @@ public class GlobalExceptionHandler {
   public ResponseEntity<Map<String, String>> handleConflict(DataIntegrityViolationException ex) {
     return ResponseEntity.status(HttpStatus.CONFLICT)
         .body(Map.of("code", "CONFLICT", "messageCs", "Záznam již existuje."));
+  }
+
+  @ExceptionHandler({RedisConnectionFailureException.class, RedisSystemException.class})
+  public ResponseEntity<Map<String, String>> handleRedisUnavailable(RuntimeException ex) {
+    log.error("Redis není dostupný", ex);
+    return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+        .body(Map.of("code", "AUTH_UNAVAILABLE", "messageCs", "Ověření přihlášení je dočasně nedostupné."));
   }
 
   @ExceptionHandler(Exception.class)

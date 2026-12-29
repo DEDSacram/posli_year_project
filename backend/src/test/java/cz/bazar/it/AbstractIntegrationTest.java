@@ -13,6 +13,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 import org.springframework.core.io.ByteArrayResource;
@@ -36,10 +37,22 @@ import java.util.Map;
 public abstract class AbstractIntegrationTest {
 
   static final PostgreSQLContainer<?> DB;
+  /** Redis pro revocation klíče (blokace, změna hesla, logout). */
+  @SuppressWarnings("resource")
+  static final GenericContainer<?> REDIS;
   /** Dočasný KEK soubor pro IT testy (Vault v testech neběží — viz app.encryption.*). */
   static final java.nio.file.Path KEK_FILE;
 
   static {
+    REDIS = new GenericContainer<>(DockerImageName.parse("redis:7.4-alpine")).withExposedPorts(6379);
+    REDIS.start();
+    Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+      try {
+        REDIS.stop();
+      } catch (RuntimeException ignored) {
+        // kontejner umí být ukončen spolu s JVM
+      }
+    }));
     DB = new PostgreSQLContainer<>(
         // ParadeDB je PostgreSQL + extenze pg_search/cube/earthdistance, které produkce používá.
         // Připnutý digest = stejný build jako produkční compose (pgdata formát).
@@ -69,6 +82,8 @@ public abstract class AbstractIntegrationTest {
     r.add("spring.datasource.url", DB::getJdbcUrl);
     r.add("spring.datasource.username", DB::getUsername);
     r.add("spring.datasource.password", DB::getPassword);
+    r.add("spring.data.redis.host", REDIS::getHost);
+    r.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
     r.add("app.jwt.secret", () -> "it-secret-key-min-32-bytes-long-0123456789");
     r.add("app.admin-email", () -> "admin@bazar.cz");
     // Testy zakládají desítky účtů za sekundu — limity by je zastavily.

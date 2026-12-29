@@ -18,6 +18,13 @@ spring:
       hibernate:
         dialect: org.hibernate.dialect.PostgreSQLDialect
         format_sql: false
+  data:
+    redis:
+      host: ${SPRING_DATA_REDIS_HOST:localhost}
+      port: ${SPRING_DATA_REDIS_PORT:6379}
+      password: ${SPRING_DATA_REDIS_PASSWORD:}
+      timeout: ${SPRING_DATA_REDIS_TIMEOUT:2s}
+      connect-timeout: ${SPRING_DATA_REDIS_CONNECT_TIMEOUT:2s}
   liquibase:
     change-log: classpath:/db/changelog/db.changelog-master.xml
     enabled: true
@@ -39,8 +46,10 @@ management:
 app:
   jwt:
     secret: ${JWT_SECRET:}
-    access-minutes: 15
-    refresh-days: 30
+    access-minutes: ${JWT_ACCESS_MINUTES:15}
+    refresh-days: ${JWT_REFRESH_DAYS:30}
+    # TTL revokačních klíčů v Redisu = access-minutes + tato rezerva (clock skew, commit).
+    revocation-grace-seconds: ${JWT_REVOCATION_GRACE_SECONDS:30}
   # Envelope šifrování (DEK/KEK). KEK žije v HashiCorp Vault Transit — aplikace
   # smí jen encrypt/decrypt/rewrap konkrétního klíče (AppRole policy app-transit).
   encryption:
@@ -66,6 +75,7 @@ app:
     report: ${RATE_LIMIT_REPORT:10}
     reservation: ${RATE_LIMIT_RESERVATION:20}
     geo: ${RATE_LIMIT_GEO:60}
+    password: ${RATE_LIMIT_PASSWORD:5}
     window-ms: ${RATE_LIMIT_WINDOW_MS:60000}
   # Za důvěryhodnou reverzní proxy zapnuto přepíše remote adresu podle X-Forwarded-For.
   trusted-proxy: ${TRUSTED_PROXY:false}

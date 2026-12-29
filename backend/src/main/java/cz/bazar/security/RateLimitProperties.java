@@ -23,6 +23,8 @@ public class RateLimitProperties {
   private int reservation = 20;
   /** Geokódování (veřejné endpointy /geo) na IP. */
   private int geo = 60;
+  /** Pokusy o změnu hesla na uživatele (ověření současného hesla). */
+  private int password = 5;
   /** Okno v milisekundách (klouzavé). */
   private long windowMs = 60_000L;
 
@@ -42,4 +44,6 @@ public class RateLimitProperties {
   public void setWindowMs(long windowMs) { this.windowMs = windowMs; }
   public int getGeo() { return geo; }
   public void setGeo(int geo) { this.geo = geo; }
+  public int getPassword() { return password; }
+  public void setPassword(int password) { this.password = password; }
 }
