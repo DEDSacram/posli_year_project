@@ -106,11 +106,6 @@ class ListingCards(
             }
         }
         view.findViewById<TextView>(R.id.desc).text = J.str(item, "description")
-        view.findViewById<TextView>(R.id.meta).text = activity.getString(
-            R.string.card_meta_line,
-            J.str(item, "condition"),
-            Catalog.catLabel(activity, J.str(item, "category")),
-        )
         view.findViewById<TextView>(R.id.location).text =
             activity.getString(R.string.card_location, J.str(item, "city"))
 

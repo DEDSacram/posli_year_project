@@ -149,18 +149,10 @@
             android:ellipsize="end" />
 
         <TextView
-            android:id="@+id/meta"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:textSize="11sp"
-            android:textColor="@color/text_muted"
-            android:maxLines="2" />
-
-        <TextView
             android:id="@+id/location"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
             android:textSize="11sp"
             android:textColor="@color/text_muted"
             android:maxLines="1" />
