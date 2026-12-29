@@ -90,15 +90,19 @@ Plný popis viz kapitola [Nařízení a shoda s legislativou](#8-nařízení-a-s
 Leaflet, chytré doplňování formuláře a náhled před publikací.
 
 **Komunikace a rezervace** — rezervace jedním kliknutím, chat 1:1 navázaný na
-inzerát, nabídka vlastní ceny, upozornění na zlevnění uložených inzerátů.
+inzerát v reálném čase (WebSocket), strukturovaná nabídka vlastní ceny
+s přijetím prodejcem (změna ceny inzerátu + rezervace kupci), přiřazení
+rezervace vybranému zájemci, systémové zprávy „Dokončeno“ v chatu a upozornění
+na zlevnění uložených inzerátů.
 
-**Hodnocení** — hodnocení prodejce po dokončení obchodu („ověřený nákup“),
-veřejná odpověď prodejce, námitka proti neférovému hodnocení a odznaky
-odvozené z reálné historie obchodů.
+**Hodnocení** — oboustranné hodnocení po dokončení obchodu (kupující hodnotí
+prodejce, prodejce kupujícího), veřejná odpověď, námitka proti neférovému
+hodnocení a odznaky odvozené z reálné historie obchodů.
 
-**Administrace a legislativa** — moderační fronta, námitky, ověřování
-obchodníků, audit log, daňové výkazy DAC7 (CSV/XML), export a smazání dat
-(GDPR) a právo spotřebitele na odstoupení od smlouvy.
+**Administrace a legislativa** — moderační fronta s náhledem na nahlášený
+obsah včetně přepisu chatu, námitky, ověřování obchodníků, audit log, daňové
+výkazy DAC7 (CSV/XML), export a smazání dat (GDPR) a právo spotřebitele na
+odstoupení od smlouvy.
 
 ### Testy — stručně
 
@@ -546,7 +550,7 @@ na `(user_id, listing_id, new_price_czk)` pro nepřečtené záznamy.
 | POST | `/transactions/{id}/cancel` | Zrušení rezervace |
 | POST | `/transactions/{id}/withdraw` | Odstoupení spotřebitele od smlouvy |
 | GET | `/transactions/{id}/withdrawal-rights` | Lhůta a nárok na odstoupení |
-| POST | `/transactions/{id}/review` | Hodnocení `{rating: 1–5, text}` |
+| POST | `/transactions/{id}/review` | Hodnocení `{rating: 1–5, text}` — kupující hodnotí prodejce, prodejce kupujícího |
 
 Stavy: `reserved` → `completed` | `cancelled` | `withdrawn`.
 
@@ -554,9 +558,13 @@ Rezervace je **idempotentní** — opakovaný požadavek stejného kupce na stej
 inzerát vrátí existující rezervaci. Inzerát smí mít **nejvýše jednu aktivní
 rezervaci**: rezervace jiného kupce vrací `409 LISTING_RESERVED` (souběžné
 požadavky serializuje řádkový zámek inzerátu) a dokončit lze jen transakci
-aktivního inzerátu. Inzerát s aktivní rezervací nelze smazat; fotografie a nové
-konverzace v chatu jdou jen k aktivnímu inzerátu. Po odstoupení od smlouvy se
-inzerát vrací do nabídky (`active`), pokud kvůli němu neběží jiný dokončený obchod.
+aktivního inzerátu. Prodejce může rezervaci z chatu přiřadit vybranému kupci
+(`POST /chat/conversations/{id}/reserve`) nebo přijetím jeho cenové nabídky;
+případná rezervace jiného kupce se zruší. Inzerát zůstává `active` a v nabídce,
+jen nese příznak `reserved` / `reservedForMe`. Inzerát s aktivní rezervací nelze
+smazat; fotografie a nové konverzace v chatu jdou jen k aktivnímu inzerátu. Po
+odstoupení od smlouvy se inzerát vrací do nabídky (`active`), pokud kvůli němu
+neběží jiný dokončený obchod.
 
 #### `GET /transactions/overview`
 
@@ -564,7 +572,8 @@ inzerát vrací do nabídky (`active`), pokud kvůli němu neběží jiný dokon
 {
   "asSeller": { "reserved": 1, "completed": 12, "cancelled": 2, "withdrawn": 0,
                 "revenueCzk": 48000, "ratingAverage": 4.7, "ratingCount": 9 },
-  "asBuyer":  { "reserved": 0, "completed": 3, "cancelled": 1, "withdrawn": 1 }
+  "asBuyer":  { "reserved": 0, "completed": 3, "cancelled": 1, "withdrawn": 1,
+                "ratingAverage": 4.8, "ratingCount": 3 }
 }
 ```
 
@@ -586,10 +595,15 @@ konečného termínu.
 | POST | `/reviews/{id}/dispute` | Námitka prodejce proti hodnocení |
 | GET | `/reviews/disputes/mine` | Námitky podané přihlášeným |
 
-Hodnocit smí **jen kupující** a **jen dokončenou** transakci; jedna recenze na
-transakci (`transaction_id` je UNIQUE). Recenze má příznak `isVerifiedPurchase`.
+Hodnocení je **oboustranné** po dokončené transakci: kupující hodnotí prodejce
+(`revieweeRole=seller`), prodejce kupujícího (`revieweeRole=buyer`). Každý
+účastník může danou transakci ohodnotit nejvýše jednou. Recenze má příznak
+`isVerifiedPurchase`. `GET /users/{id}/rating` vrací průměr zvlášť pro roli
+prodejce (`sellerAverage`/`sellerCount`) i kupujícího
+(`buyerAverage`/`buyerCount`); `GET /users/{id}/reviews?role=seller|buyer`
+filtruje recenze podle hodnocené role (výchozí `seller`).
 
-Námitku smí podat **jen hodnocený prodejce**, nejvýše jednu otevřenou na
+Námitku smí podat **jen hodnocený uživatel**, nejvýše jednu otevřenou na
 recenzi (DB index). U veřejných recenzí se vrací `disputeStatus`
 (`null` / `open` / `upheld` / `rejected`).
 
@@ -599,13 +613,19 @@ recenzi (DB index). U veřejných recenzí se vrací `disputeStatus`
 |---|---|---|
 | POST | `/chat/conversations` | Konverzace k inzerátu (deduplikace) |
 | GET | `/chat/conversations` | Konverzace přihlášeného |
-| GET | `/chat/conversations/summary` | Souhrn konverzací s poslední zprávou, protistranou a názvem inzerátu (pro polling klienta) |
-| POST | `/chat/messages` | `{conversationId, bodyText}` — max 8 KB |
-| GET | `/chat/conversations/{id}/messages` | Zprávy (nejnovější první) |
+| GET | `/chat/conversations/summary` | Souhrn konverzací s poslední zprávou, protistranou a názvem inzerátu |
+| GET | `/chat/conversations/{id}` | Detail konverzace: protistrana, aktuální cena inzerátu, aktivní rezervace a poslední obchod |
+| POST | `/chat/messages` | `{conversationId, bodyText?, offerPriceCzk?}` — max 8 KB; s cenou vzniká strukturovaná nabídka |
+| GET | `/chat/conversations/{id}/messages` | Zprávy (nejnovější první), včetně `kind` (`user`/`offer`/`system`) a stavu nabídky |
+| POST | `/chat/conversations/{id}/offers/{messageId}/accept` | Prodejce přijme nabídku: změní cenu inzerátu na nabízenou a rezervuje ho kupci |
+| POST | `/chat/conversations/{id}/reserve` | Prodejce přiřadí rezervaci kupci z této konverzace (bez změny ceny) |
 | GET | `/chat/interest?listingId=` | Počet zájemců (veřejné) |
 
 Konverzace je jednoznačná pro dvojici `(buyer, seller, listing)` — UNIQUE
-v databázi, takže opakované „Mám zájem“ nevytvoří duplicity.
+v databázi. Změny chatu a upozornění se webovému klientovi doručují živě přes
+WebSocket `/ws` (autentizace první zprávou `{type:"auth", token}`; bez tokenu
+v URL). Polling `/chat/conversations/summary` zůstává jako fallback (a pro
+Android klienta).
 
 ### Moderace a geo
 
@@ -628,8 +648,9 @@ Celá skupina vyžaduje roli `ADMIN`.
 | Metoda | Cesta | Popis |
 |---|---|---|
 | GET | `/admin/moderation/queue?limit=50` | Otevřená hlášení (samotné čtení se audituje) |
+| GET | `/admin/moderation/reports/{id}` | Detail hlášení včetně nahlášeného obsahu (u chatu celý přepis zpráv i skryté konverzace; audituje se) |
 | POST | `/admin/moderation/{id}/approve` | Ponechat obsah |
-| POST | `/admin/moderation/{id}/remove` | Odstranit (inzerát → `removed`, recenze → skrytá) |
+| POST | `/admin/moderation/{id}/remove` | Odstranit (inzerát → `removed`, recenze → skrytá, chat → skrytý) |
 
 #### Námitky na hodnocení
 
@@ -747,6 +768,11 @@ registruje jednotlivé změny:
 | `V13__nullable_tax_profile` | Jádrová pole `seller_tax_profile` smí být dočasně prázdná (profil vzniká před vyplněním) |
 | `V14__conversation_hidden` | `conversations.hidden_at` — moderátorské skrytí konverzace |
 | `V15__price_decimal` | Ceny změněny z `INTEGER` na `NUMERIC(11,2)` (Kč s haléři) |
+| `V16__listing_dac7_index` | Index pro roční agregaci inzerátů (DAC7) |
+| `V17__image_variants` | Varianty fotek `thumb`/`medium` a rozměry |
+| `V18__auth_version` | Verze oprávnění pro okamžité zneplatnění tokenů |
+| `V19__chat_offers_system` | `messages.kind` (`user`/`offer`/`system`), `offer_price_czk`, `offer_status`, `offer_accepted_at` |
+| `V20__buyer_reviews` | `reviews.reviewee_role` (`seller`/`buyer`), UNIQUE `(transaction_id, reviewer_id)` místo jedné recenze na transakci |
 
 Přidání migrace: nový `V15__nazev.sql` + `changeSet` v masteru. Změny už
 nasazené migrace se upravovat nesmějí — `checksum` by rozdíl odhalil.
@@ -925,8 +951,8 @@ odvozené z obchodního pravidla, ne ze struktur kódu.
 ### Backend
 
 ```bash
-./backend/mvnw.sh test      # 188 unit testů (rychlé, bez kontejnerů)
-./backend/mvnw.sh verify    #  + 77 integračních testů (Testcontainers)
+./backend/mvnw.sh test      # 212 unit testů (rychlé, bez kontejnerů)
+./backend/mvnw.sh verify    #  + 97 integračních testů (Testcontainers)
 ```
 
 Skript `backend/mvnw.sh` spouští Maven v kontejneru (lokálně nemusí být
@@ -938,7 +964,7 @@ zvedne PostgreSQL.
 | `test` | `**/*Test.java` — unit testy (JUnit 5, Mockito, AssertJ) |
 | `verify` | navíc `**/*IT.java` — integrační testy přes HTTP |
 
-#### Unit testy (188)
+#### Unit testy (212)
 
 | Třída | Co ověřuje |
 |---|---|
@@ -965,7 +991,7 @@ zvedne PostgreSQL.
 | `ListingServiceTest` | Fotky: magické hlavičky, limit 10, rozměry z hlavičky, WebP→PNG strip |
 | `IntegrityRaceTest` | Závody unikátních indexů: favorita/recenze/konverzace bez generických 409 |
 
-#### Integrační testy (77)
+#### Integrační testy (97)
 
 Všechny běží proti skutečnému PostgreSQL v kontejneru (obraz ParadeDB, aby
 byly dostupné i `pg_search` a `earthdistance`) a celou aplikaci přes HTTP —
@@ -979,6 +1005,7 @@ tedy se projeví i chyby v serializaci, validaci a filtraci přístupu.
 | `ReviewDisputeIT` | Námitka → fronta → rozhodnutí, skrytí recenze, zákaz druhé námitky, oprávnění, dopad na odznaky |
 | `TraderVerificationIT` | Fronta dokladů, schválení a zamítnutí s poznámen, nemožnost rozhodnout dvakrát, nahrání dokladu vrátí „čeká“, zákaz ověřit neobchodníka, zákaz pro běžného uživatele |
 | `TransactionLifecycleIT` | Rezervace → dokončení → hodnocení, idempotence, jen kupující hodnotí, odstoupení práv a lhůt, přehled obchodů, filtrování rolí, spotřebitelská práva u inzerátu |
+| `MarketplaceFeaturesIT` | Přijetí nabídky změní cenu a rezervuje kupci (inzerát zůstává aktivní), přiřazení/zrušení rezervace vybranému kupci, oboustranné hodnocení a oddělené průměry, detail nahlášeného chatu pro administrátora |
 | `AdminGovernanceIT` | Audit log (včetně záznamu o vlastním čtení), filtrování podle akce, výpis uživatelů, blokace znemožní přihlášení, ochrana administrátora a sebe sama, souhrn a export DAC7 |
 
 Všechny IT třídy sdílejí jednu PostgreSQL pro celý JVM (kontejner se zvedá
@@ -1274,7 +1301,9 @@ formulář (fotky se neduplikují).
 že věc rezervujete. Prodejce tak hned ví, o co jde.
 
 Rezervace je **jeden klik** — když stisknete omylem dvakrát, nevzniknou dvě,
-vrátí se ta samá.
+vrátí se ta samá. Prodejce může rezervaci z chatu přiřadit jinému zájemci
+(tlačítko *Rezervovat tohoto kupujícího*); předchozí rezervace se zruší a
+inzerát zůstává aktivní v nabídce s odznakem „Rezervováno“.
 
 #### Komunikace
 
@@ -1289,10 +1318,13 @@ Na kartě inzerátu vidíte počet zájemců (🔥 n× má zájem).
 #### Dokončení obchodu
 
 Po předání potvrdí obchod **kupující i prodejce** v *Moje obchody*
-(tlačítko *Potvrdit předání* / *Potvrdit prodej*). Dokončený obchod otevírá
-možnost ohodnotit prodejce a — jde-li o nákup od obchodníka — právo odstoupení.
+(tlačítko *Potvrdit předání* / *Potvrdit prodej*). V chatu se objeví výrazný
+pruh i systémová zpráva **Dokončeno — prodáno za částku kupujícímu jméno**.
+Dokončený obchod otevírá oboustranné hodnocení a — jde-li o nákup od
+obchodníka — právo odstoupení.
 
-Když předání nevyjde, rezervaci můžete **zrušit**.
+Když předání nevyjde, rezervaci můžete **zrušit**. Chat se aktualizuje živě
+přes WebSocket (zprávy, nabídky, rezervace i oznámení o zlevnění).
 
 ---
 
@@ -1302,9 +1334,11 @@ Pokud vám cena nevyhovuje, v detailu inzerátu vyplňte pole **Vaše nabídka
 (Kč)** a stiskněte **Nabídnout cenu**. Otevře se chat s předvyplněnou
 zprávou, ve které je vaše částka i název věci.
 
-Nabídka je tedy **zpráva s konkrétní částkou** — odpověď, zda ji prodejce
-přijímá, dostanete v chatu. Rezervace vznikne až poté, když prodejce
-souhlasí a vy stisknete *Koupit nyní*.
+Nabídka je v chatu **strukturovaná karta s částkou**. Prodejce ji může
+tlačítkem **Přijmout nabídku** přijmout — potvrzovací dialog ho upozorní, že
+se **cena inzerátu změní na nabízenou částku** a inzerát bude rezervován
+tomuto kupujícímu (zůstává aktivní v nabídce). Prodejce může nabídku i
+odmítnout tím, že ji nepřijme; kupující může nabídnout cenu i přímo v chatu.
 
 > **Tip:** Nabídka mívá vyšší šanci než dotaz typu „Kolik byste chtěl?“.
 > Konkrétní částka je pro prodejce snazší posoudit.
@@ -1345,9 +1379,11 @@ tlačítko **⭐ Ohodnotit prodejce**. Hodnocení je od **1 do 5 hvězd** plus t
 
 Důležité vlastnosti:
 
-- **ověřený nákup** — hodnocení dostanou jen kupující dokončené transakce,
-- **jedna recenze na obchod** — nelze přepsat,
-- hodnocení je **veřejné** a započítává se do průměru prodejce.
+- **ověřený nákup** — hodnotit mohou jen účastníci dokončené transakce,
+- **oboustranné hodnocení** — kupující hodnotí prodejce a prodejce kupujícího
+  (každý nejvýše jednou za obchod); u kupujícího se hodnocení zobrazí v jeho
+  profilu a prodejce ho vidí v chatu při rozhodování, komu rezervovat,
+- hodnocení je **veřejné** a počítá se zvlášť do průměru prodejce a kupujícího.
 
 #### Odpověď prodejce
 
@@ -1482,8 +1518,10 @@ Má šest sekcí:
 
 Hlášení uživatelů na inzeráty, recenze a chaty. Důvěryhodné hlásiče
 (administrátor a uživatelé s nejméně třemi potvrzenými hlášeními) jsou
-nahoře. U každého hlášení: **Ponechat** nebo **Odstranit** (inzerát zmizí
-z nabídky, recenze se skryje).
+nahoře. U každého hlášení jde **Zobrazit obsah** (u chatu celý přepis zpráv
+i skryté konverzace, u inzerátu/recenze jejich obsah) a rozhodnout
+**Ponechat** nebo **Odstranit** (inzerát zmizí z nabídky, recenze se skryje,
+chat se skryje účastníkům).
 
 #### Námitky na hodnocení
 
