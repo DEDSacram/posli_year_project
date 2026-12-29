@@ -7,7 +7,7 @@ export default defineConfig(({ mode }) => {
   // Dev/preview proxy: web volá /api na vlastním originu (jako produkční nginx),
   // Vite přeposílá na backend. Cíl lze přepsat VITE_API_URL v frontend/.env.
   const apiTarget = env.VITE_API_URL || "http://localhost:8081";
-  const proxy = { "/api": { target: apiTarget, changeOrigin: true } };
+  const proxy = { "/api": { target: apiTarget, changeOrigin: true, ws: true } };
   return {
     plugins: [react()],
     server: { host: "0.0.0.0", port: 5173, proxy },

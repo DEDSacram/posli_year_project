@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactElement } from "react";
+import { useEffect, useRef, useState, type ReactElement } from "react";
 import { useFocusTrap } from "./useFocusTrap";
 import { Link } from "react-router-dom";
 import { fmtPrice } from "../api";
@@ -8,38 +8,50 @@ import { useFav } from "./favs";
 import ListingImage from "./ListingImage";
 import { SellerRating } from "./widgets";
 import { listingStatusLabel } from "./options";
+import { FavoriteStar } from "./FavoriteButton";
 
 interface QuickViewProps {
   item: Listing;
   onClose: () => void;
   onBuy: (item: Listing) => void;
-  onContact: (item: Listing) => void;
 }
 
-/** Rychlý náhled inzerátu bez odchodu z feedu: fotka, cena, prodejce, akce. */
+/** Rychlý náhled inzerátu bez odchodu z feedu: galerie se šipkami, cena, akce. */
 export default function QuickView({
-  item, onClose, onBuy, onContact,
+  item, onClose, onBuy,
 }: QuickViewProps): ReactElement {
   const { user } = useAuth();
   const [fav, flip] = useFav(item.id);
   const images = item.images ?? [];
+  const [active, setActive] = useState(0);
   const dialogRef = useRef<HTMLDivElement>(null);
   useFocusTrap(true, dialogRef);
   const isOwner = !!user && user.id === item.sellerId;
   const isActive = item.status === "active";
   const canBuy = isActive && !isOwner;
+  const current = images[active] ?? images[0];
 
   useEffect(() => {
-    const close = (e: KeyboardEvent) => {
+    setActive(0);
+  }, [item.id]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
+      if (e.key === "ArrowRight" && images.length > 1) {
+        setActive((a) => (a + 1) % images.length);
+      }
+      if (e.key === "ArrowLeft" && images.length > 1) {
+        setActive((a) => (a - 1 + images.length) % images.length);
+      }
     };
-    document.addEventListener("keydown", close);
+    document.addEventListener("keydown", onKey);
     document.body.style.overflow = "hidden";
     return () => {
-      document.removeEventListener("keydown", close);
+      document.removeEventListener("keydown", onKey);
       document.body.style.overflow = "";
     };
-  }, [onClose]);
+  }, [onClose, images.length]);
 
   return (
     <div
@@ -55,21 +67,49 @@ export default function QuickView({
           data-autofocus
           onClick={onClose}
           aria-label="Zavřít náhled"
-          className="absolute top-3 right-3 w-8 h-8 rounded-full bg-black/50 hover:bg-brand text-white font-bold"
+          className="absolute top-3 right-3 z-20 w-8 h-8 rounded-full bg-black/50 hover:bg-brand text-white font-bold"
         >
           ✕
         </button>
-        <div className="rounded-lg overflow-hidden bg-gray-100 aspect-[4/3] mb-3">
+        <div className="relative rounded-lg overflow-hidden bg-gray-100 aspect-[4/3] mb-3">
           {images.length ? (
             <ListingImage
               listingId={item.id}
-              image={images[0]}
+              image={current}
               variant="medium"
               alt={item.title}
               className="w-full h-full object-cover"
             />
           ) : (
             <div className="w-full h-full flex items-center justify-center text-gray-400">Bez fotky</div>
+          )}
+          {images.length > 1 && (
+            <>
+              <button
+                type="button"
+                onClick={() => setActive((a) => (a - 1 + images.length) % images.length)}
+                aria-label="Předchozí fotka"
+                className="absolute left-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 hover:bg-white text-navydeep text-2xl leading-none font-bold shadow flex items-center justify-center"
+              >
+                ‹
+              </button>
+              <button
+                type="button"
+                onClick={() => setActive((a) => (a + 1) % images.length)}
+                aria-label="Další fotka"
+                className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 hover:bg-white text-navydeep text-2xl leading-none font-bold shadow flex items-center justify-center"
+              >
+                ›
+              </button>
+              <span className="absolute bottom-2 right-2 rounded bg-black/60 text-white text-xs px-2 py-0.5">
+                {active + 1} / {images.length}
+              </span>
+            </>
+          )}
+          {isActive && item.reserved && (
+            <span className="absolute bottom-2 left-2 rounded bg-navydeep/90 text-white text-xs font-semibold px-2 py-0.5">
+              {item.reservedForMe ? "Rezervováno pro vás" : "Rezervováno"}
+            </span>
           )}
         </div>
         <h3 className="text-xl font-bold leading-snug pr-8 [overflow-wrap:anywhere]">{item.title}</h3>
@@ -89,25 +129,12 @@ export default function QuickView({
                   onClick={() => onBuy(item)}
                   className="flex-1 min-w-0 inline-flex items-center justify-center text-center leading-tight min-h-10 px-2 bg-brand hover:bg-branddark text-white rounded font-semibold text-sm"
                 >
-                  Koupit nyní
+                  {item.reservedForMe ? "Rezervováno pro vás" : "Koupit nyní"}
                 </button>
-                <button
-                  onClick={() => void flip()}
-                  className="flex-1 min-w-0 inline-flex items-center justify-center text-center leading-tight min-h-10 px-2 bg-btngray hover:bg-btngraydark text-gray-900 rounded font-medium text-sm"
-                >
-                  {fav ? "✓ V oblíbených" : "Přidat do oblíbených"}
-                </button>
-              </div>
-              <div className="flex gap-2 items-stretch">
-                <button
-                  onClick={() => onContact(item)}
-                  className="flex-1 min-w-0 inline-flex items-center justify-center text-center leading-tight min-h-10 px-2 border border-navy text-navy rounded font-semibold text-sm hover:bg-navy hover:text-white"
-                >
-                  💬 Mám zájem
-                </button>
+                <FavoriteStar active={fav} onToggle={() => void flip()} className="rounded-lg shadow-sm" />
                 <Link
                   to={`/inzerat/${item.id}`}
-                  className="flex-1 min-w-0 inline-flex items-center justify-center text-center leading-tight min-h-10 px-2 border border-gray-300 rounded font-semibold text-sm hover:bg-gray-100"
+                  className="flex-1 min-w-0 inline-flex items-center justify-center text-center leading-tight min-h-10 px-2 border border-navy text-navy rounded font-semibold text-sm hover:bg-navy hover:text-white"
                 >
                   Otevřít detail →
                 </Link>
@@ -129,19 +156,14 @@ export default function QuickView({
                     Upravit inzerát
                   </Link>
                 )}
-                <button
-                  onClick={() => void flip()}
-                  className={`${isOwner && isActive ? "" : "flex-1"} min-w-0 inline-flex items-center justify-center text-center leading-tight min-h-10 px-2 bg-btngray hover:bg-btngraydark text-gray-900 rounded font-medium text-sm`}
+                <FavoriteStar active={fav} onToggle={() => void flip()} className="rounded-lg shadow-sm" />
+                <Link
+                  to={`/inzerat/${item.id}`}
+                  className="flex-1 min-w-0 inline-flex items-center justify-center text-center leading-tight min-h-10 px-2 border border-gray-300 rounded font-semibold text-sm hover:bg-gray-100"
                 >
-                  {fav ? "✓ V oblíbených" : "Přidat do oblíbených"}
-                </button>
+                  Otevřít detail →
+                </Link>
               </div>
-              <Link
-                to={`/inzerat/${item.id}`}
-                className="w-full inline-flex items-center justify-center text-center leading-tight min-h-10 px-2 border border-gray-300 rounded font-semibold text-sm hover:bg-gray-100"
-              >
-                Otevřít detail →
-              </Link>
             </>
           )}
         </div>

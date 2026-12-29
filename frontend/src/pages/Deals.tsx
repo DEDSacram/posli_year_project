@@ -127,7 +127,7 @@ export default function Deals(): ReactElement {
     }
     await act(() => api.reviewTransaction(id, reviewStars, reviewText.trim()), "Recenze odeslána.");
     const tx = items.find((t) => t.id === id);
-    if (tx) bustUserCaches(tx.sellerId);
+    if (tx) bustUserCaches(tx.role === "buyer" ? tx.sellerId : tx.buyerId);
     setReviewFor(null);
     setReviewText("");
     setReviewStars(5);
@@ -156,16 +156,21 @@ export default function Deals(): ReactElement {
       <ErrorBox message={err} />
 
       {overview && (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
           <Stat
             label="Prodeje (dokončeno)"
             value={String(seller?.completed ?? 0)}
             hint={`obrat ${fmtPrice(seller?.revenueCzk ?? 0)}`}
           />
           <Stat
-            label="Získané hodnocení"
+            label="Hodnocení prodejce"
             value={seller?.ratingCount ? `${seller.ratingAverage.toFixed(1)} ★` : "—"}
             hint={seller?.ratingCount ? `${seller.ratingCount}× hodnocení` : "zatím bez hodnocení"}
+          />
+          <Stat
+            label="Hodnocení kupujícího"
+            value={buyer?.ratingCount ? `${buyer.ratingAverage.toFixed(1)} ★` : "—"}
+            hint={buyer?.ratingCount ? `${buyer.ratingCount}× hodnocení` : "zatím bez hodnocení"}
           />
           <Stat label="Čeká na dokončení" value={String(seller?.reserved ?? 0)} hint="rezervace v prodeji" />
           <Stat label="Nákupy" value={String(buyer?.completed ?? 0)} hint={`${buyer?.reserved ?? 0} v rezervaci`} />
@@ -272,17 +277,17 @@ export default function Deals(): ReactElement {
                 </>
               )}
 
-              {t.role === "buyer" && t.status === "completed" && !t.hasReview && (
+              {t.status === "completed" && !(t.hasMyReview ?? t.hasReview) && (
                 <button
                   onClick={() => setReviewFor(reviewFor === t.id ? null : t.id)}
                   className="border border-navy text-navy rounded px-3 py-1.5 text-sm font-semibold hover:bg-navy hover:text-white"
                 >
-                  ⭐ Ohodnotit prodejce
+                  {t.role === "buyer" ? "⭐ Ohodnotit prodejce" : "⭐ Ohodnotit kupujícího"}
                 </button>
               )}
 
-              {t.hasReview && (
-                <span className="text-xs text-green-700 self-center">✓ obchod ohodnocen</span>
+              {(t.hasMyReview ?? t.hasReview) && (
+                <span className="text-xs text-green-700 self-center">✓ váš obchod je ohodnocen</span>
               )}
 
               {right?.eligible && (
@@ -302,7 +307,9 @@ export default function Deals(): ReactElement {
 
             {reviewFor === t.id && (
               <div className="border border-gray-200 rounded-lg p-3 bg-gray-50 flex flex-col gap-2">
-                <p className="text-sm font-semibold">Ohodnotit prodejce</p>
+                <p className="text-sm font-semibold">
+                  {t.role === "buyer" ? "Ohodnotit prodejce" : "Ohodnotit kupujícího"}
+                </p>
                 <div className="flex gap-1">
                   {[1, 2, 3, 4, 5].map((n) => (
                     <button
@@ -321,7 +328,9 @@ export default function Deals(): ReactElement {
                   onChange={(e) => setReviewText(e.target.value)}
                   rows={3}
                   maxLength={2000}
-                  placeholder="Jaký byl obchod? (rychlost, férovost, stav zboží)"
+                  placeholder={t.role === "buyer"
+                    ? "Jaký byl obchod? (rychlost, férovost, stav zboží)"
+                    : "Jaký byl kupující? (komunikace, předání, spolehlivost)"}
                   className="w-full border border-gray-300 rounded px-3 py-2 text-sm"
                 />
                 <div className="flex gap-2">

@@ -8,7 +8,8 @@ import {
 import { useAuth } from "../auth";
 import { ConfirmDialog } from "../components/Dialogs";
 import type {
-  AdminUser, AuditEntry, Dac7Summary, Dispute, ModerationReport, PendingVerification,
+  AdminUser, AuditEntry, Dac7Summary, Dispute, ModerationChatTarget, ModerationListingTarget,
+  ModerationReport, ModerationReportDetail, ModerationReviewTarget, PendingVerification,
 } from "../types";
 
 type Section = "moderation" | "disputes" | "verifications" | "users" | "audit" | "dac7";
@@ -46,6 +47,79 @@ function Empty({ children }: { children: ReactNode }): ReactElement {
   return <p className="text-sm text-gray-500">{children}</p>;
 }
 
+function ChatTargetDetail({ target }: { target: ModerationChatTarget }): ReactElement {
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-sm">
+        <strong>Chat #{target.id}</strong> k inzerátu{" "}
+        <em>{target.listingTitle || `#${target.listingId}`}</em> · kupující{" "}
+        <strong>{target.buyerName || `#${target.buyerId}`}</strong> · prodejce{" "}
+        <strong>{target.sellerName || `#${target.sellerId}`}</strong>
+        {target.hiddenAt && (
+          <span className="ml-2 text-xs font-semibold text-brand">· skryto {fmtDate(target.hiddenAt)}</span>
+        )}
+      </p>
+      <div className="max-h-80 overflow-y-auto rounded border border-gray-200 bg-white p-3 flex flex-col gap-2">
+        {!target.messages.length && <p className="text-sm text-gray-500">Konverzace nemá žádné zprávy.</p>}
+        {target.messages.map((m) => (
+          m.kind === "system" ? (
+            <p key={m.id} className="self-center text-xs text-gray-500 bg-gray-50 border border-gray-200 rounded-full px-3 py-1 text-center">
+              {m.bodyText}
+            </p>
+          ) : (
+            <div key={m.id} className="text-sm">
+              <p className="text-xs text-gray-500">
+                <strong>{m.senderName || `#${m.senderId}`}</strong> · {fmtDate(m.sentAt)}
+                {m.kind === "offer" && (
+                  <span className="ml-1 text-amber-700">
+                    · nabídka {m.offerPriceCzk != null ? fmtPrice(m.offerPriceCzk) : ""}
+                    {m.offerStatus ? ` (${{ pending: "čeká", accepted: "přijato", rejected: "zamítnuto" }[m.offerStatus] ?? m.offerStatus})` : ""}
+                  </span>
+                )}
+              </p>
+              <p className="[overflow-wrap:anywhere] text-gray-800">{m.bodyText}</p>
+            </div>
+          )
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ListingTargetDetail({ target }: { target: ModerationListingTarget }): ReactElement {
+  return (
+    <div className="text-sm flex flex-col gap-1">
+      <p>
+        <strong>{target.title}</strong> · {fmtPrice(target.priceCzk)} · {target.status} ·{" "}
+        {target.sellerName || `#${target.sellerId}`} · {fmtDate(target.createdAt)}
+      </p>
+      <p className="text-xs text-gray-500">
+        {target.category} · {target.condition} · {target.city}
+      </p>
+      <p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-gray-800">{target.description}</p>
+    </div>
+  );
+}
+
+function ReviewTargetDetail({ target }: { target: ModerationReviewTarget }): ReactElement {
+  return (
+    <div className="text-sm flex flex-col gap-1">
+      <p>
+        <strong>Recenze #{target.id}</strong> · {target.rating} ★ ·{" "}
+        {target.reviewerName || `#${target.reviewerId}`} → {target.revieweeName || `#${target.revieweeId}`}{" "}
+        (jako {target.revieweeRole === "buyer" ? "kupující" : "prodejce"}) · {target.moderationStatus}
+      </p>
+      <p className="text-xs text-gray-500">
+        Inzerát: {target.listingTitle || `#${target.listingId}`} · {fmtDate(target.createdAt)}
+      </p>
+      <p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-gray-800">{target.text}</p>
+      {target.responseText && (
+        <p className="text-xs text-gray-600">Odpověď: {target.responseText}</p>
+      )}
+    </div>
+  );
+}
+
 /** Administrace: moderace, námitky, ověření obchodníků, uživatelé, audit a daňové výkazy. */
 export default function Admin({ section }: { section?: Section }): ReactElement {
   const { user, isAdmin } = useAuth();
@@ -64,6 +138,10 @@ export default function Admin({ section }: { section?: Section }): ReactElement 
   const [error, setError] = useState("");
   const [blockTarget, setBlockTarget] = useState<AdminUser | null>(null);
   const [blockReason, setBlockReason] = useState("");
+  const [detailId, setDetailId] = useState<number | null>(null);
+  const [detail, setDetail] = useState<ModerationReportDetail | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState("");
 
   const moderationRef = useRef<HTMLDivElement>(null);
   const disputesRef = useRef<HTMLDivElement>(null);
@@ -129,8 +207,29 @@ export default function Admin({ section }: { section?: Section }): ReactElement 
     try {
       await fn();
       await loadAll();
+      setDetailId(null);
+      setDetail(null);
     } catch (e) {
       setError((e as ApiError).message);
+    }
+  };
+
+  const toggleDetail = async (id: number) => {
+    if (detailId === id) {
+      setDetailId(null);
+      setDetail(null);
+      return;
+    }
+    setDetailId(id);
+    setDetail(null);
+    setDetailError("");
+    setDetailLoading(true);
+    try {
+      setDetail(await api.adminReportDetail(id));
+    } catch (e) {
+      setDetailError((e as ApiError).message);
+    } finally {
+      setDetailLoading(false);
     }
   };
 
@@ -203,29 +302,60 @@ export default function Admin({ section }: { section?: Section }): ReactElement 
       <Panel title="Moderační fronta" innerRef={moderationRef}>
         {!queue.length && <Empty>Fronta je prázdná.</Empty>}
         {queue.map((r) => (
-          <div
-            key={r.id}
-            className="flex flex-wrap items-center justify-between gap-2 py-2 border-b border-gray-100 text-sm"
-          >
-            <span className="min-w-0 [overflow-wrap:anywhere]">
-              #{r.id} · {r.targetType}:{r.targetId} · {ellipsis(r.reason, 70)}{" "}
-              {r.trustedFlagger && <strong className="text-brand">(důvěryhodný hlásič)</strong>}
-              <span className="text-gray-400"> · {fmtDate(r.createdAt)}</span>
-            </span>
-            <span className="flex flex-wrap gap-2 shrink-0">
-              <button
-                onClick={() => void decide(r.id, "approve")}
-                className="border border-navy text-navy rounded px-3 py-1 text-sm"
-              >
-                Ponechat
-              </button>
-              <button
-                onClick={() => void decide(r.id, "remove")}
-                className="bg-brand text-white rounded px-3 py-1 text-sm"
-              >
-                Odstranit
-              </button>
-            </span>
+          <div key={r.id} className="py-2 border-b border-gray-100 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="min-w-0 [overflow-wrap:anywhere]">
+                #{r.id} · {r.targetType}:{r.targetId} · {ellipsis(r.reason, 70)}{" "}
+                {r.trustedFlagger && <strong className="text-brand">(důvěryhodný hlásič)</strong>}
+                <span className="text-gray-400"> · {fmtDate(r.createdAt)}</span>
+              </span>
+              <span className="flex flex-wrap gap-2 shrink-0">
+                <button
+                  onClick={() => void toggleDetail(r.id)}
+                  className="border border-gray-300 text-gray-700 rounded px-3 py-1 text-sm hover:border-navy hover:text-navy"
+                >
+                  {detailId === r.id ? "Skrýt obsah" : "Zobrazit obsah"}
+                </button>
+                <button
+                  onClick={() => void decide(r.id, "approve")}
+                  className="border border-navy text-navy rounded px-3 py-1 text-sm"
+                >
+                  Ponechat
+                </button>
+                <button
+                  onClick={() => void decide(r.id, "remove")}
+                  className="bg-brand text-white rounded px-3 py-1 text-sm"
+                >
+                  Odstranit
+                </button>
+              </span>
+            </div>
+            {detailId === r.id && (
+              <div className="mt-3 rounded-lg border border-gray-200 bg-gray-50 p-3">
+                {detailLoading && <p className="text-sm text-gray-500">Načítám obsah hlášení…</p>}
+                {detailError && <p className="text-sm text-brand">{detailError}</p>}
+                {detail && !detailLoading && (
+                  <div className="flex flex-col gap-2">
+                    <p className="text-xs text-gray-600">
+                      Hlásil: <strong>{detail.reporterName || `#${detail.report.reporterId}`}</strong>
+                      {" · "}Důvod: <span className="[overflow-wrap:anywhere]">{detail.report.reason}</span>
+                    </p>
+                    {!detail.target && (
+                      <p className="text-sm text-gray-500">Cílový obsah už neexistuje.</p>
+                    )}
+                    {detail.report.targetType === "chat" && detail.target && (
+                      <ChatTargetDetail target={detail.target as ModerationChatTarget} />
+                    )}
+                    {detail.report.targetType === "listing" && detail.target && (
+                      <ListingTargetDetail target={detail.target as ModerationListingTarget} />
+                    )}
+                    {detail.report.targetType === "review" && detail.target && (
+                      <ReviewTargetDetail target={detail.target as ModerationReviewTarget} />
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         ))}
       </Panel>

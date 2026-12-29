@@ -7,7 +7,7 @@ import { useAlerts } from "../alerts";
 import type { Listing } from "../types";
 import ListingCard from "../components/ListingCard";
 import { isLoggedIn, useFavIds } from "../components/favs";
-import { useBuy, useContact, useQuickView } from "../components/listingActions";
+import { useBuy, useQuickView } from "../components/listingActions";
 
 /**
  * Uložené inzeráty. Přihlášený uživatel je má v profilu (vidí je na každém
@@ -22,8 +22,7 @@ export default function Favorites(): ReactElement {
   const [missing, setMissing] = useState<number[]>([]);
   const [loading, setLoading] = useState(true);
   const buy = useBuy();
-  const contact = useContact();
-  const [setQuick, quickView] = useQuickView(contact);
+  const [setQuick, quickView] = useQuickView();
 
   useEffect(() => {
     let live = true;
@@ -147,7 +146,6 @@ export default function Favorites(): ReactElement {
             <ListingCard
               item={it}
               onBuy={(i) => void buy(i)}
-              onContact={(i) => void contact(i)}
               onQuick={setQuick}
             />
           </div>

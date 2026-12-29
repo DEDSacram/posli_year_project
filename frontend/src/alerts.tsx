@@ -3,6 +3,7 @@ import {
   type ReactNode,
 } from "react";
 import { api, fmtPrice } from "./api";
+import { useRealtime } from "./realtime";
 import type { ConversationSummary, Notification } from "./types";
 
 /** Nepřečtená upozornění (zlevnění uložených inzerátů) a nepřečtené chaty. */
@@ -81,6 +82,7 @@ export function AlertsProvider({
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [chatAlerts, setChatAlerts] = useState<Alert[]>([]);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const { connected: realtimeConnected, subscribe } = useRealtime();
 
   const loadNotifications = useCallback(async () => {
     const page = await api.notifications();
@@ -114,11 +116,29 @@ export function AlertsProvider({
   useEffect(() => {
     void refresh();
     if (timer.current) clearInterval(timer.current);
-    if (user) timer.current = setInterval(() => void refresh(), 20_000);
+    // Když je WebSocket připojený, události chodí živě; polling je jen záložní.
+    if (user && !realtimeConnected) {
+      timer.current = setInterval(() => void refresh(), 20_000);
+    }
     return () => {
       if (timer.current) clearInterval(timer.current);
     };
-  }, [user, refresh]);
+  }, [user, refresh, realtimeConnected]);
+
+  // Živé události ze serveru: nové upozornění / zpráva v chatu.
+  useEffect(() => {
+    return subscribe((event) => {
+      if (event.type === "notification") {
+        const incoming = event.notification;
+        setNotifications((prev) => {
+          if (prev.some((n) => n.id === incoming.id)) return prev;
+          return [incoming, ...prev];
+        });
+      } else if (event.type === "chat_message" || event.type === "conversation_changed") {
+        void loadChat().catch(() => undefined);
+      }
+    });
+  }, [subscribe, loadChat]);
 
   const markNotificationRead = useCallback(
     async (id: number) => {

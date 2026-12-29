@@ -3,36 +3,42 @@ import { Link, useParams } from "react-router-dom";
 import { api, fmtDateDay } from "../api";
 import { toast, toastError } from "../components/toast";
 import { useAuth } from "../auth";
-import type { Review, UserProfile } from "../types";
+import type { Rating, Review, UserProfile } from "../types";
 import {
-  SellerBadges, SellerRating, VerifiedReview,
+  SellerBadges, Stars, VerifiedReview,
 } from "../components/widgets";
 
-/** Veřejný profil prodejce: odznaky, hodnocení, recenze a možnost odpovědi či námitky. */
+/** Veřejný profil: hodnocení jako prodejce i kupující, odznaky, recenze, odpověď/námitka. */
 export default function Profile(): ReactElement {
   const { id } = useParams();
   const { user } = useAuth();
-  const sellerId = Number(id);
+  const profileId = Number(id);
   const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [reviews, setReviews] = useState<Review[]>([]);
+  const [rating, setRating] = useState<Rating | null>(null);
+  const [sellerReviews, setSellerReviews] = useState<Review[]>([]);
+  const [buyerReviews, setBuyerReviews] = useState<Review[]>([]);
   const [responseDrafts, setResponseDrafts] = useState<Record<number, string>>({});
   const [disputeFor, setDisputeFor] = useState<number | null>(null);
   const [disputeReason, setDisputeReason] = useState("");
 
   const load = useCallback(async () => {
     try {
-      const p = await api.profile(sellerId);
-      setProfile(p);
+      setProfile(await api.profile(profileId));
     } catch {
       setProfile(null);
     }
     try {
-      const rev = await api.reviewsOfUser(sellerId);
-      setReviews(rev.data ?? []);
+      setRating(await api.rating(profileId));
     } catch {
-      setReviews([]);
+      setRating(null);
     }
-  }, [sellerId]);
+    const [seller, buyer] = await Promise.all([
+      api.reviewsOfUser(profileId, "seller").catch(() => ({ data: [] as Review[], nextCursor: null })),
+      api.reviewsOfUser(profileId, "buyer").catch(() => ({ data: [] as Review[], nextCursor: null })),
+    ]);
+    setSellerReviews(seller.data ?? []);
+    setBuyerReviews(buyer.data ?? []);
+  }, [profileId]);
 
   useEffect(() => {
     void load();
@@ -62,95 +68,135 @@ export default function Profile(): ReactElement {
     }
   };
 
+  const renderReview = (r: Review): ReactElement => (
+    <div key={r.id}>
+      <VerifiedReview review={r} />
+
+      {user && user.id === r.revieweeId && !r.responseText && (
+        <div className="flex gap-2 mt-2 ml-4">
+          <input
+            value={responseDrafts[r.id] ?? ""}
+            onChange={(e) => setResponseDrafts((d) => ({ ...d, [r.id]: e.target.value }))}
+            placeholder="Vaše odpověď (1×)…"
+            className="flex-1 border border-gray-300 rounded px-3 py-1.5 text-sm"
+          />
+          <button
+            onClick={() => {
+              void api
+                .respondToReview(r.id, (responseDrafts[r.id] ?? "").trim())
+                .then(load)
+                .catch((e: Error) => toastError(e));
+            }}
+            className="border border-navy text-navy rounded px-3 py-1.5 text-sm font-semibold hover:bg-navy hover:text-white"
+          >
+            Odpovědět
+          </button>
+        </div>
+      )}
+
+      {user && user.id === r.revieweeId && r.disputeStatus !== "open" && (
+        <div className="ml-4 mt-2">
+          <button
+            onClick={() => setDisputeFor(disputeFor === r.id ? null : r.id)}
+            className="text-xs text-gray-500 hover:text-brand font-medium"
+          >
+            ⚖️ Ohradit se proti tomuto hodnocení
+          </button>
+          {disputeFor === r.id && (
+            <div className="mt-2 border border-gray-200 rounded-lg p-3 bg-gray-50 flex flex-col gap-2">
+              <p className="text-xs text-gray-600">
+                Námitku posoudí administrátor. Po jejím potvrzení se recenze odstraní a nepočítá
+                se do hodnocení.
+              </p>
+              <textarea
+                value={disputeReason}
+                onChange={(e) => setDisputeReason(e.target.value)}
+                rows={3}
+                maxLength={1000}
+                placeholder="Proč považujete hodnocení za nespravedlivé? (min. 10 znaků)"
+                className="w-full border border-gray-300 rounded px-3 py-2 text-sm"
+              />
+              <button
+                onClick={() => void sendDispute(r.id)}
+                className="self-start bg-navy hover:bg-navydeep text-white rounded px-4 py-1.5 text-sm font-semibold"
+              >
+                Podat námitku
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {r.disputeStatus === "upheld" && (
+        <p className="text-xs text-gray-400 ml-4 mt-1">
+          Námitka byla potvrzena — {fmtDateDay(r.createdAt)}
+        </p>
+      )}
+    </div>
+  );
+
+  const sellerAvg = rating?.sellerAverage ?? rating?.average ?? 0;
+  const sellerCount = rating?.sellerCount ?? rating?.count ?? 0;
+  const buyerAvg = rating?.buyerAverage ?? 0;
+  const buyerCount = rating?.buyerCount ?? 0;
+
   return (
     <div className="container mx-auto px-4 py-10 max-w-3xl">
       <h1 className="text-3xl font-bold text-navydeep">{profile.displayName}</h1>
 
       <div className="mt-2 flex items-center gap-3 flex-wrap">
-        <SellerRating userId={sellerId} showCount />
-        <SellerBadges userId={sellerId} />
+        <SellerBadges userId={profileId} />
+      </div>
+
+      <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="rounded-lg border border-gray-200 bg-white px-4 py-3">
+          <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Hodnocení jako prodejce</p>
+          {sellerCount > 0 ? (
+            <p className="mt-1 flex items-center gap-2 text-sm">
+              <Stars rating={sellerAvg} />
+              <span className="font-semibold text-navydeep">{sellerAvg.toFixed(1)}</span>
+              <span className="text-gray-500">({sellerCount}×)</span>
+            </p>
+          ) : (
+            <p className="mt-1 text-sm text-gray-500">Zatím bez hodnocení prodeje.</p>
+          )}
+        </div>
+        <div className="rounded-lg border border-gray-200 bg-white px-4 py-3">
+          <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Hodnocení jako kupující</p>
+          {buyerCount > 0 ? (
+            <p className="mt-1 flex items-center gap-2 text-sm">
+              <Stars rating={buyerAvg} />
+              <span className="font-semibold text-navydeep">{buyerAvg.toFixed(1)}</span>
+              <span className="text-gray-500">({buyerCount}×)</span>
+            </p>
+          ) : (
+            <p className="mt-1 text-sm text-gray-500">Zatím bez hodnocení nákupu.</p>
+          )}
+        </div>
       </div>
 
       <p className="text-xs text-gray-500 mt-2">
         Na bazaru od {fmtDateDay(profile.createdAt)}
       </p>
 
-      <h2 className="text-xl font-bold text-navydeep mt-8 mb-3">Recenze</h2>
+      <h2 className="text-xl font-bold text-navydeep mt-8 mb-3">Recenze jako prodejce</h2>
       <div className="flex flex-col gap-3">
-        {reviews.map((r) => (
-          <div key={r.id}>
-            <VerifiedReview review={r} />
-
-            {user && user.id === r.revieweeId && !r.responseText && (
-              <div className="flex gap-2 mt-2 ml-4">
-                <input
-                  value={responseDrafts[r.id] ?? ""}
-                  onChange={(e) => setResponseDrafts((d) => ({ ...d, [r.id]: e.target.value }))}
-                  placeholder="Vaše odpověď (1×)…"
-                  className="flex-1 border border-gray-300 rounded px-3 py-1.5 text-sm"
-                />
-                <button
-                  onClick={() => {
-                    void api
-                      .respondToReview(r.id, (responseDrafts[r.id] ?? "").trim())
-                      .then(load)
-                      .catch((e: Error) => toastError(e));
-                  }}
-                  className="border border-navy text-navy rounded px-3 py-1.5 text-sm font-semibold hover:bg-navy hover:text-white"
-                >
-                  Odpovědět
-                </button>
-              </div>
-            )}
-
-            {user && user.id === r.revieweeId && r.disputeStatus !== "open" && (
-              <div className="ml-4 mt-2">
-                <button
-                  onClick={() => setDisputeFor(disputeFor === r.id ? null : r.id)}
-                  className="text-xs text-gray-500 hover:text-brand font-medium"
-                >
-                  ⚖️ Ohradit se proti tomuto hodnocení
-                </button>
-                {disputeFor === r.id && (
-                  <div className="mt-2 border border-gray-200 rounded-lg p-3 bg-gray-50 flex flex-col gap-2">
-                    <p className="text-xs text-gray-600">
-                      Námitku posoudí administrátor. Po jejím potvrzení se recenze odstraní a nepočítá
-                      se do vašeho hodnocení.
-                    </p>
-                    <textarea
-                      value={disputeReason}
-                      onChange={(e) => setDisputeReason(e.target.value)}
-                      rows={3}
-                      maxLength={1000}
-                      placeholder="Proč považujete hodnocení za nespravedlivé? (min. 10 znaků)"
-                      className="w-full border border-gray-300 rounded px-3 py-2 text-sm"
-                    />
-                    <button
-                      onClick={() => void sendDispute(r.id)}
-                      className="self-start bg-navy hover:bg-navydeep text-white rounded px-4 py-1.5 text-sm font-semibold"
-                    >
-                      Podat námitku
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {r.disputeStatus === "upheld" && (
-              <p className="text-xs text-gray-400 ml-4 mt-1">
-                Námitka byla potvrzena — {fmtDateDay(r.createdAt)}
-              </p>
-            )}
-          </div>
-        ))}
-        {!reviews.length && <p className="text-sm text-gray-500">Zatím žádné viditelné recenze.</p>}
+        {sellerReviews.map(renderReview)}
+        {!sellerReviews.length && <p className="text-sm text-gray-500">Zatím žádné viditelné recenze prodeje.</p>}
       </div>
 
-      {user?.id === sellerId && (
-        <p className="mt-6 text-sm text-gray-600 flex items-center gap-2">
-          Vaše hodnocení: <SellerRating userId={sellerId} showCount />
+      <h2 className="text-xl font-bold text-navydeep mt-8 mb-3">Recenze jako kupující</h2>
+      <div className="flex flex-col gap-3">
+        {buyerReviews.map(renderReview)}
+        {!buyerReviews.length && <p className="text-sm text-gray-500">Zatím žádné viditelné recenze nákupů.</p>}
+      </div>
+
+      {user?.id === profileId && (
+        <p className="mt-6 text-sm text-gray-600 flex flex-wrap items-center gap-2">
+          Vaše hodnocení: <Stars rating={sellerAvg} /> <span>{sellerCount}× jako prodejce</span>
+          <span>·</span> <Stars rating={buyerAvg} /> <span>{buyerCount}× jako kupující</span>
           <Link to="/obchody" className="text-brand font-semibold hover:underline">
-            Přehled obchodů a získané hodnocení →
+            Přehled obchodů →
           </Link>
         </p>
       )}

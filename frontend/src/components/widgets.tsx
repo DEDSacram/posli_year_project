@@ -38,6 +38,44 @@ function useCached<T>(cache: TtlCache<T>, key: string, userId: number, load: () 
   return value;
 }
 
+/** Průměrné hodnocení uživatele v dané roli (prodejce / kupující) vedle jména. */
+export function UserRating({
+  userId,
+  role = "seller",
+  showCount = false,
+  label,
+  showEmpty = false,
+}: {
+  userId: number;
+  role?: "seller" | "buyer";
+  showCount?: boolean;
+  label?: string;
+  showEmpty?: boolean;
+}): ReactElement | null {
+  const r = useCached(ratingCache, "rating", userId, () => api.rating(userId));
+  if (!r) return null;
+  const average = role === "buyer" ? (r.buyerAverage ?? 0) : (r.sellerAverage ?? r.average ?? 0);
+  const count = role === "buyer" ? (r.buyerCount ?? 0) : (r.sellerCount ?? r.count ?? 0);
+  if (!count) {
+    if (!showEmpty) return null;
+    return (
+      <span className="ml-0.5 text-xs text-gray-500">
+        {label ? `${label} ` : ""}zatím bez hodnocení
+      </span>
+    );
+  }
+  return (
+    <span
+      className="ml-0.5 inline-flex items-center gap-1"
+      title={`Hodnocení ${role === "buyer" ? "kupujícího" : "prodejce"}: ${average} z 5 (${count}×)`}
+    >
+      {label && <span className="text-xs text-gray-500">{label}</span>}
+      <Stars rating={average} />
+      {showCount && <span className="text-gray-500 text-xs">({count}×)</span>}
+    </span>
+  );
+}
+
 /** Průměrné hodnocení prodejce vedle jména (★★★★☆). */
 export function SellerRating({
   userId,
@@ -46,14 +84,20 @@ export function SellerRating({
   userId: number;
   showCount?: boolean;
 }): ReactElement | null {
-  const r = useCached(ratingCache, "rating", userId, () => api.rating(userId));
-  if (!r || !r.count) return null;
-  return (
-    <span className="ml-0.5">
-      <Stars rating={r.average} />
-      {showCount && <span className="text-gray-500 text-xs ml-1">({r.count}×)</span>}
-    </span>
-  );
+  return <UserRating userId={userId} role="seller" showCount={showCount} />;
+}
+
+/** Průměrné hodnocení kupujícího (pro prodejce při výběru, komu rezervovat). */
+export function BuyerRating({
+  userId,
+  showCount = false,
+  label,
+}: {
+  userId: number;
+  showCount?: boolean;
+  label?: string;
+}): ReactElement | null {
+  return <UserRating userId={userId} role="buyer" showCount={showCount} label={label} />;
 }
 
 export function Stars({ rating }: { rating: number | null | undefined }): ReactElement {

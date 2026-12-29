@@ -1,9 +1,9 @@
 import { formatCzk } from "./money";
 import type {
   AdminUser, ApiErrorBody, AuditEntry, AuthResponse, Badges, ChatMessage, Conversation,
-  ConversationSummary,
+  ConversationDetail, ConversationSummary,
   Dac7Status, Dac7Summary, DealOverview, Dispute, GeoPlace, Listing, ListingPayload,
-  ModerationReport, Notification, Page, PendingVerification, Rating, Report,
+  ModerationReport, ModerationReportDetail, Notification, Page, PendingVerification, Rating, Report,
   Review, RightsInfo, SaleTransaction, SellerInfo, Tokens, UserProfile, VerificationState,
   WithdrawalRights,
 } from "./types";
@@ -39,6 +39,11 @@ let memoryAccessToken: string | null = null;
 
 export function hasAccessToken(): boolean {
   return memoryAccessToken !== null;
+}
+
+/** Aktuální access token v paměti (pro WebSocket autentizaci). */
+export function getAccessToken(): string | null {
+  return memoryAccessToken;
 }
 
 export function hasSessionHint(): boolean {
@@ -219,8 +224,9 @@ export const api = {
   profile: (id: Id) => request<UserProfile>(`/users/${id}`),
   badges: (id: Id) => request<Badges>(`/users/${id}/badges`),
   rating: (id: Id) => request<Rating>(`/users/${id}/rating`),
-  reviewsOfUser: (id: Id, cursor?: number | null) =>
-    request<Page<Review>>(`/users/${id}/reviews${cursor ? `?cursor=${cursor}` : ""}`),
+  reviewsOfUser: (id: Id, role: "seller" | "buyer" = "seller", cursor?: number | null) =>
+    request<Page<Review>>(
+      `/users/${id}/reviews?role=${role}${cursor ? `&cursor=${cursor}` : ""}`),
   mySellerInfo: () => request<SellerInfo>("/users/me/seller-info", { auth: true }),
   saveSellerInfo: (payload: Record<string, unknown>) =>
     request<{ status: string }>("/users/me/seller-info", { method: "PATCH", body: payload, auth: true }),
@@ -298,10 +304,30 @@ export const api = {
       .then((r) => r.data ?? []),
   conversation: (listingId: number) =>
     request<Conversation>("/chat/conversations", { method: "POST", body: { listingId }, auth: true }),
+  conversationDetail: (conversationId: Id) =>
+    request<ConversationDetail>(`/chat/conversations/${conversationId}`, { auth: true }),
   messages: (conversationId: Id, cursor?: number | null) =>
     request<Page<ChatMessage>>(`/chat/conversations/${conversationId}/messages${cursor ? `?cursor=${cursor}` : ""}`, { auth: true }),
   sendMessage: (conversationId: number, bodyText: string) =>
     request<ChatMessage>("/chat/messages", { method: "POST", body: { conversationId, bodyText }, auth: true }),
+  sendOffer: (conversationId: number, offerPriceCzk: number, bodyText = "") =>
+    request<ChatMessage>("/chat/messages", {
+      method: "POST",
+      body: { conversationId, bodyText, offerPriceCzk },
+      auth: true,
+    }),
+  acceptOffer: (conversationId: Id, messageId: Id) =>
+    request<ConversationDetail>(`/chat/conversations/${conversationId}/offers/${messageId}/accept`, {
+      method: "POST",
+      body: {},
+      auth: true,
+    }),
+  reserveForBuyer: (conversationId: Id) =>
+    request<ConversationDetail>(`/chat/conversations/${conversationId}/reserve`, {
+      method: "POST",
+      body: {},
+      auth: true,
+    }),
   interestCount: (listingId: number) =>
     request<{ interestCount: number }>(`/chat/interest?listingId=${listingId}`),
 
@@ -316,6 +342,8 @@ export const api = {
 
   // ---------- administrace ----------
   adminQueue: (limit = 50) => request<{ data: ModerationReport[] }>(`/admin/moderation/queue?limit=${limit}`, { auth: true }),
+  adminReportDetail: (id: Id) =>
+    request<ModerationReportDetail>(`/admin/moderation/reports/${id}`, { auth: true }),
   adminDecideReport: (id: Id, decision: "approve" | "remove") =>
     request<ModerationReport>(`/admin/moderation/${id}/${decision}`, { method: "POST", body: {}, auth: true }),
   adminDisputes: (limit = 50) =>

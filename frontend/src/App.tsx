@@ -1,5 +1,6 @@
 import { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { RealtimeProvider } from "./realtime";
 import { AuthProvider, useAuth } from "./auth";
 import { AlertsProvider } from "./alerts";
 import Layout from "./components/Layout";
@@ -35,39 +36,41 @@ function Loading(): React.ReactElement {
 function Shell(): React.ReactElement {
   const { user } = useAuth();
   return (
-    <AlertsProvider user={user}>
-      <ToastHost />
-      <Layout>
-        <Suspense fallback={<Loading />}>
-          <Routes>
-            <Route path="/" element={<Home />} />
-            {/* Hledání je součástí úvodní stránky; staré odkazy na /hledat přesměrujeme s filtry. */}
-            <Route path="/hledat" element={<SearchRedirect />} />
-            <Route path="/inzerat/:id" element={<ListingDetail />} />
-            <Route path="/inzerat/:id/upravit" element={<EditListing />} />
-            <Route path="/prihlaseni" element={<Login />} />
-            <Route path="/registrace" element={<Register />} />
-            <Route path="/prodat" element={<Sell />} />
-            <Route path="/ucet" element={<Account />} />
-            {/* Původní cesta /seller-info byla přesunuta do sekce v účtu. */}
-            <Route path="/seller-info" element={<Navigate to="/ucet" replace />} />
-            <Route path="/obchody" element={<Deals />} />
-            <Route path="/oblibene" element={<Favorites />} />
-            <Route path="/profil/:id" element={<Profile />} />
-            <Route path="/chat" element={<Chat />} />
-            <Route path="/chat/:id" element={<Chat />} />
-            <Route path="/admin" element={<Admin />} />
-            <Route path="/admin/moderation" element={<Admin section="moderation" />} />
-            <Route path="/admin/disputes" element={<Admin section="disputes" />} />
-            <Route path="/admin/verifikace" element={<Admin section="verifications" />} />
-            <Route path="/admin/uzivatele" element={<Admin section="users" />} />
-            <Route path="/admin/audit" element={<Admin section="audit" />} />
-            <Route path="/admin/dac7" element={<Admin section="dac7" />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </Suspense>
-      </Layout>
-    </AlertsProvider>
+    <RealtimeProvider user={user}>
+      <AlertsProvider user={user}>
+        <ToastHost />
+        <Layout>
+          <Suspense fallback={<Loading />}>
+            <Routes>
+              <Route path="/" element={<Home />} />
+              {/* Hledání je součástí úvodní stránky; staré odkazy na /hledat přesměrujeme s filtry. */}
+              <Route path="/hledat" element={<SearchRedirect />} />
+              <Route path="/inzerat/:id" element={<ListingDetail />} />
+              <Route path="/inzerat/:id/upravit" element={<EditListing />} />
+              <Route path="/prihlaseni" element={<Login />} />
+              <Route path="/registrace" element={<Register />} />
+              <Route path="/prodat" element={<Sell />} />
+              <Route path="/ucet" element={<Account />} />
+              {/* Původní cesta /seller-info byla přesunuta do sekce v účtu. */}
+              <Route path="/seller-info" element={<Navigate to="/ucet" replace />} />
+              <Route path="/obchody" element={<Deals />} />
+              <Route path="/oblibene" element={<Favorites />} />
+              <Route path="/profil/:id" element={<Profile />} />
+              <Route path="/chat" element={<Chat />} />
+              <Route path="/chat/:id" element={<Chat />} />
+              <Route path="/admin" element={<Admin />} />
+              <Route path="/admin/moderation" element={<Admin section="moderation" />} />
+              <Route path="/admin/disputes" element={<Admin section="disputes" />} />
+              <Route path="/admin/verifikace" element={<Admin section="verifications" />} />
+              <Route path="/admin/uzivatele" element={<Admin section="users" />} />
+              <Route path="/admin/audit" element={<Admin section="audit" />} />
+              <Route path="/admin/dac7" element={<Admin section="dac7" />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </Suspense>
+        </Layout>
+      </AlertsProvider>
+    </RealtimeProvider>
   );
 }
 

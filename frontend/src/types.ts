@@ -58,6 +58,11 @@ export interface Listing {
   priceDrop?: number;
   /** Pahýl: inzerát byl smazán nebo odstraněn moderací. */
   removed?: boolean;
+  /** Aktivní rezervace (inzerát zůstává active a v nabídce, jen je rezervovaný). */
+  reserved?: boolean;
+  reservedForMe?: boolean;
+  reservedBuyerId?: number | null;
+  reservedBuyerName?: string | null;
 }
 
 export interface ListingPayload {
@@ -87,6 +92,17 @@ export interface WithdrawalRights {
   explanationCs: string;
 }
 
+export interface TransactionSummary {
+  id: number;
+  listingId: number;
+  buyerId: number;
+  sellerId: number;
+  priceCzk: number;
+  status: TransactionStatus;
+  completedAt: string | null;
+  withdrawnAt: string | null;
+}
+
 export interface SaleTransaction {
   id: number;
   listingId: number;
@@ -99,7 +115,10 @@ export interface SaleTransaction {
   completedAt: string | null;
   withdrawnAt: string | null;
   role: "buyer" | "seller" | null;
+  /** Libovolná recenze k obchodu (zpětně kompatibilní). */
   hasReview: boolean;
+  /** Recenze od přihlášeného uživatele (kupující i prodejce). */
+  hasMyReview?: boolean;
 }
 
 /** Přehled obchodů (GET /transactions/overview). */
@@ -121,13 +140,17 @@ export interface SellerOverviewSide extends BaseOverviewSide {
   ratingCount: number;
 }
 
-export type BuyerOverviewSide = BaseOverviewSide;
+export interface BuyerOverviewSide extends BaseOverviewSide {
+  ratingAverage: number;
+  ratingCount: number;
+}
 
 export interface Review {
   id: number;
   transactionId: number;
   reviewerId: number;
   revieweeId: number;
+  revieweeRole?: "seller" | "buyer";
   listingId: number;
   rating: number;
   text: string;
@@ -139,8 +162,13 @@ export interface Review {
 }
 
 export interface Rating {
+  /** Zpětně kompatibilní hodnota = hodnocení jako prodejce. */
   average: number;
   count: number;
+  sellerAverage?: number;
+  sellerCount?: number;
+  buyerAverage?: number;
+  buyerCount?: number;
 }
 
 /** Odznaky prodejce — část statická, část odvozená z historie (GET /users/:id/badges). */
@@ -243,12 +271,19 @@ export interface Conversation {
   createdAt: string;
 }
 
+export type MessageKind = "user" | "offer" | "system";
+export type OfferStatus = "pending" | "accepted" | "rejected";
+
 export interface ChatMessage {
   id: number;
   conversationId: number;
   senderId: number;
   bodyText: string;
   sentAt: string;
+  kind?: MessageKind;
+  offerPriceCzk?: number | null;
+  offerStatus?: OfferStatus | null;
+  offerAcceptedAt?: string | null;
 }
 
 /** Souhrn konverzace pro polling (GET /chat/conversations/summary). */
@@ -256,9 +291,36 @@ export interface ConversationSummary {
   conversationId: number;
   listingId: number;
   listingTitle: string | null;
+  buyerId?: number;
+  sellerId?: number;
   otherUserId: number;
   otherDisplayName: string | null;
   lastMessage: ChatMessage | null;
+}
+
+export interface ChatListing {
+  id: number;
+  title: string;
+  priceCzk: number;
+  status: string;
+  city: string;
+  sellerId: number;
+  sellerType: SellerType;
+  reservedBuyerName?: string | null;
+}
+
+export interface ConversationDetail {
+  id: number;
+  listingId: number;
+  buyerId: number;
+  sellerId: number;
+  createdAt: string;
+  role: "buyer" | "seller";
+  otherUser?: { id: number; displayName: string; sellerType: SellerType };
+  listing?: ChatListing;
+  activeReservation?: TransactionSummary | null;
+  transaction?: TransactionSummary | null;
+  acceptedMessageId?: number;
 }
 
 export interface ModerationReport {
@@ -270,6 +332,56 @@ export interface ModerationReport {
   trustedFlagger: boolean;
   status: string;
   createdAt: string;
+}
+
+export interface ModerationChatTarget {
+  id: number;
+  listingId: number;
+  listingTitle: string | null;
+  buyerId: number;
+  buyerName: string | null;
+  sellerId: number;
+  sellerName: string | null;
+  createdAt: string;
+  hiddenAt: string | null;
+  messages: Array<ChatMessage & { senderName?: string | null }>;
+}
+
+export interface ModerationListingTarget {
+  id: number;
+  title: string;
+  description: string;
+  priceCzk: number;
+  category: string;
+  condition: string;
+  city: string;
+  status: string;
+  sellerId: number;
+  sellerName: string | null;
+  createdAt: string;
+}
+
+export interface ModerationReviewTarget {
+  id: number;
+  transactionId: number;
+  listingId: number;
+  listingTitle: string | null;
+  reviewerId: number;
+  reviewerName: string | null;
+  revieweeId: number;
+  revieweeName: string | null;
+  revieweeRole: "seller" | "buyer";
+  rating: number;
+  text: string;
+  moderationStatus: string;
+  responseText: string | null;
+  createdAt: string;
+}
+
+export interface ModerationReportDetail {
+  report: ModerationReport;
+  reporterName?: string | null;
+  target: ModerationListingTarget | ModerationReviewTarget | ModerationChatTarget | null;
 }
 
 /** Odpověď POST /moderation/reports (totéž co vládl v seznamu fronty). */

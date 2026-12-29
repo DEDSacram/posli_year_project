@@ -19,7 +19,7 @@ import { copyLink, lensSearchByUrl, lensUploadUrl, whatsappShareUrl } from "../c
 import {
   SellerBadges, SellerRating, VerifiedReview, WithdrawalBanner,
 } from "../components/widgets";
-import { INTEREST_TEMPLATE, offerMessage, reserveMessage } from "../components/listingActions";
+import { offerMessage, reserveMessage } from "../components/listingActions";
 import { catLabel, listingStatusLabel } from "../components/options";
 
 export default function ListingDetail(): ReactElement {
@@ -44,7 +44,6 @@ export default function ListingDetail(): ReactElement {
   const lightboxRef = useRef<HTMLDivElement>(null);
   useFocusTrap(lightbox, lightboxRef);
   const [copied, setCopied] = useState(false);
-  const [interestBusy, setInterestBusy] = useState(false);
   const [offerPrice, setOfferPrice] = useState("");
   const [offerBusy, setOfferBusy] = useState(false);
   const interest = useInterestCount(item?.id ?? null);
@@ -55,7 +54,7 @@ export default function ListingDetail(): ReactElement {
       setItem(data);
       pushRecent(data.id);
       const rev = await api
-        .reviewsOfUser(data.sellerId)
+        .reviewsOfUser(data.sellerId, "seller")
         .catch(() => ({ data: [] as Review[], nextCursor: null }));
       setReviews(rev.data ?? []);
     } catch (e) {
@@ -68,7 +67,8 @@ export default function ListingDetail(): ReactElement {
     try {
       const d = await api.myTransactions("buyer");
       const list = (d.data ?? []).filter(
-        (t) => t.buyerId === buyerId && t.listingId === listingId && t.status === "completed" && !t.hasReview,
+        (t) => t.buyerId === buyerId && t.listingId === listingId && t.status === "completed"
+          && !(t.hasMyReview ?? t.hasReview),
       );
       setEligibleTx(list);
       if (list.length === 1) setChosenTx(String(list[0].id));
@@ -123,6 +123,7 @@ export default function ListingDetail(): ReactElement {
   const isOwner = !!user && user.id === item.sellerId;
   const isActive = item.status === "active";
   const statusText = listingStatusLabel(item.status || "active");
+  const reservedByOther = isActive && !!item.reserved && !item.reservedForMe;
 
   const guard = (): boolean => {
     if (user) return true;
@@ -158,26 +159,6 @@ export default function ListingDetail(): ReactElement {
     }
   };
 
-  /** Rychlá reakce jedním klikem: konverzace + předvyplněná zpráva zájmu. */
-  const quickInterest = async () => {
-    if (!guard()) return;
-    setInterestBusy(true);
-    try {
-      const conv = await api.conversation(item.id);
-      bustInterest(item.id);
-      try {
-        await api.sendMessage(conv.id, INTEREST_TEMPLATE);
-      } catch {
-        /* konverzace už existuje */
-      }
-      nav(`/chat/${conv.id}`);
-    } catch (e) {
-      toastError(e);
-    } finally {
-      setInterestBusy(false);
-    }
-  };
-
   /** Nabídnout cenu: konverzace + zpráva s nabízenou částkou. */
   const makeOffer = async () => {
     if (!guard()) return;
@@ -190,7 +171,7 @@ export default function ListingDetail(): ReactElement {
     try {
       const conv = await api.conversation(item.id);
       bustInterest(item.id);
-      await api.sendMessage(conv.id, offerMessage(item, price));
+      await api.sendOffer(conv.id, price, offerMessage(item, price));
       nav(`/chat/${conv.id}`);
     } catch (e) {
       toastError(e);
@@ -269,45 +250,79 @@ export default function ListingDetail(): ReactElement {
       <div className="container mx-auto px-4 lg:px-8 py-10 max-w-6xl">
         <div className="flex flex-col md:flex-row gap-8 lg:gap-12">
           <div className="w-full md:w-[55%] lg:w-[60%] min-w-0 flex flex-col gap-4">
-            <div className="w-full bg-[#ebe7df] rounded-xl overflow-hidden aspect-[4/3]">
+            <div className="relative w-full bg-[#ebe7df] rounded-xl overflow-hidden aspect-[4/3]">
               {images.length ? (
-                <button
-                  onClick={() => setLightbox(true)}
-                  className="w-full h-full block"
-                  title="Zvětšit (šipky / Esc)"
-                >
-                  <ListingImage
-                    listingId={item.id}
-                    image={images[active] ?? images[0]}
-                    variant="medium"
-                    alt={item.title}
-                    className="w-full h-full object-cover"
-                  />
-                </button>
+                <>
+                  <button
+                    onClick={() => setLightbox(true)}
+                    className="w-full h-full block"
+                    title="Zvětšit (šipky / Esc)"
+                  >
+                    <ListingImage
+                      listingId={item.id}
+                      image={images[active] ?? images[0]}
+                      variant="medium"
+                      alt={item.title}
+                      className="w-full h-full object-cover"
+                    />
+                  </button>
+                  {images.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setActive((a) => (a - 1 + images.length) % images.length);
+                        }}
+                        aria-label="Předchozí fotka"
+                        className="absolute left-2 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/85 hover:bg-white text-navydeep text-2xl font-bold shadow flex items-center justify-center"
+                      >
+                        ‹
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setActive((a) => (a + 1) % images.length);
+                        }}
+                        aria-label="Další fotka"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/85 hover:bg-white text-navydeep text-2xl font-bold shadow flex items-center justify-center"
+                      >
+                        ›
+                      </button>
+                      <span className="absolute bottom-2 right-2 rounded bg-black/55 text-white text-xs px-2 py-0.5">
+                        {active + 1} / {images.length}
+                      </span>
+                    </>
+                  )}
+                </>
               ) : (
                 <Placeholder />
               )}
             </div>
-            {!!images.length && (
-              <div className="grid grid-cols-4 sm:grid-cols-5 gap-2 sm:gap-3">
-                {images.map((t, i) => (
-                  <button
-                    key={t.id}
-                    onClick={() => setActive(i)}
-                    aria-label={`Fotka ${i + 1}`}
-                    className={`w-full min-w-0 aspect-[4/3] bg-[#ebe7df] rounded-lg overflow-hidden border-2 ${
-                      i === active ? "border-navydeep" : "border-transparent hover:border-gray-400"
-                    }`}
-                  >
-                    <ListingImage
-                      listingId={item.id}
-                      image={t}
-                      variant="thumb"
-                      alt=""
-                      className="w-full h-full object-cover"
-                    />
-                  </button>
-                ))}
+            {images.length > 1 && (
+              <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 sm:gap-3">
+                {images.slice(1).map((t, idx) => {
+                  const i = idx + 1;
+                  return (
+                    <button
+                      key={t.id}
+                      onClick={() => setActive(i)}
+                      aria-label={`Fotka ${i + 1}`}
+                      className={`w-full min-w-0 aspect-[4/3] bg-[#ebe7df] rounded-lg overflow-hidden border-2 ${
+                        i === active ? "border-navydeep" : "border-transparent hover:border-gray-400"
+                      }`}
+                    >
+                      <ListingImage
+                        listingId={item.id}
+                        image={t}
+                        variant="thumb"
+                        alt=""
+                        className="w-full h-full object-cover"
+                      />
+                    </button>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -326,6 +341,15 @@ export default function ListingDetail(): ReactElement {
                   {statusText}
                 </span>
               )}
+              {isActive && item.reserved && (
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-navydeep bg-blue-50 border border-blue-300 rounded-full px-2.5 py-0.5">
+                  🔒 {isOwner
+                    ? `Rezervováno pro ${item.reservedBuyerName || "kupce"}`
+                    : item.reservedForMe
+                      ? "Rezervováno pro vás"
+                      : "Rezervováno"}
+                </span>
+              )}
             </div>
             <div className="mb-4 flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-700">
               <span>Stav: <span className="font-semibold text-gray-900">{item.condition}</span></span>
@@ -339,22 +363,32 @@ export default function ListingDetail(): ReactElement {
               <div className="flex flex-col gap-3 w-full mb-4">
                 <button
                   onClick={() => void buy()}
-                  className="w-full bg-brand hover:bg-branddark text-white rounded-lg py-3.5 text-lg font-semibold shadow-sm"
+                  disabled={reservedByOther}
+                  className="w-full bg-brand hover:bg-branddark text-white rounded-lg py-3.5 text-lg font-semibold shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  Koupit nyní
+                  {reservedByOther
+                    ? "Rezervováno jiným kupcem"
+                    : item.reservedForMe
+                      ? "Rezervováno pro vás · otevřít chat"
+                      : "Koupit nyní"}
                 </button>
-                <button
-                  onClick={() => void quickInterest()}
-                  disabled={interestBusy}
-                  className="w-full bg-navy hover:bg-navydeep text-white rounded-lg py-2.5 font-semibold disabled:opacity-50"
-                >
-                  {interestBusy ? "Otevírám…" : "💬 Mám zájem — napsat prodejci"}
-                </button>
+                {reservedByOther && (
+                  <p className="text-xs text-gray-600 -mt-1">
+                    Inzerát má aktivní rezervaci jiného kupce. Prodejce ji může změnit v chatu;
+                    nabídku ceny můžete poslat i tak.
+                  </p>
+                )}
                 <button
                   onClick={() => void flip()}
-                  className="w-full bg-[#a7a9ac] hover:bg-[#949699] text-gray-900 rounded-lg py-3.5 text-lg font-medium shadow-sm"
+                  aria-pressed={fav}
+                  className={`w-full flex items-center justify-center gap-2 rounded-lg py-2.5 font-semibold shadow-sm border transition-colors ${
+                    fav
+                      ? "bg-amber-50 border-amber-300 text-amber-700 hover:bg-amber-100"
+                      : "bg-white border-gray-300 text-gray-800 hover:border-amber-400 hover:text-amber-700"
+                  }`}
                 >
-                  {fav ? "✓ V oblíbených" : "Přidat do oblíbených"}
+                  <span aria-hidden="true" className="text-xl leading-none">{fav ? "★" : "☆"}</span>
+                  {fav ? "V oblíbených" : "Přidat do oblíbených"}
                 </button>
                 <button
                   onClick={() => void contact()}
@@ -422,9 +456,15 @@ export default function ListingDetail(): ReactElement {
                   </p>
                   <button
                     onClick={() => void flip()}
-                    className="w-full bg-[#a7a9ac] hover:bg-[#949699] text-gray-900 rounded-lg py-3.5 text-lg font-medium shadow-sm"
+                    aria-pressed={fav}
+                    className={`w-full flex items-center justify-center gap-2 rounded-lg py-3 text-base font-semibold shadow-sm border ${
+                      fav
+                        ? "bg-amber-50 border-amber-300 text-amber-700"
+                        : "bg-white border-gray-300 text-gray-800 hover:border-amber-400"
+                    }`}
                   >
-                    {fav ? "✓ V oblíbených" : "Přidat do oblíbených"}
+                    <span aria-hidden="true" className="text-xl leading-none">{fav ? "★" : "☆"}</span>
+                    {fav ? "V oblíbených" : "Přidat do oblíbených"}
                   </button>
                 </div>
               )
@@ -433,6 +473,13 @@ export default function ListingDetail(): ReactElement {
                 {!isActive && (
                   <p className="rounded-lg border border-gray-200 bg-gray-100 px-4 py-3 text-sm text-gray-700">
                     Inzerát je ve stavu „{statusText}“ — nelze ho už upravovat.
+                  </p>
+                )}
+                {isActive && item.reserved && (
+                  <p className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-navydeep">
+                    Rezervováno pro <strong>{item.reservedBuyerName || "kupce"}</strong>. Rezervaci
+                    můžete změnit nebo dokončit v sekci{" "}
+                    <Link to="/obchody" className="underline font-semibold">Moje obchody</Link>.
                   </p>
                 )}
                 {isActive && (
@@ -500,7 +547,7 @@ export default function ListingDetail(): ReactElement {
               <button
                 onClick={() => setActive((a) => (a - 1 + images.length) % images.length)}
                 aria-label="Předchozí"
-                className="absolute left-3 w-10 h-10 rounded-full bg-white/20 hover:bg-brand text-white text-xl font-bold"
+                className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/20 hover:bg-brand text-white text-xl font-bold"
               >
                 ‹
               </button>
@@ -515,7 +562,7 @@ export default function ListingDetail(): ReactElement {
               <button
                 onClick={() => setActive((a) => (a + 1) % images.length)}
                 aria-label="Další"
-                className="absolute right-3 w-10 h-10 rounded-full bg-white/20 hover:bg-brand text-white text-xl font-bold"
+                className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/20 hover:bg-brand text-white text-xl font-bold"
               >
                 ›
               </button>
