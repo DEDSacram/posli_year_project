@@ -24,29 +24,36 @@ public class ReviewService {
   private final DisputeService disputes;
   private final IntegrityTxOps txOps;
 
+  /**
+   * Oboustranné hodnocení dokončeného obchodu: kupující hodnotí prodejce,
+   * prodejce hodnotí kupujícího. Každý účastník může hodnotit nejvýše jednou.
+   */
   @Transactional
   public Review create(Long transactionId, ReviewCreate r) {
     User me = current.require();
     SaleTransaction t = transactions.findById(transactionId)
         .orElseThrow(() -> ApiException.notFound("TRANSACTION_NOT_FOUND", "Transakce nenalezena."));
     if (!"completed".equals(t.getStatus())) throw ApiException.badRequest("NOT_COMPLETED", "Hodnotit lze jen dokončenou transakci.");
-    if (!t.getBuyerId().equals(me.getId())) throw ApiException.forbidden("ONLY_BUYER", "Hodnotit může jen kupující.");
-    if (reviews.findByTransactionId(transactionId).isPresent())
-      throw ApiException.conflict("REVIEW_EXISTS", "Transakce již byla hodnocena.");
+    boolean buyer = t.getBuyerId().equals(me.getId());
+    boolean seller = t.getSellerId().equals(me.getId());
+    if (!buyer && !seller) throw ApiException.forbidden("NOT_PARTICIPANT", "Hodnotit může jen účastník obchodu.");
+    if (reviews.existsByTransactionIdAndReviewerId(transactionId, me.getId()))
+      throw ApiException.conflict("REVIEW_EXISTS", "Tento obchod už jste hodnotili.");
     Review rev = new Review();
     rev.setTransactionId(transactionId);
     rev.setReviewerId(me.getId());
-    rev.setRevieweeId(t.getSellerId());
+    rev.setRevieweeId(buyer ? t.getSellerId() : t.getBuyerId());
+    rev.setRevieweeRole(buyer ? Review.ROLE_SELLER : Review.ROLE_BUYER);
     rev.setListingId(t.getListingId());
     rev.setRating((short) r.rating());
     rev.setText(r.text());
-    rev.setVerifiedPurchase(true); // overeny nakup
+    rev.setVerifiedPurchase(true); // ověřeno dokončeným obchodem
     rev.setModerationStatus("visible");
     rev.setCreatedAt(OffsetDateTime.now());
     try {
       return txOps.insertReview(rev);
     } catch (org.springframework.dao.DataIntegrityViolationException race) {
-      throw ApiException.conflict("REVIEW_EXISTS", "Transakce již byla hodnocena.");
+      throw ApiException.conflict("REVIEW_EXISTS", "Tento obchod už jste hodnotili.");
     }
   }
 
@@ -64,11 +71,16 @@ public class ReviewService {
   }
 
   @Transactional(readOnly = true)
-  public Page<Map<String, Object>> visibleForUser(Long userId, Long cursor, int limit) {
+  public Page<Map<String, Object>> visibleForUser(Long userId, String role, Long cursor, int limit) {
+    String r = role == null || role.isBlank() ? Review.ROLE_SELLER : role.toLowerCase();
+    if (!Review.ROLE_SELLER.equals(r) && !Review.ROLE_BUYER.equals(r))
+      throw ApiException.badRequest("INVALID_ROLE", "Role musí být seller nebo buyer.");
     limit = Math.min(Math.max(limit, 1), 50);
     List<Review> rows = cursor == null
-        ? reviews.findByRevieweeIdAndModerationStatusOrderByIdDesc(userId, "visible", PageRequest.of(0, limit + 1))
-        : reviews.findByRevieweeIdAndModerationStatusAndIdLessThanOrderByIdDesc(userId, "visible", cursor, PageRequest.of(0, limit + 1));
+        ? reviews.findByRevieweeIdAndRevieweeRoleAndModerationStatusOrderByIdDesc(
+            userId, r, "visible", PageRequest.of(0, limit + 1))
+        : reviews.findByRevieweeIdAndRevieweeRoleAndModerationStatusAndIdLessThanOrderByIdDesc(
+            userId, r, "visible", cursor, PageRequest.of(0, limit + 1));
     String next = null;
     List<Review> page = rows;
     if (rows.size() > limit) {
@@ -85,6 +97,7 @@ public class ReviewService {
     m.put("transactionId", r.getTransactionId());
     m.put("reviewerId", r.getReviewerId());
     m.put("revieweeId", r.getRevieweeId());
+    m.put("revieweeRole", r.getRevieweeRole());
     m.put("listingId", r.getListingId());
     m.put("rating", r.getRating());
     m.put("text", r.getText());

@@ -35,7 +35,7 @@ class NotificationServiceTest {
     current = mock(CurrentUserService.class);
     txOps = mock(IntegrityTxOps.class);
     when(txOps.insertNotification(any())).thenAnswer(inv -> inv.getArgument(0));
-    service = new NotificationService(notifications, favorites, current, txOps);
+    service = new NotificationService(notifications, favorites, current, txOps, mock(RealtimeService.class));
     when(current.require()).thenReturn(user(1L));
   }
 

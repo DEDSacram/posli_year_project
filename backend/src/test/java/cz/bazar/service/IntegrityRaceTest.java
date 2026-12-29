@@ -70,7 +70,7 @@ class IntegrityRaceTest {
     t.setListingId(7L);
     t.setStatus("completed");
     when(transactions.findById(50L)).thenReturn(Optional.of(t));
-    when(reviews.findByTransactionId(50L)).thenReturn(Optional.empty());
+    when(reviews.existsByTransactionIdAndReviewerId(50L, 1L)).thenReturn(false);
     when(txOps.insertReview(any())).thenThrow(new DataIntegrityViolationException("dup"));
 
     assertThatThrownBy(() -> service.create(50L, new ReviewCreate((short) 5, "super")))
@@ -83,7 +83,9 @@ class IntegrityRaceTest {
     var conversations = mock(ConversationRepository.class);
     var listings = mock(ListingRepository.class);
     var service = new ChatService(conversations, mock(ChatMessageRepository.class), listings,
-        current, mock(ApiRateLimiter.class), new RateLimitProperties(), txOps, mock(UserRepository.class));
+        current, mock(ApiRateLimiter.class), new RateLimitProperties(), txOps, mock(UserRepository.class),
+        mock(ListingService.class), mock(TransactionService.class), mock(SaleTransactionRepository.class),
+        mock(RealtimeService.class));
     Listing l = new Listing();
     l.setId(7L);
     l.setSellerId(2L);

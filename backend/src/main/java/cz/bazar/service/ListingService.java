@@ -110,6 +110,22 @@ public class ListingService {
   }
 
   @Transactional
+  public Listing updatePriceForAcceptedOffer(Listing listing, User seller, BigDecimal newPrice) {
+    if (!listing.getSellerId().equals(seller.getId()))
+      throw ApiException.forbidden("NOT_OWNER", "Nejste vlastníkem inzerátu.");
+    if (!"active".equals(listing.getStatus()))
+      throw ApiException.conflict("LISTING_NOT_ACTIVE", "Cenu lze změnit jen u aktivního inzerátu.");
+    BigDecimal price = PriceRules.normalize(newPrice);
+    BigDecimal oldPrice = listing.getPriceCzk();
+    sellers.requirePublishableForListingUpdate(seller, oldPrice, listing.getCreatedAt(), price);
+    listing.setPriceCzk(price);
+    if (price.compareTo(oldPrice) < 0) {
+      notificationService.notifyPriceDrop(listing, oldPrice, price);
+    }
+    return listings.save(listing);
+  }
+
+  @Transactional
   public void delete(Long id) {
     User me = current.require();
     Listing l = listings.findById(id).orElseThrow(() -> ApiException.notFound("LISTING_NOT_FOUND", "Inzerát nenalezen."));
@@ -427,16 +443,27 @@ public class ListingService {
   /** Dávková varianta toMap — jména prodejců a obrázky se načítají jednou pro celou stránku. */
   public List<Map<String, Object>> toMaps(List<Listing> listingsPage) {
     if (listingsPage.isEmpty()) return List.of();
+    List<Long> listingIds = listingsPage.stream().map(Listing::getId).distinct().toList();
     Map<Long, String> sellerNames = new HashMap<>();
     users.findAllById(listingsPage.stream().map(Listing::getSellerId).distinct().toList())
         .forEach(u -> sellerNames.put(u.getId(), u.getDisplayName()));
     Map<Long, List<Map<String, Object>>> imagesByListing = new HashMap<>();
     // Lehká projekce bez binárních sloupců — seznamové dotazy tahají jen metadata.
-    for (ImageMeta img : images.findMetaByListingIdIn(
-        listingsPage.stream().map(Listing::getId).distinct().toList())) {
+    for (ImageMeta img : images.findMetaByListingIdIn(listingIds)) {
       imagesByListing.computeIfAbsent(img.getListingId(), k -> new ArrayList<>())
           .add(imageMeta(img));
     }
+    // Aktivní rezervace: inzerát zůstává v nabídce (active), jen nese příznak rezervace.
+    Map<Long, Long> reservedByListing = new HashMap<>();
+    for (var tx : transactions.findByListingIdInAndStatus(listingIds, "reserved")) {
+      reservedByListing.putIfAbsent(tx.getListingId(), tx.getBuyerId());
+    }
+    Map<Long, String> reservedBuyerNames = new HashMap<>();
+    if (!reservedByListing.isEmpty()) {
+      users.findAllById(new HashSet<>(reservedByListing.values()))
+          .forEach(u -> reservedBuyerNames.put(u.getId(), u.getDisplayName()));
+    }
+    Long viewerId = current.optionalId();
     List<Map<String, Object>> out = new ArrayList<>(listingsPage.size());
     for (Listing l : listingsPage) {
       Map<String, Object> m = new LinkedHashMap<>();
@@ -455,6 +482,18 @@ public class ListingService {
       m.put("status", l.getStatus());
       m.put("createdAt", l.getCreatedAt());
       m.put("images", imagesByListing.getOrDefault(l.getId(), List.of()));
+      Long reservedBuyerId = reservedByListing.get(l.getId());
+      boolean reserved = reservedBuyerId != null;
+      m.put("reserved", reserved);
+      boolean viewerIsSeller = viewerId != null && viewerId.equals(l.getSellerId());
+      boolean viewerIsBuyer = viewerId != null && viewerId.equals(reservedBuyerId);
+      m.put("reservedForMe", reserved && viewerIsBuyer);
+      if (reserved && (viewerIsSeller || viewerIsBuyer)) {
+        m.put("reservedBuyerId", reservedBuyerId);
+      }
+      if (reserved && viewerIsSeller) {
+        m.put("reservedBuyerName", reservedBuyerNames.get(reservedBuyerId));
+      }
       out.add(m);
     }
     return out;

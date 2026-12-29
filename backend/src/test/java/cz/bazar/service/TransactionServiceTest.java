@@ -5,9 +5,12 @@ import cz.bazar.domain.SaleTransaction;
 import cz.bazar.domain.User;
 import cz.bazar.dto.Dtos.Page;
 import cz.bazar.exception.ApiException;
+import cz.bazar.repository.ChatMessageRepository;
+import cz.bazar.repository.ConversationRepository;
 import cz.bazar.repository.ListingRepository;
 import cz.bazar.repository.ReviewRepository;
 import cz.bazar.repository.SaleTransactionRepository;
+import cz.bazar.repository.UserRepository;
 import cz.bazar.security.ApiRateLimiter;
 import cz.bazar.security.RateLimitProperties;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,6 +34,9 @@ class TransactionServiceTest {
   private SaleTransactionRepository transactions;
   private ListingRepository listings;
   private ReviewRepository reviews;
+  private UserRepository users;
+  private ConversationRepository conversations;
+  private ChatMessageRepository messages;
   private CurrentUserService current;
   private TransactionService service;
 
@@ -39,11 +45,15 @@ class TransactionServiceTest {
     transactions = mock(SaleTransactionRepository.class);
     listings = mock(ListingRepository.class);
     reviews = mock(ReviewRepository.class);
+    users = mock(UserRepository.class);
+    conversations = mock(ConversationRepository.class);
+    messages = mock(ChatMessageRepository.class);
     current = mock(CurrentUserService.class);
     ApiRateLimiter limiter = mock(ApiRateLimiter.class);
-    service = new TransactionService(transactions, listings, reviews, current, limiter,
-        new RateLimitProperties(), mock(AuditService.class));
+    service = new TransactionService(transactions, listings, reviews, users, conversations, messages,
+        current, limiter, new RateLimitProperties(), mock(AuditService.class), mock(RealtimeService.class));
     when(current.currentUserId()).thenReturn(1L);
+    when(users.findById(anyLong())).thenReturn(Optional.empty());
     when(transactions.save(any(SaleTransaction.class))).thenAnswer(inv -> inv.getArgument(0));
   }
 
@@ -299,8 +309,9 @@ class TransactionServiceTest {
         new Object[]{"cancelled", 1L}, new Object[]{"withdrawn", 1L}));
     when(transactions.sumCompletedBySeller(1L)).thenReturn(new BigDecimal("9800.00"));
     Object[] stats = {4.75d, 8L};
-    when(reviews.ratingStats(1L))
+    when(reviews.ratingStats(1L, "seller"))
         .thenReturn(new ArrayList<Object[]>(Collections.singletonList(stats)));
+    when(reviews.ratingStats(1L, "buyer")).thenReturn(new ArrayList<>());
 
     var out = service.overview();
     @SuppressWarnings("unchecked")
@@ -313,21 +324,23 @@ class TransactionServiceTest {
   }
 
   @Test
-  void overviewBuyerSideHasNoRating() {
+  void overviewBuyerSideIncludesBuyerRatingButNoRevenue() {
     when(current.require()).thenReturn(user(1L));
     when(transactions.countByStatusForBuyer(1L))
         .thenReturn(java.util.Collections.singletonList(new Object[]{"completed", 1L}));
     when(transactions.countByStatusForSeller(1L)).thenReturn(List.<Object[]>of());
     when(transactions.sumCompletedBySeller(1L)).thenReturn(BigDecimal.ZERO);
-    when(reviews.ratingStats(1L)).thenReturn(new java.util.ArrayList<>());
+    when(reviews.ratingStats(1L, "seller")).thenReturn(new java.util.ArrayList<>());
+    when(reviews.ratingStats(1L, "buyer")).thenReturn(new java.util.ArrayList<>(
+        Collections.singletonList(new Object[]{5.0d, 2L})));
 
     var out = service.overview();
     @SuppressWarnings("unchecked")
     var buyer = (java.util.Map<String, Object>) out.get("asBuyer");
 
-    assertThat(buyer).containsEntry("completed", 1L).containsEntry("reserved", 0L);
+    assertThat(buyer).containsEntry("completed", 1L).containsEntry("reserved", 0L)
+        .containsEntry("ratingAverage", 5.0).containsEntry("ratingCount", 2L);
     assertThat(buyer).doesNotContainKey("revenueCzk");
-    assertThat(buyer).doesNotContainKey("ratingAverage");
   }
 
   @Test
@@ -346,7 +359,9 @@ class TransactionServiceTest {
     asSeller.setBuyerId(9L);   // kupcem nejsem
     when(transactions.findBySellerIdOrderByIdDesc(1L)).thenReturn(List.of(asSeller));
     when(listings.findById(7L)).thenReturn(Optional.empty());
+    when(reviews.existsByTransactionIdAndReviewerId(anyLong(), anyLong())).thenReturn(false);
     when(reviews.existsByTransactionId(anyLong())).thenReturn(false);
+    when(reviews.findByTransactionIdIn(anyList())).thenReturn(List.of());
 
     var rows = service.mine("SELLER"); // velikost písmen není důležitá
 
@@ -360,7 +375,9 @@ class TransactionServiceTest {
     when(current.require()).thenReturn(user(1L));
     when(transactions.findByBuyerIdOrderByIdDesc(1L)).thenReturn(List.of(tx("reserved", "private", null)));
     when(listings.findById(7L)).thenReturn(Optional.empty());
+    when(reviews.existsByTransactionIdAndReviewerId(anyLong(), anyLong())).thenReturn(false);
     when(reviews.existsByTransactionId(anyLong())).thenReturn(false);
+    when(reviews.findByTransactionIdIn(anyList())).thenReturn(List.of());
 
     assertThat(service.mine("buyer").get(0)).containsEntry("role", "buyer");
   }
@@ -369,10 +386,12 @@ class TransactionServiceTest {
   void toMapIncludesReviewFlag() {
     when(listings.findById(7L)).thenReturn(Optional.empty());
     when(reviews.existsByTransactionId(50L)).thenReturn(true);
+    when(reviews.existsByTransactionIdAndReviewerId(50L, 1L)).thenReturn(true);
 
     var m = service.toMap(tx("completed", "private", OffsetDateTime.now()));
 
-    assertThat(m).containsEntry("hasReview", true).containsEntry("priceCzk", new BigDecimal("1500.00"));
+    assertThat(m).containsEntry("hasReview", true).containsEntry("hasMyReview", true)
+        .containsEntry("priceCzk", new BigDecimal("1500.00"));
   }
 
   // ---------- jedna rezervace / jeden prodej na inzerát ----------
@@ -430,7 +449,9 @@ class TransactionServiceTest {
   void guestSeesTransactionWithNullRole() {
     when(current.currentUserId()).thenReturn(null);
     when(listings.findById(7L)).thenReturn(Optional.empty());
+    when(reviews.existsByTransactionIdAndReviewerId(anyLong(), anyLong())).thenReturn(false);
     when(reviews.existsByTransactionId(anyLong())).thenReturn(false);
+    when(reviews.findByTransactionIdIn(anyList())).thenReturn(List.of());
 
     assertThat(service.toMap(tx("reserved", "private", null))).containsEntry("role", null);
   }

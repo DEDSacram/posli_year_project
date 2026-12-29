@@ -44,16 +44,28 @@ public class ChatController {
     return out;
   }
 
+  /** Detail konverzace (protistrana, aktuální cena inzerátu, stav rezervace/obchodu). */
+  @GetMapping("/conversations/{id}")
+  public Map<String, Object> detail(@PathVariable Long id) {
+    return chat.conversationDetail(id);
+  }
+
   @PostMapping("/messages")
   public ResponseEntity<Map<String, Object>> send(@Valid @RequestBody MessageCreate r) {
     var m = chat.send(r);
-    Map<String, Object> out = new LinkedHashMap<>();
-    out.put("id", m.getId());
-    out.put("conversationId", m.getConversationId());
-    out.put("senderId", m.getSenderId());
-    out.put("bodyText", m.getBodyText());
-    out.put("sentAt", m.getSentAt());
-    return ResponseEntity.status(201).body(out);
+    return ResponseEntity.status(201).body(ChatService.messageToMap(m));
+  }
+
+  /** Prodejce přijme cenovou nabídku: změní cenu inzerátu a rezervuje ho kupci. */
+  @PostMapping("/conversations/{id}/offers/{messageId}/accept")
+  public Map<String, Object> acceptOffer(@PathVariable Long id, @PathVariable Long messageId) {
+    return chat.acceptOffer(id, messageId);
+  }
+
+  /** Prodejce přiřadí rezervaci vybranému kupci (bez změny ceny). */
+  @PostMapping("/conversations/{id}/reserve")
+  public Map<String, Object> reserveForBuyer(@PathVariable Long id) {
+    return chat.reserveForBuyer(id);
   }
 
   @GetMapping("/conversations/{id}/messages")

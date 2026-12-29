@@ -49,6 +49,12 @@ public class AdminController {
     return Map.of("data", moderation.queue(limit));
   }
 
+  /** Detail nahlášeného obsahu pro administrátora (u chatu přepis zpráv, i skrytých). */
+  @GetMapping("/moderation/reports/{id}")
+  public Map<String, Object> reportDetail(@PathVariable Long id) {
+    return moderation.reportDetail(id);
+  }
+
   @PostMapping("/moderation/{id}/approve")
   public Map<String, Object> approve(@PathVariable Long id) {
     return moderation.toMap(moderation.decide(id, "approve"));

@@ -68,7 +68,12 @@ public class Dtos {
                                @Size(max = 1000) String note) {}
 
   public record ConversationCreate(@NotNull Long listingId) {}
-  public record MessageCreate(@NotNull Long conversationId, @Size(max = 8192) @NotBlank String bodyText) {}
+  /** Zpráva; pokud je vyplněná `offerPriceCzk`, jde o strukturovanou nabídku ceny. */
+  public record MessageCreate(
+      @NotNull Long conversationId,
+      @Size(max = 8192) String bodyText,
+      @DecimalMin("0.01") @DecimalMax("100000000.00") @Digits(integer = 9, fraction = 2)
+      BigDecimal offerPriceCzk) {}
 
   public record ReportCreate(
       @Pattern(regexp = "listing|review|chat") @NotBlank String targetType,

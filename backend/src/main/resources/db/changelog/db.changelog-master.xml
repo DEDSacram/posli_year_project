@@ -57,4 +57,10 @@
   <changeSet id="V18__auth_version" author="bazar">
     <sqlFile path="db/changelog/V18__auth_version.sql" relativeToChangelogFile="false" splitStatements="true" stripComments="true"/>
   </changeSet>
+  <changeSet id="V19__chat_offers_system" author="bazar">
+    <sqlFile path="db/changelog/V19__chat_offers_system.sql" relativeToChangelogFile="false" splitStatements="true" stripComments="true"/>
+  </changeSet>
+  <changeSet id="V20__buyer_reviews" author="bazar">
+    <sqlFile path="db/changelog/V20__buyer_reviews.sql" relativeToChangelogFile="false" splitStatements="true" stripComments="true"/>
+  </changeSet>
 </databaseChangeLog>

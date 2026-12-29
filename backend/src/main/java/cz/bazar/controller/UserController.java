@@ -31,8 +31,9 @@ public class UserController {
 
   @GetMapping("/users/{id}/reviews")
   public Page<Map<String, Object>> userReviews(@PathVariable Long id,
+      @RequestParam(defaultValue = "seller") String role,
       @RequestParam(required = false) Long cursor, @RequestParam(defaultValue = "20") int limit) {
-    return reviews.visibleForUser(id, cursor, limit);
+    return reviews.visibleForUser(id, role, cursor, limit);
   }
 
   @GetMapping("/users/me/seller-info")

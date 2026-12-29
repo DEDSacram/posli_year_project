@@ -1,5 +1,6 @@
 package cz.bazar.service;
 
+import cz.bazar.domain.Review;
 import cz.bazar.domain.SellerTaxProfile;
 import cz.bazar.domain.User;
 import cz.bazar.exception.ApiException;
@@ -58,7 +59,7 @@ public class UserService {
     boolean isTrader = "trader".equals(u.getSellerType());
     boolean verifiedTrader = p != null && p.isVerified();
 
-    var stats = ratingStats(id);
+    var stats = ratingStats(id, Review.ROLE_SELLER);
     double avg = stats.average;
     long reviewCount = stats.count;
     long completedSales = transactions.countCompletedBySeller(id);
@@ -86,22 +87,31 @@ public class UserService {
     return m;
   }
 
-  /** Prumerne hodnoceni prodejce z viditelnych recenzi (pro hvezdicky u jmena). */
+  /** Prumerne hodnoceni uzivatele: zalozni average/count = jako prodejce, k tomu i jako kupujici. */
   @Transactional(readOnly = true)
   public Map<String, Object> rating(Long id) {
     if (!users.existsById(id)) throw ApiException.notFound("USER_NOT_FOUND", "Uživatel nenalezen.");
-    var stats = ratingStats(id);
+    var seller = ratingStats(id, Review.ROLE_SELLER);
+    var buyer = ratingStats(id, Review.ROLE_BUYER);
     Map<String, Object> m = new LinkedHashMap<>();
-    m.put("average", Math.round(stats.average * 10.0) / 10.0);
-    m.put("count", stats.count);
+    m.put("average", round(seller.average));
+    m.put("count", seller.count);
+    m.put("sellerAverage", round(seller.average));
+    m.put("sellerCount", seller.count);
+    m.put("buyerAverage", round(buyer.average));
+    m.put("buyerCount", buyer.count);
     return m;
+  }
+
+  private static double round(double value) {
+    return Math.round(value * 10.0) / 10.0;
   }
 
   private record Stats(double average, long count) {}
 
   @Transactional(readOnly = true)
-  public Stats ratingStats(Long userId) {
-    List<Object[]> rows = reviewRepo.ratingStats(userId);
+  public Stats ratingStats(Long userId, String role) {
+    List<Object[]> rows = reviewRepo.ratingStats(userId, role);
     Object[] s = rows.isEmpty() ? null : rows.get(0);
     double avg = s != null && s[0] instanceof Number n ? n.doubleValue() : 0;
     long count = s != null && s[1] instanceof Number m ? m.longValue() : 0;

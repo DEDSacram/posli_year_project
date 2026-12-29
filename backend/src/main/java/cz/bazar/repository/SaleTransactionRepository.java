@@ -51,4 +51,10 @@ public interface SaleTransactionRepository extends JpaRepository<SaleTransaction
   boolean existsByListingIdAndStatusAndBuyerIdNot(Long listingId, String status, Long buyerId);
 
   List<SaleTransaction> findByListingIdAndStatus(Long listingId, String status);
+
+  List<SaleTransaction> findByListingIdInAndStatus(java.util.Collection<Long> listingIds, String status);
+
+  Optional<SaleTransaction> findByListingIdAndBuyerIdOrderByIdDesc(Long listingId, Long buyerId);
+
+  List<SaleTransaction> findByListingIdAndBuyerIdOrderByIdDesc(Long listingId, Long buyerId, org.springframework.data.domain.Pageable p);
 }

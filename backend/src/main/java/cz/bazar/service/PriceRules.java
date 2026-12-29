@@ -33,4 +33,16 @@ public final class PriceRules {
   public static String format(BigDecimal price) {
     return price == null ? null : price.setScale(SCALE).toPlainString();
   }
+
+  /** České zobrazení ceny do textu zpráv („8 490 Kč“, „1 999,90 Kč“). */
+  public static String display(BigDecimal price) {
+    if (price == null) return "";
+    BigDecimal scaled = price.setScale(SCALE);
+    boolean whole = scaled.stripTrailingZeros().scale() <= 0;
+    java.text.NumberFormat nf = java.text.NumberFormat.getNumberInstance(java.util.Locale.forLanguageTag("cs-CZ"));
+    nf.setMinimumFractionDigits(whole ? 0 : 2);
+    nf.setMaximumFractionDigits(whole ? 0 : 2);
+    nf.setGroupingUsed(true);
+    return nf.format(scaled) + " Kč";
+  }
 }

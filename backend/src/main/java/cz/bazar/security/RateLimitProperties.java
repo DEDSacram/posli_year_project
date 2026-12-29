@@ -17,6 +17,8 @@ public class RateLimitProperties {
   private int register = 5;
   /** Zprávy v chatu na uživatele. */
   private int chat = 30;
+  /** Cenové nabídky v chatu na uživatele (ochrana proti spamu). */
+  private int offer = 10;
   /** Hlášení na uživatele. */
   private int report = 10;
   /** Rezervace na uživatele. */
@@ -36,6 +38,8 @@ public class RateLimitProperties {
   public void setRegister(int register) { this.register = register; }
   public int getChat() { return chat; }
   public void setChat(int chat) { this.chat = chat; }
+  public int getOffer() { return offer; }
+  public void setOffer(int offer) { this.offer = offer; }
   public int getReport() { return report; }
   public void setReport(int report) { this.report = report; }
   public int getReservation() { return reservation; }

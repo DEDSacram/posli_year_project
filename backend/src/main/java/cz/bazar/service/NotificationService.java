@@ -33,6 +33,7 @@ public class NotificationService {
   private final FavoriteRepository favorites;
   private final CurrentUserService current;
   private final IntegrityTxOps txOps;
+  private final RealtimeService realtime;
 
   @Transactional(readOnly = true)
   public Page<Map<String, Object>> mine(Long cursor, int limit) {
@@ -104,8 +105,10 @@ public class NotificationService {
       n.setNewPriceCzk(newPrice);
       n.setCreatedAt(now);
       try {
-        txOps.insertNotification(n);
+        Notification saved = txOps.insertNotification(n);
         created++;
+        realtime.sendToUserAfterCommit(f.getUserId(), "notification",
+            Map.of("notification", toMap(saved)));
       } catch (org.springframework.dao.DataIntegrityViolationException duplicate) {
         // Souběžné zlevnění už upozornění vytvořilo — přeskočit, cenu nerollbackovat.
       }

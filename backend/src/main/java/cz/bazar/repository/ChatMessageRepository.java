@@ -8,6 +8,7 @@ import org.springframework.data.domain.Pageable;
 public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> {
   List<ChatMessage> findByConversationIdOrderByIdDesc(Long conversationId, Pageable pageable);
   List<ChatMessage> findByConversationIdAndIdLessThanOrderByIdDesc(Long conversationId, Long cursor, Pageable pageable);
+  List<ChatMessage> findByConversationIdOrderByIdAsc(Long conversationId);
 
   List<ChatMessage> findBySenderIdOrderByIdDesc(Long senderId, Pageable pageable);
 

@@ -102,17 +102,31 @@ class TransactionLifecycleIT extends AbstractIntegrationTest {
   }
 
   @Test
-  void onlyBuyerCanReviewCompletedPurchase() {
+  void bothParticipantsCanReviewCompletedPurchaseButOutsiderCannot() {
     Party seller = party("only-seller@t.cz", "private");
     Account buyer = registerAccount("only-buyer@t.cz", "private");
+    Account outsider = registerAccount("only-outsider@t.cz", "private");
     long txId = post("/transactions", Map.of("listingId", seller.listingId()), buyer.token())
         .get("id").asLong();
     post("/transactions/" + txId + "/complete", null, seller.account().token());
 
-    ResponseEntity<String> res = exchange(HttpMethod.POST, "/transactions/" + txId + "/review",
-        Map.of("rating", 5, "text", "já nejsem kupce"), seller.account().token());
-
-    assertThat(res.getStatusCode().value()).isEqualTo(403);
+    // kupující hodnotí prodejce
+    JsonNode buyerReview = post("/transactions/" + txId + "/review",
+        Map.of("rating", 5, "text", "Skvělý prodejce"), buyer.token());
+    assertThat(buyerReview.get("revieweeRole").asText()).isEqualTo("seller");
+    // prodejce hodnotí kupujícího
+    JsonNode sellerReview = post("/transactions/" + txId + "/review",
+        Map.of("rating", 4, "text", "Bezproblémový kupující"), seller.account().token());
+    assertThat(sellerReview.get("revieweeRole").asText()).isEqualTo("buyer");
+    assertThat(sellerReview.get("revieweeId").asLong()).isEqualTo(buyer.id());
+    // každý jen jednou
+    assertThat(exchange(HttpMethod.POST, "/transactions/" + txId + "/review",
+        Map.of("rating", 1, "text", "znovu"), seller.account().token())
+        .getStatusCode().value()).isEqualTo(409);
+    // cizí uživatel hodnotit nesmí
+    assertThat(exchange(HttpMethod.POST, "/transactions/" + txId + "/review",
+        Map.of("rating", 1, "text", "cizí"), outsider.token())
+        .getStatusCode().value()).isEqualTo(403);
   }
 
   @Test

@@ -34,7 +34,7 @@ class UserServiceTest {
     service = new UserService(users, profiles, reviewRepo, transactions);
     when(transactions.countCompletedBySeller(anyLong())).thenReturn(0L);
     when(reviewRepo.countModerationRemovedWithoutUpheldDispute(anyLong())).thenReturn(0L);
-    when(reviewRepo.ratingStats(anyLong())).thenReturn(new java.util.ArrayList<>());
+    when(reviewRepo.ratingStats(anyLong(), anyString())).thenReturn(new java.util.ArrayList<>());
   }
 
   private User user(Long id, String sellerType) {
@@ -49,7 +49,7 @@ class UserServiceTest {
   /** ratingStats vrací List<Object[]> — řádek sestavíme přes singletonList, ne přes varargs. */
   private void stats(double avg, long count) {
     Object[] row = new Object[]{avg, count};
-    when(reviewRepo.ratingStats(1L))
+    when(reviewRepo.ratingStats(1L, "seller"))
         .thenReturn(new ArrayList<Object[]>(Collections.singletonList(row)));
   }
 
@@ -158,7 +158,9 @@ class UserServiceTest {
     when(users.existsById(1L)).thenReturn(true);
     stats(4.3333, 3);
 
-    assertThat(service.rating(1L)).containsEntry("average", 4.3).containsEntry("count", 3L);
+    assertThat(service.rating(1L)).containsEntry("average", 4.3).containsEntry("count", 3L)
+        .containsEntry("sellerAverage", 4.3).containsEntry("sellerCount", 3L)
+        .containsEntry("buyerAverage", 0.0).containsEntry("buyerCount", 0L);
   }
 
   @Test

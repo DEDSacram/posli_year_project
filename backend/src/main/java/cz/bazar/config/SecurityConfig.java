@@ -75,6 +75,7 @@ public class SecurityConfig {
       .authorizeHttpRequests(a -> a
         .requestMatchers("/auth/change-password").authenticated()
         .requestMatchers("/health", "/actuator/health", "/actuator/info", "/auth/**", "/error").permitAll()
+        .requestMatchers("/ws", "/ws/**").permitAll()
         .requestMatchers(HttpMethod.GET, "/listings/mine").authenticated()
         .requestMatchers(HttpMethod.GET, "/listings/search", "/listings/feed", "/listings/*", "/listings/*/rights-info",
             "/listings/*/images/*", "/users/*", "/users/*/badges", "/users/*/rating", "/users/*/reviews").permitAll()

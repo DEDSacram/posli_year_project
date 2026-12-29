@@ -1,20 +1,25 @@
 package cz.bazar.service;
 
+import cz.bazar.domain.ChatMessage;
+import cz.bazar.domain.Conversation;
 import cz.bazar.domain.Listing;
+import cz.bazar.domain.Review;
 import cz.bazar.domain.SaleTransaction;
 import cz.bazar.domain.User;
 import cz.bazar.dto.Dtos.*;
 import cz.bazar.exception.ApiException;
-import cz.bazar.repository.ListingRepository;
-import cz.bazar.repository.ReviewRepository;
-import cz.bazar.repository.SaleTransactionRepository;
+import cz.bazar.repository.*;
 import cz.bazar.security.ApiRateLimiter;
 import cz.bazar.security.RateLimitProperties;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,10 +34,17 @@ public class TransactionService {
   private final SaleTransactionRepository transactions;
   private final ListingRepository listings;
   private final ReviewRepository reviewRepo;
+  private final UserRepository users;
+  private final ConversationRepository conversations;
+  private final ChatMessageRepository messages;
   private final CurrentUserService current;
   private final ApiRateLimiter rateLimiter;
   private final RateLimitProperties limits;
   private final AuditService audit;
+  private final RealtimeService realtime;
+
+  /** Výsledek přiřazení rezervace prodejcem: nová/aktualizovaná rezervace + zrušené cizí. */
+  public record AssignmentResult(SaleTransaction transaction, List<SaleTransaction> cancelled) {}
 
   @Transactional
   public SaleTransaction reserve(Long listingId) {
@@ -60,6 +72,48 @@ public class TransactionService {
     t.setStatus("reserved");
     t.setSellerTypeSnapshot(l.getSellerTypeSnapshot());
     return transactions.save(t);
+  }
+
+  /**
+   * Prodejce přiřadí rezervaci konkrétnímu kupci (z chatu — přijetí nabídky
+   * nebo ruční rezervace vybranému zájemci). Inzerát smí mít jen jednu aktivní
+   * rezervaci, proto se případná rezervace jiného kupce zruší. Inzerát zůstává
+   * aktivní (z nabídky nemizí), jen se zobrazí jako rezervovaný.
+   */
+  @Transactional
+  public AssignmentResult reserveForBuyer(Listing listing, Long buyerId, BigDecimal price, Long actorId) {
+    if (!"active".equals(listing.getStatus()))
+      throw ApiException.conflict("LISTING_NOT_ACTIVE", "Inzerát není aktivní.");
+    if (listing.getSellerId().equals(buyerId))
+      throw ApiException.badRequest("OWN_LISTING", "Vlastní inzerát nelze rezervovat.");
+    BigDecimal snapshot = PriceRules.normalize(price == null ? listing.getPriceCzk() : price);
+    List<SaleTransaction> cancelled = new ArrayList<>();
+    SaleTransaction existingSame = null;
+    for (SaleTransaction other : transactions.findByListingIdAndStatus(listing.getId(), "reserved")) {
+      if (other.getBuyerId().equals(buyerId)) {
+        existingSame = other;
+      } else {
+        other.setStatus("cancelled");
+        transactions.save(other);
+        cancelled.add(other);
+      }
+    }
+    SaleTransaction t;
+    if (existingSame != null) {
+      existingSame.setPriceCzk(snapshot);
+      t = transactions.save(existingSame);
+    } else {
+      t = new SaleTransaction();
+      t.setListingId(listing.getId());
+      t.setBuyerId(buyerId);
+      t.setSellerId(listing.getSellerId());
+      t.setPriceCzk(snapshot);
+      t.setStatus("reserved");
+      t.setSellerTypeSnapshot(listing.getSellerTypeSnapshot());
+      t = transactions.save(t);
+    }
+    audit.log(actorId, "RESERVATION_ASSIGNED", "transaction", t.getId());
+    return new AssignmentResult(t, cancelled);
   }
 
   @Transactional
@@ -90,6 +144,11 @@ public class TransactionService {
     }
 
     audit.log(me.getId(), "TRANSACTION_COMPLETED", "transaction", id);
+    String buyerName = users.findById(t.getBuyerId()).map(User::getDisplayName)
+        .orElse("#" + t.getBuyerId());
+    appendSystemMessage(t, me.getId(),
+        "Dokončeno — prodáno za " + PriceRules.display(t.getPriceCzk())
+            + " kupujícímu " + buyerName + ".");
     return saved;
   }
 
@@ -102,6 +161,7 @@ public class TransactionService {
     t.setStatus("cancelled");
     SaleTransaction saved = transactions.save(t);
     audit.log(me.getId(), "TRANSACTION_CANCELLED", "transaction", id);
+    appendSystemMessage(t, me.getId(), "Rezervace byla zrušena.");
     return saved;
   }
 
@@ -140,7 +200,28 @@ public class TransactionService {
       });
     }
     audit.log(me.getId(), "TRANSACTION_WITHDRAWN", "transaction", id);
+    appendSystemMessage(t, me.getId(), "Odstoupení od smlouvy — obchod byl zrušen a inzerát vrácen do nabídky.");
     return saved;
+  }
+
+  /** Systémová zpráva do chatu konverzace k danému inzerátu a kupci (pokud existuje). */
+  private void appendSystemMessage(SaleTransaction t, Long senderId, String body) {
+    Conversation c = conversations
+        .findByBuyerIdAndSellerIdAndListingId(t.getBuyerId(), t.getSellerId(), t.getListingId())
+        .orElse(null);
+    if (c == null || c.getHiddenAt() != null) return;
+    ChatMessage m = new ChatMessage();
+    m.setConversationId(c.getId());
+    m.setSenderId(senderId);
+    m.setBodyText(body);
+    m.setSentAt(OffsetDateTime.now());
+    m.setKind(ChatMessage.KIND_SYSTEM);
+    ChatMessage saved = messages.save(m);
+    List<Long> participants = List.of(c.getBuyerId(), c.getSellerId());
+    realtime.sendToUsersAfterCommit(participants, "chat_message",
+        Map.of("message", ChatService.messageToMap(saved)));
+    realtime.sendToUsersAfterCommit(participants, "conversation_changed",
+        Map.of("conversationId", c.getId()));
   }
 
   /**
@@ -166,11 +247,15 @@ public class TransactionService {
   }
 
   public Map<String, Object> toMap(SaleTransaction t) {
+    Long me = current.currentUserId();
+    boolean hasReview = reviewRepo.existsByTransactionId(t.getId());
+    boolean hasMyReview = me != null && reviewRepo.existsByTransactionIdAndReviewerId(t.getId(), me);
     return toMapInternal(t, listings.findById(t.getListingId()).map(Listing::getTitle).orElse(null),
-        reviewRepo.existsByTransactionId(t.getId()));
+        hasReview, hasMyReview);
   }
 
-  private Map<String, Object> toMapInternal(SaleTransaction t, String listingTitle, boolean hasReview) {
+  public Map<String, Object> toMapInternal(SaleTransaction t, String listingTitle,
+                                           boolean hasReview, boolean hasMyReview) {
     Map<String, Object> m = new LinkedHashMap<>();
     m.put("id", t.getId());
     m.put("listingId", t.getListingId());
@@ -184,6 +269,7 @@ public class TransactionService {
     m.put("withdrawnAt", t.getWithdrawnAt());
     m.put("role", roleOf(t));
     m.put("hasReview", hasReview);
+    m.put("hasMyReview", hasMyReview);
     return m;
   }
 
@@ -202,15 +288,22 @@ public class TransactionService {
       case "seller" -> transactions.findBySellerIdOrderByIdDesc(me.getId());
       default -> transactions.findByBuyerIdOrSellerIdOrderByIdDesc(me.getId(), me.getId());
     };
-    // Dávkově: názvy inzerátů + příznak recenze jedním dotazem každý (proti N+1).
-    var titles = new java.util.HashMap<Long, String>();
+    // Dávkově: názvy inzerátů + příznak vlastní recenze jedním dotazem každý (proti N+1).
+    var titles = new HashMap<Long, String>();
     listings.findAllById(all.stream().map(SaleTransaction::getListingId).distinct().toList())
         .forEach(l -> titles.put(l.getId(), l.getTitle()));
-    var reviewedTx = new java.util.HashSet<Long>();
-    reviewRepo.findByTransactionIdIn(all.stream().map(SaleTransaction::getId).toList())
-        .forEach(rv -> reviewedTx.add(rv.getTransactionId()));
+    var reviewedTx = new HashSet<Long>();
+    var myReviewedTx = new HashSet<Long>();
+    if (!all.isEmpty()) {
+      for (Review rv : reviewRepo.findByTransactionIdIn(
+          all.stream().map(SaleTransaction::getId).toList())) {
+        reviewedTx.add(rv.getTransactionId());
+        if (me.getId().equals(rv.getReviewerId())) myReviewedTx.add(rv.getTransactionId());
+      }
+    }
     return all.stream()
-        .map(t -> toMapInternal(t, titles.get(t.getListingId()), reviewedTx.contains(t.getId())))
+        .map(t -> toMapInternal(t, titles.get(t.getListingId()),
+            reviewedTx.contains(t.getId()), myReviewedTx.contains(t.getId())))
         .toList();
   }
 
@@ -247,16 +340,15 @@ public class TransactionService {
     m.put("completed", completed);
     m.put("cancelled", cancelled);
     m.put("withdrawn", withdrawn);
+    var stats = reviewRepo.ratingStats(userId, seller ? Review.ROLE_SELLER : Review.ROLE_BUYER);
+    Object[] s = stats.isEmpty() ? null : stats.get(0);
+    double avg = s != null && s[0] instanceof Number n ? n.doubleValue() : 0;
+    long count = s != null && s[1] instanceof Number n ? n.longValue() : 0;
     if (seller) {
       m.put("revenueCzk", transactions.sumCompletedBySeller(userId));
-      // Získané hodnocení = průměr z recenzí, které dostal jako prodejce.
-      var stats = reviewRepo.ratingStats(userId);
-      Object[] s = stats.isEmpty() ? null : stats.get(0);
-      double avg = s != null && s[0] instanceof Number n ? n.doubleValue() : 0;
-      long count = s != null && s[1] instanceof Number n ? n.longValue() : 0;
-      m.put("ratingAverage", Math.round(avg * 10.0) / 10.0);
-      m.put("ratingCount", count);
     }
+    m.put("ratingAverage", Math.round(avg * 10.0) / 10.0);
+    m.put("ratingCount", count);
     return m;
   }
 

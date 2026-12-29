@@ -11,14 +11,19 @@ import java.time.OffsetDateTime;
 @Entity
 @Table(name = "reviews")
 public class Review {
+  public static final String ROLE_SELLER = "seller";
+  public static final String ROLE_BUYER = "buyer";
+
   @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;
-  @Column(name = "transaction_id", nullable = false, unique = true)
+  @Column(name = "transaction_id", nullable = false)
   private Long transactionId;
   @Column(name = "reviewer_id", nullable = false)
   private Long reviewerId;
   @Column(name = "reviewee_id", nullable = false)
   private Long revieweeId;
+  @Column(name = "reviewee_role", nullable = false)
+  private String revieweeRole = ROLE_SELLER;
   @Column(name = "listing_id", nullable = false)
   private Long listingId;
   @Column(nullable = false)
