@@ -371,12 +371,12 @@ export default function ListingDetail(): ReactElement {
                       ? "Rezervováno pro vás · otevřít chat"
                       : "Koupit nyní"}
                 </button>
-                {reservedByOther && (
-                  <p className="text-xs text-gray-600 -mt-1">
-                    Inzerát má aktivní rezervaci jiného kupce. Prodejce ji může změnit v chatu;
-                    nabídku ceny můžete poslat i tak.
-                  </p>
-                )}
+                <button
+                  onClick={() => void contact()}
+                  className="w-full border border-navy text-navy rounded-lg py-2.5 font-semibold hover:bg-navy hover:text-white"
+                >
+                  Napsat prodejci
+                </button>
                 <button
                   onClick={() => void flip()}
                   aria-pressed={fav}
@@ -388,12 +388,6 @@ export default function ListingDetail(): ReactElement {
                 >
                   <span aria-hidden="true" className="text-xl leading-none">{fav ? "★" : "☆"}</span>
                   {fav ? "V oblíbených" : "Přidat do oblíbených"}
-                </button>
-                <button
-                  onClick={() => void contact()}
-                  className="w-full border border-navy text-navy rounded-lg py-2.5 font-semibold hover:bg-navy hover:text-white"
-                >
-                  Napsat prodejci
                 </button>
                 <div className="flex gap-2">
                   <input
