@@ -107,8 +107,8 @@ odstoupení od smlouvy.
 ### Testy — stručně
 
 ```bash
-./backend/mvnw.sh test     # 188 unit testů (JUnit 5 + Mockito)
-./backend/mvnw.sh verify   # + 77 integračních testů (Testcontainers/PostgreSQL)
+./backend/mvnw.sh test     # 216 unit testů (JUnit 5 + Mockito)
+./backend/mvnw.sh verify   # + 98 integračních testů (Testcontainers/PostgreSQL)
 cd frontend && npm test && npm run build   # Vitest jednotkové testy + kontrola typů + produkční build
 cd android && ./gradlew :app:testDebugUnitTest   # 127 unit testů
 cd android && ./gradlew :app:connectedDebugAndroidTest   # 21 UI testů (běžící emulátor)
@@ -621,6 +621,7 @@ recenzi (DB index). U veřejných recenzí se vrací `disputeStatus`
 | POST | `/chat/messages` | `{conversationId, bodyText?, offerPriceCzk?}` — max 8 KB; s cenou vzniká strukturovaná nabídka |
 | GET | `/chat/conversations/{id}/messages` | Zprávy (nejnovější první), včetně `kind` (`user`/`offer`/`system`) a stavu nabídky |
 | POST | `/chat/conversations/{id}/offers/{messageId}/accept` | Prodejce přijme nabídku: změní cenu inzerátu na nabízenou a rezervuje ho kupci |
+| POST | `/chat/conversations/{id}/offers/{messageId}/reject` | Prodejce zamítne nabídku bez změny ceny a rezervace (funguje i u neaktivního inzerátu) |
 | POST | `/chat/conversations/{id}/reserve` | Prodejce přiřadí rezervaci kupci z této konverzace (bez změny ceny) |
 | GET | `/chat/interest?listingId=` | Počet zájemců (veřejné) |
 
@@ -960,8 +961,8 @@ odvozené z obchodního pravidla, ne ze struktur kódu.
 ### Backend
 
 ```bash
-./backend/mvnw.sh test      # 212 unit testů (rychlé, bez kontejnerů)
-./backend/mvnw.sh verify    #  + 97 integračních testů (Testcontainers)
+./backend/mvnw.sh test      # 216 unit testů (rychlé, bez kontejnerů)
+./backend/mvnw.sh verify    #  + 98 integračních testů (Testcontainers)
 ```
 
 Skript `backend/mvnw.sh` spouští Maven v kontejneru (lokálně nemusí být
@@ -1014,7 +1015,7 @@ tedy se projeví i chyby v serializaci, validaci a filtraci přístupu.
 | `ReviewDisputeIT` | Námitka → fronta → rozhodnutí, skrytí recenze, zákaz druhé námitky, oprávnění, dopad na odznaky |
 | `TraderVerificationIT` | Fronta dokladů, schválení a zamítnutí s poznámen, nemožnost rozhodnout dvakrát, nahrání dokladu vrátí „čeká“, zákaz ověřit neobchodníka, zákaz pro běžného uživatele |
 | `TransactionLifecycleIT` | Rezervace → dokončení → hodnocení, idempotence, jen kupující hodnotí, odstoupení práv a lhůt, přehled obchodů, filtrování rolí, spotřebitelská práva u inzerátu |
-| `MarketplaceFeaturesIT` | Přijetí nabídky změní cenu a rezervuje kupci (inzerát zůstává aktivní), přiřazení/zrušení rezervace vybranému kupci, oboustranné hodnocení a oddělené průměry, detail nahlášeného chatu pro administrátora |
+| `MarketplaceFeaturesIT` | Přijetí nabídky změní cenu a rezervuje kupci (inzerát zůstává aktivní), zamítnutí nabídky bez změny ceny (i u neaktivního inzerátu), přiřazení/zrušení rezervace vybranému kupci, oboustranné hodnocení a oddělené průměry, detail nahlášeného chatu pro administrátora |
 | `AdminGovernanceIT` | Audit log (včetně záznamu o vlastním čtení), filtrování podle akce, výpis uživatelů, blokace znemožní přihlášení, ochrana administrátora a sebe sama, souhrn a export DAC7 |
 
 Všechny IT třídy sdílejí jednu PostgreSQL pro celý JVM (kontejner se zvedá
@@ -1346,8 +1347,10 @@ zprávou, ve které je vaše částka i název věci.
 Nabídka je v chatu **strukturovaná karta s částkou**. Prodejce ji může
 tlačítkem **Přijmout nabídku** přijmout — potvrzovací dialog ho upozorní, že
 se **cena inzerátu změní na nabízenou částku** a inzerát bude rezervován
-tomuto kupujícímu (zůstává aktivní v nabídce). Prodejce může nabídku i
-odmítnout tím, že ji nepřijme; kupující může nabídnout cenu i přímo v chatu.
+tomuto kupujícímu (zůstává aktivní v nabídce). Tlačítkem **Zamítnout** ji může
+prodejce odmítnout s potvrzením — cena inzerátu i rezervace zůstanou beze
+změny, kupující může poslat novou nabídku. Odmítnout lze i nabídku u inzerátu,
+který mezitím přestal být aktivní. Kupující může nabídnout cenu i přímo v chatu.
 
 > **Tip:** Nabídka mívá vyšší šanci než dotaz typu „Kolik byste chtěl?“.
 > Konkrétní částka je pro prodejce snazší posoudit.

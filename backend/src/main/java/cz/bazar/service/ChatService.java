@@ -241,6 +241,43 @@ public class ChatService {
     return m;
   }
 
+  private ChatMessage requirePendingOffer(Conversation c, Long messageId) {
+    ChatMessage offer = messages.findById(messageId)
+        .orElseThrow(() -> ApiException.notFound("MESSAGE_NOT_FOUND", "Zpráva nenalezena."));
+    if (!offer.getConversationId().equals(c.getId()))
+      throw ApiException.badRequest("MESSAGE_MISMATCH", "Zpráva nepatří do této konverzace.");
+    if (!ChatMessage.KIND_OFFER.equals(offer.getKind()) || offer.getOfferPriceCzk() == null)
+      throw ApiException.badRequest("NOT_AN_OFFER", "Zpráva není cenová nabídka.");
+    if (!ChatMessage.OFFER_PENDING.equals(offer.getOfferStatus()))
+      throw ApiException.conflict("OFFER_ALREADY_RESOLVED", "O této nabídce už bylo rozhodnuto.");
+    return offer;
+  }
+
+  /**
+   * Prodejce zamítne cenovou nabídku z chatu. Cena inzerátu ani rezervace se
+   * nemění; odmítnout lze i nabídku u inzerátu, který už není aktivní.
+   */
+  @Transactional
+  public Map<String, Object> rejectOffer(Long conversationId, Long messageId) {
+    User me = current.require();
+    Conversation c = conversations.findById(conversationId)
+        .orElseThrow(() -> ApiException.notFound("CONVERSATION_NOT_FOUND", "Konverzace nenalezena."));
+    requireParticipant(c, me);
+    if (!c.getSellerId().equals(me.getId()))
+      throw ApiException.forbidden("ONLY_SELLER", "Nabídku může zamítnout jen prodejce.");
+    if (c.getHiddenAt() != null)
+      throw ApiException.conflict("CONVERSATION_HIDDEN", "Konverzace byla moderátorem odstraněna.");
+    ChatMessage offer = requirePendingOffer(c, messageId);
+    offer.setOfferStatus(ChatMessage.OFFER_REJECTED);
+    messages.save(offer);
+    BigDecimal offered = PriceRules.normalize(offer.getOfferPriceCzk());
+    appendSystemMessage(c, me.getId(),
+        "Zamítnuta nabídka " + PriceRules.display(offered) + ".");
+    Map<String, Object> out = conversationDetail(conversationId);
+    out.put("rejectedMessageId", offer.getId());
+    return out;
+  }
+
   /**
    * Prodejce přijme cenovou nabídku z chatu: změní cenu inzerátu na nabízenou,
    * přiřadí rezervaci tomuto kupci (případnou rezervaci jiného kupce zruší)
@@ -256,14 +293,7 @@ public class ChatService {
       throw ApiException.forbidden("ONLY_SELLER", "Nabídku může přijmout jen prodejce.");
     if (c.getHiddenAt() != null)
       throw ApiException.conflict("CONVERSATION_HIDDEN", "Konverzace byla moderátorem odstraněna.");
-    ChatMessage offer = messages.findById(messageId)
-        .orElseThrow(() -> ApiException.notFound("MESSAGE_NOT_FOUND", "Zpráva nenalezena."));
-    if (!offer.getConversationId().equals(c.getId()))
-      throw ApiException.badRequest("MESSAGE_MISMATCH", "Zpráva nepatří do této konverzace.");
-    if (!ChatMessage.KIND_OFFER.equals(offer.getKind()) || offer.getOfferPriceCzk() == null)
-      throw ApiException.badRequest("NOT_AN_OFFER", "Zpráva není cenová nabídka.");
-    if (!ChatMessage.OFFER_PENDING.equals(offer.getOfferStatus()))
-      throw ApiException.conflict("OFFER_ALREADY_RESOLVED", "O této nabídce už bylo rozhodnuto.");
+    ChatMessage offer = requirePendingOffer(c, messageId);
 
     Listing listing = listings.findByIdForUpdate(c.getListingId())
         .orElseThrow(() -> ApiException.notFound("LISTING_NOT_FOUND", "Inzerát nenalezen."));

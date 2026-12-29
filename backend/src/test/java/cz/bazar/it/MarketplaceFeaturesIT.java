@@ -84,6 +84,64 @@ class MarketplaceFeaturesIT extends AbstractIntegrationTest {
   }
 
   @Test
+  void sellerRejectsOfferWithoutChangingPriceAndCanRejectInactiveListingOffer() {
+    Seller seller = sellerWithListing("reject-seller@t.cz", 2000);
+    Account buyer = registerAccount("reject-buyer@t.cz", "private");
+    long convId = post("/chat/conversations", Map.of("listingId", seller.listingId()), buyer.token())
+        .get("id").asLong();
+    long firstOfferId = post("/chat/messages", Map.of(
+        "conversationId", convId, "bodyText", "Nabízím 1500 Kč", "offerPriceCzk", 1500), buyer.token())
+        .get("id").asLong();
+
+    // kupující ani jiný uživatel nabídku zamítnout nesmí
+    assertThat(exchange(HttpMethod.POST,
+        "/chat/conversations/" + convId + "/offers/" + firstOfferId + "/reject", Map.of(), buyer.token())
+        .getStatusCode().value()).isEqualTo(403);
+
+    JsonNode detail = post("/chat/conversations/" + convId + "/offers/" + firstOfferId + "/reject",
+        Map.of(), seller.account().token());
+    assertThat(detail.get("rejectedMessageId").asLong()).isEqualTo(firstOfferId);
+    assertThat(detail.get("listing").get("priceCzk").decimalValue()).isEqualByComparingTo("2000");
+    assertThat(detail.get("listing").get("status").asText()).isEqualTo("active");
+    assertThat(detail.get("transaction") == null || detail.get("transaction").isNull()).isTrue();
+
+    JsonNode messages = get("/chat/conversations/" + convId + "/messages", buyer.token()).get("data");
+    boolean rejectedOffer = false;
+    boolean systemRejected = false;
+    for (JsonNode m : messages) {
+      if (m.get("id").asLong() == firstOfferId && "rejected".equals(m.get("offerStatus").asText())) {
+        rejectedOffer = true;
+      }
+      if ("system".equals(m.get("kind").asText())
+          && m.get("bodyText").asText().contains("Zamítnuta nabídka")) {
+        systemRejected = true;
+      }
+    }
+    assertThat(rejectedOffer).isTrue();
+    assertThat(systemRejected).isTrue();
+
+    // už rozhodnutou nabídku nelze znovu zamítnout ani přijmout
+    assertThat(exchange(HttpMethod.POST,
+        "/chat/conversations/" + convId + "/offers/" + firstOfferId + "/reject", Map.of(), seller.account().token())
+        .getStatusCode().value()).isEqualTo(409);
+    assertThat(exchange(HttpMethod.POST,
+        "/chat/conversations/" + convId + "/offers/" + firstOfferId + "/accept", Map.of(), seller.account().token())
+        .getStatusCode().value()).isEqualTo(409);
+
+    // odmítnout lze i nabídku u inzerátu, který mezitím přestal být aktivní
+    long secondOfferId = post("/chat/messages", Map.of(
+        "conversationId", convId, "bodyText", "Nabízím 1300 Kč", "offerPriceCzk", 1300), buyer.token())
+        .get("id").asLong();
+    assertThat(exchange(HttpMethod.DELETE, "/listings/" + seller.listingId(), null,
+        seller.account().token()).getStatusCode().value()).isEqualTo(200);
+    JsonNode afterInactive = post("/chat/conversations/" + convId + "/offers/" + secondOfferId + "/reject",
+        Map.of(), seller.account().token());
+    assertThat(afterInactive.get("rejectedMessageId").asLong()).isEqualTo(secondOfferId);
+    assertThat(afterInactive.get("listing").get("status").asText()).isEqualTo("deleted");
+    assertThat(afterInactive.get("listing").get("priceCzk").decimalValue()).isEqualByComparingTo("2000");
+  }
+
+  @Test
   void buyerReservationIsShownOnMainPageOnlyAfterSellerConfirmation() {
     Seller seller = sellerWithListing("confirm-seller@t.cz", 1400);
     Account buyer = registerAccount("confirm-buyer@t.cz", "private");

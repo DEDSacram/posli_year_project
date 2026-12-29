@@ -62,6 +62,12 @@ public class ChatController {
     return chat.acceptOffer(id, messageId);
   }
 
+  /** Prodejce zamítne cenovou nabídku bez změny ceny a rezervace. */
+  @PostMapping("/conversations/{id}/offers/{messageId}/reject")
+  public Map<String, Object> rejectOffer(@PathVariable Long id, @PathVariable Long messageId) {
+    return chat.rejectOffer(id, messageId);
+  }
+
   /** Prodejce přiřadí rezervaci vybranému kupci (bez změny ceny). */
   @PostMapping("/conversations/{id}/reserve")
   public Map<String, Object> reserveForBuyer(@PathVariable Long id) {
