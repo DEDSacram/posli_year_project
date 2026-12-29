@@ -19,6 +19,7 @@ import cz.bazar.android.api.BazarClient
 import cz.bazar.android.util.AlertCounts
 import cz.bazar.android.util.Alerts
 import cz.bazar.android.util.Favorites
+import cz.bazar.android.util.Realtime
 import cz.bazar.android.util.SystemBars
 
 /**
@@ -43,6 +44,14 @@ class MainActivity : AppCompatActivity() {
     private val favReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             refreshFavoritesBadge()
+        }
+    }
+
+    private val realtimeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            refreshAlerts()
+            (supportFragmentManager.findFragmentById(R.id.container) as? MoreFragment)
+                ?.refreshFromRealtime()
         }
     }
 
@@ -149,11 +158,22 @@ class MainActivity : AppCompatActivity() {
             IntentFilter(Favorites.ACTION_CHANGED),
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
+        ContextCompat.registerReceiver(
+            this,
+            realtimeReceiver,
+            IntentFilter(Realtime.ACTION_EVENT),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
     }
 
     override fun onStop() {
         try {
             unregisterReceiver(favReceiver)
+        } catch (_: Exception) {
+            // nebyl zaregistrován
+        }
+        try {
+            unregisterReceiver(realtimeReceiver)
         } catch (_: Exception) {
             // nebyl zaregistrován
         }
@@ -165,6 +185,7 @@ class MainActivity : AppCompatActivity() {
         handler.removeCallbacks(pollAlerts)
         handler.post(pollAlerts)
         refreshFavoritesBadge()
+        Realtime.connect(this)
     }
 
     override fun onPause() {

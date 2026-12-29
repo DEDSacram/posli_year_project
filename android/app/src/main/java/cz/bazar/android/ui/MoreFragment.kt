@@ -19,6 +19,7 @@ import cz.bazar.android.api.BazarClient
 import cz.bazar.android.util.AlertCounts
 import cz.bazar.android.util.Alerts
 import cz.bazar.android.util.J
+import cz.bazar.android.util.Realtime
 import cz.bazar.android.util.Ui
 import cz.bazar.android.util.Widgets
 import retrofit2.Call
@@ -128,6 +129,10 @@ class MoreFragment : Fragment() {
             client = BazarClient.get(requireContext())
             refresh()
         }
+    }
+
+    fun refreshFromRealtime() {
+        if (isAdded) refresh()
     }
 
     private fun refresh() {
@@ -311,6 +316,7 @@ class MoreFragment : Fragment() {
     }
 
     private fun logout() {
+        Realtime.disconnect()
         val rt = client.refreshToken()
         if (!rt.isNullOrBlank()) {
             try {

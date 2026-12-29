@@ -1,7 +1,9 @@
 package cz.bazar.android.ui
 
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -29,6 +31,7 @@ import cz.bazar.android.util.Catalog
 import cz.bazar.android.util.ChatTime
 import cz.bazar.android.util.Czk
 import cz.bazar.android.util.J
+import cz.bazar.android.util.Realtime
 import cz.bazar.android.util.SellerInfoCache
 import cz.bazar.android.util.SystemBars
 import cz.bazar.android.util.Ui
@@ -90,6 +93,16 @@ class ChatActivity : AppCompatActivity() {
     private val lines = ArrayList<Line>()
     private val convAdapter = ConversationAdapter()
     private val msgAdapter = MessageAdapter()
+
+    private val realtimeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            loadList(silent = true)
+            if (isThreadOpen()) {
+                loadDetail(openConv)
+                loadMessages(silent = true)
+            }
+        }
+    }
 
     private val handler = Handler(Looper.getMainLooper())
     private val poll = object : Runnable {
@@ -187,9 +200,29 @@ class ChatActivity : AppCompatActivity() {
         outState.putLong(STATE_OPEN_CONV, openConv)
     }
 
+    override fun onStart() {
+        super.onStart()
+        ContextCompat.registerReceiver(
+            this,
+            realtimeReceiver,
+            IntentFilter(Realtime.ACTION_EVENT),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+    }
+
+    override fun onStop() {
+        try {
+            unregisterReceiver(realtimeReceiver)
+        } catch (_: Exception) {
+            // nebyl zaregistrován
+        }
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         if (!::list.isInitialized) return
+        Realtime.connect(this)
         if (isThreadOpen()) {
             loadDetail(openConv)
             loadMessages(silent = false)
