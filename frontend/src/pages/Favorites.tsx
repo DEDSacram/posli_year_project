@@ -7,7 +7,7 @@ import { useAlerts } from "../alerts";
 import type { Listing } from "../types";
 import ListingCard from "../components/ListingCard";
 import { isLoggedIn, useFavIds } from "../components/favs";
-import { useBuy, useQuickView } from "../components/listingActions";
+import { useBuy, useContact } from "../components/listingActions";
 
 /**
  * Uložené inzeráty. Přihlášený uživatel je má v profilu (vidí je na každém
@@ -22,7 +22,7 @@ export default function Favorites(): ReactElement {
   const [missing, setMissing] = useState<number[]>([]);
   const [loading, setLoading] = useState(true);
   const buy = useBuy();
-  const [setQuick, quickView] = useQuickView();
+  const contact = useContact();
 
   useEffect(() => {
     let live = true;
@@ -146,7 +146,7 @@ export default function Favorites(): ReactElement {
             <ListingCard
               item={it}
               onBuy={(i) => void buy(i)}
-              onQuick={setQuick}
+              onContact={(i) => void contact(i)}
             />
           </div>
         ))}
@@ -155,8 +155,6 @@ export default function Favorites(): ReactElement {
       {!loading && !!missing.length && !items.length && (
         <p className="text-gray-500 mt-4">Žádný z uložených inzerátů už není dostupný.</p>
       )}
-      {quickView}
-
       <ConfirmDialog
         open={confirmClear}
         title="Odebrat všechny uložené inzeráty?"

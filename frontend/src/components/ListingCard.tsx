@@ -26,7 +26,7 @@ export function Placeholder({ className = "" }: { className?: string }): React.R
 interface ListingCardProps {
   item: Listing;
   onBuy?: (item: Listing) => void;
-  onQuick?: (item: Listing) => void;
+  onContact?: (item: Listing) => void;
 }
 
 /**
@@ -34,7 +34,7 @@ interface ListingCardProps {
  * hlavní), vpravo informace, cena a akce. Hvězdička v rohu ukládá do oblíbených.
  */
 export default function ListingCard({
-  item, onBuy, onQuick,
+  item, onBuy, onContact,
 }: ListingCardProps): React.ReactElement {
   const { user } = useAuth();
   const [fav, flip] = useFav(item.id);
@@ -160,14 +160,15 @@ export default function ListingCard({
               {statusText}
             </span>
           )}
-          {onQuick && (
+          {onContact && !isOwner && (
             <button
-              onClick={() => onQuick(item)}
-              title="Rychlý náhled"
-              aria-label={`Rychlý náhled ${item.title}`}
+              type="button"
+              onClick={() => onContact(item)}
+              title="Napsat prodejci"
+              aria-label={`Napsat prodejci: ${item.title}`}
               className="shrink-0 inline-flex items-center justify-center px-2 min-h-8 bg-white border border-gray-300 hover:border-navy hover:text-navy rounded text-xs font-semibold transition-colors shadow-sm"
             >
-              👁
+              💬
             </button>
           )}
         </div>

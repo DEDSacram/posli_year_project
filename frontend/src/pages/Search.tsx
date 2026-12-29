@@ -7,7 +7,7 @@ import type { Listing } from "../types";
 import ListingCard from "../components/ListingCard";
 import { DistanceFilter } from "../components/widgets";
 import { CATEGORIES, catLabel } from "../components/options";
-import { useBuy, useQuickView } from "../components/listingActions";
+import { useBuy, useContact } from "../components/listingActions";
 
 const SORTS: ReadonlyArray<readonly [string, string]> = [
   ["relevance", "Relevance"],
@@ -58,7 +58,7 @@ export default function Search({ beforeResults }: { beforeResults?: ReactNode })
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [error, setError] = useState("");
   const buy = useBuy();
-  const [setQuick, quickView] = useQuickView();
+  const contact = useContact();
 
   const runWith = async (
     f: Criteria,
@@ -265,7 +265,7 @@ export default function Search({ beforeResults }: { beforeResults?: ReactNode })
             key={it.id}
             item={it}
             onBuy={(i) => void buy(i)}
-            onQuick={setQuick}
+            onContact={(i) => void contact(i)}
           />
         ))}
       </div>
@@ -296,7 +296,6 @@ export default function Search({ beforeResults }: { beforeResults?: ReactNode })
           )}
         </p>
       )}
-      {quickView}
     </div>
   );
 }

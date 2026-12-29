@@ -1,9 +1,8 @@
-import { useCallback, useState, type ReactElement } from "react";
+import { useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, fmtPrice } from "../api";
 import { useAuth } from "../auth";
 import type { Listing } from "../types";
-import QuickView from "./QuickView";
 import { bustInterest } from "./interest";
 import { toastError } from "./toast";
 
@@ -46,23 +45,25 @@ export function useBuy(): (item: Listing) => Promise<void> {
   );
 }
 
-export type QuickViewHandle = [(item: Listing) => void, ReactElement | null];
+/** „Napsat prodejci“ — otevře konverzaci k inzerátu (i když je rezervovaný). */
+export function useContact(): (item: Listing) => Promise<void> {
+  const { user } = useAuth();
+  const nav = useNavigate();
 
-/** Rychlý náhled bez odchodu z feedu (sdílený stav pro Home + Hledat + Oblíbené). */
-export function useQuickView(): QuickViewHandle {
-  const [quick, setQuick] = useState<Listing | null>(null);
-  const buy = useBuy();
-
-  const view = quick ? (
-    <QuickView
-      item={quick}
-      onClose={() => setQuick(null)}
-      onBuy={(it) => {
-        setQuick(null);
-        void buy(it);
-      }}
-    />
-  ) : null;
-
-  return [setQuick, view];
+  return useCallback(
+    async (item: Listing) => {
+      if (!user) {
+        nav("/prihlaseni");
+        return;
+      }
+      try {
+        const conv = await api.conversation(item.id);
+        bustInterest(item.id);
+        nav(`/chat/${conv.id}`);
+      } catch (e) {
+        toastError(e);
+      }
+    },
+    [user, nav],
+  );
 }

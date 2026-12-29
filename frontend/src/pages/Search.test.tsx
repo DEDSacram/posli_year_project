@@ -24,7 +24,6 @@ vi.mock("../api", () => ({
 vi.mock("../components/listingActions", () => ({
   useBuy: () => vi.fn(),
   useContact: () => vi.fn(),
-  useQuickView: () => [vi.fn(), null],
 }));
 
 vi.mock("../components/ListingCard", () => ({ default: () => null }));
