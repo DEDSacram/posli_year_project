@@ -20,7 +20,7 @@ import {
   SellerBadges, SellerRating, VerifiedReview, WithdrawalBanner,
 } from "../components/widgets";
 import { offerMessage, reserveMessage } from "../components/listingActions";
-import { catLabel, listingStatusLabel } from "../components/options";
+import { listingStatusLabel } from "../components/options";
 
 export default function ListingDetail(): ReactElement {
   const { id } = useParams();
@@ -353,7 +353,6 @@ export default function ListingDetail(): ReactElement {
             </div>
             <div className="mb-4 flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-700">
               <span>Stav: <span className="font-semibold text-gray-900">{item.condition}</span></span>
-              <span>Kategorie: <span className="font-semibold text-gray-900">{catLabel(item.category)}</span></span>
               <span>Lokalita: <span className="font-semibold text-gray-900">{item.city}</span></span>
             </div>
             <div className="text-5xl font-bold text-navydeep mb-8">{fmtPrice(item.priceCzk)}</div>
