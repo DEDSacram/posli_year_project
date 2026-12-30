@@ -2,12 +2,14 @@ package cz.bazar.service;
 
 import cz.bazar.domain.Listing;
 import cz.bazar.domain.ListingImage;
+import cz.bazar.domain.Reservation;
 import cz.bazar.domain.User;
 import cz.bazar.dto.Dtos.*;
 import cz.bazar.exception.ApiException;
 import cz.bazar.repository.ImageMeta;
 import cz.bazar.repository.ListingImageRepository;
 import cz.bazar.repository.ListingRepository;
+import cz.bazar.repository.ReservationRepository;
 import cz.bazar.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
@@ -35,6 +37,7 @@ public class ListingService {
   private final UserRepository users;
   private final NotificationService notificationService;
   private final SaleTransactionRepository transactions;
+  private final ReservationRepository reservations;
 
   @Transactional
   public Listing create(ListingCreate r) {
@@ -130,8 +133,15 @@ public class ListingService {
     User me = current.require();
     Listing l = listings.findById(id).orElseThrow(() -> ApiException.notFound("LISTING_NOT_FOUND", "Inzerát nenalezen."));
     if (!l.getSellerId().equals(me.getId())) throw ApiException.forbidden("NOT_OWNER", "Nejste vlastníkem inzerátu.");
-    if (transactions.existsByListingIdAndStatus(id, "reserved")) {
-      throw ApiException.conflict("LISTING_RESERVED", "Inzerát s aktivní rezervací nelze smazat — rezervaci nejdřív zrušte.");
+    if (reservations.existsByListingIdAndStatus(id, Reservation.CONFIRMED)) {
+      throw ApiException.conflict("LISTING_RESERVED", "Inzerát s potvrzenou rezervací nelze smazat — rezervaci nejdřív zrušte.");
+    }
+    // Čekající (pending) rezervace smazáním inzerátu zanikají, blokující je jen potvrzená.
+    OffsetDateTime now = OffsetDateTime.now();
+    for (Reservation r : reservations.findByListingIdAndStatusIn(id, ReservationService.ACTIVE)) {
+      r.setStatus(Reservation.CANCELLED);
+      r.setClosedAt(now);
+      reservations.save(r);
     }
     l.setStatus("deleted"); // soft-delete, transakce zustavaji
     listings.save(l);
@@ -455,10 +465,8 @@ public class ListingService {
     }
     // Aktivní potvrzená rezervace: inzerát zůstává v nabídce (active), jen nese příznak rezervace.
     Map<Long, Long> reservedByListing = new HashMap<>();
-    for (var tx : transactions.findByListingIdInAndStatus(listingIds, "reserved")) {
-      if (tx.getConfirmedAt() != null) {
-        reservedByListing.putIfAbsent(tx.getListingId(), tx.getBuyerId());
-      }
+    for (Reservation r : reservations.findByListingIdInAndStatus(listingIds, Reservation.CONFIRMED)) {
+      reservedByListing.putIfAbsent(r.getListingId(), r.getBuyerId());
     }
     Map<Long, String> reservedBuyerNames = new HashMap<>();
     if (!reservedByListing.isEmpty()) {

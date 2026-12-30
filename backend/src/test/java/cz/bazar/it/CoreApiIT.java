@@ -345,8 +345,9 @@ class CoreApiIT extends AbstractIntegrationTest {
         "title", "Smazat", "description", "x", "priceCzk", 100,
         "category", "ostatni", "condition", "dobrý", "city", "Praha"), seller.token()).get("id").asLong();
     Account buyer = registerAccount("mine-buyer@t.cz", "private");
-    long txId = post("/transactions", Map.of("listingId", soldId), buyer.token()).get("id").asLong();
-    post("/transactions/" + txId + "/complete", null, seller.token());
+    long resId = post("/reservations", Map.of("listingId", soldId), buyer.token()).get("id").asLong();
+    post("/reservations/" + resId + "/confirm", null, seller.token());
+    post("/reservations/" + resId + "/complete", null, seller.token());
     exchange(HttpMethod.DELETE, "/listings/" + deletedId, null, seller.token());
 
     JsonNode mine = get("/listings/mine?limit=50", seller.token());

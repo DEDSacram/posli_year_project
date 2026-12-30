@@ -12,9 +12,10 @@ import java.math.BigDecimal;
 import java.util.*;
 
 import cz.bazar.domain.User;
+import cz.bazar.domain.Reservation;
 import cz.bazar.repository.ImageMeta;
 import cz.bazar.repository.ListingImageRepository;
-import cz.bazar.repository.SaleTransactionRepository;
+import cz.bazar.repository.ReservationRepository;
 import cz.bazar.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -33,7 +34,7 @@ public class SearchService {
   private ListingImageRepository images;
 
   @Autowired
-  private SaleTransactionRepository transactions;
+  private ReservationRepository reservations;
 
   @Autowired
   private CurrentUserService current;
@@ -270,10 +271,8 @@ public class SearchService {
     List<Long> listingIds = page.stream().map(r -> ((Number) r[0]).longValue()).distinct().toList();
     Map<Long, Long> reservedByListing = new HashMap<>();
     if (!listingIds.isEmpty()) {
-      for (var tx : transactions.findByListingIdInAndStatus(listingIds, "reserved")) {
-        if (tx.getConfirmedAt() != null) {
-          reservedByListing.putIfAbsent(tx.getListingId(), tx.getBuyerId());
-        }
+      for (Reservation r : reservations.findByListingIdInAndStatus(listingIds, Reservation.CONFIRMED)) {
+        reservedByListing.putIfAbsent(r.getListingId(), r.getBuyerId());
       }
     }
     Map<Long, String> reservedBuyerNames = new HashMap<>();

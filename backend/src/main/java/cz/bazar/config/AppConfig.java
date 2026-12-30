@@ -9,6 +9,6 @@ import org.springframework.context.annotation.Configuration;
  * v AuthService) — bean proto není potřeba.
  */
 @Configuration
-@EnableConfigurationProperties(RateLimitProperties.class)
+@EnableConfigurationProperties({RateLimitProperties.class, ReservationProperties.class})
 public class AppConfig {
 }

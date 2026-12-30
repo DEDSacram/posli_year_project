@@ -34,9 +34,9 @@ class ReviewDisputeIT extends AbstractIntegrationTest {
   /** Dokončený obchod + hodnocení od kupce; vrací ID hodnocení. */
   private long completedPurchaseWithReview(String sellerToken, long listingId, String buyerEmail, int rating) {
     String buyer = registerUser(buyerEmail, "private");
-    post("/transactions", Map.of("listingId", listingId), buyer);
-    JsonNode tx = get("/transactions/mine?role=buyer", buyer).get("data").get(0);
-    post("/transactions/" + tx.get("id").asLong() + "/complete", null, sellerToken);
+    long resId = post("/reservations", Map.of("listingId", listingId), buyer).get("id").asLong();
+    post("/reservations/" + resId + "/confirm", null, sellerToken);
+    JsonNode tx = post("/reservations/" + resId + "/complete", null, sellerToken);
     return post("/transactions/" + tx.get("id").asLong() + "/review",
         Map.of("rating", rating, "text", "Vše v pořádku"), buyer).get("id").asLong();
   }

@@ -38,25 +38,6 @@ public class TransactionController {
     return transactions.overview();
   }
 
-  @PostMapping("/transactions")
-  public ResponseEntity<Map<String, Object>> reserve(@Valid @RequestBody TransactionCreate r) {
-    var result = transactions.reserve(r.listingId());
-    Map<String, Object> out = transactions.toMap(result.transaction());
-    // Klient pošle úvodní zprávu o rezervaci jen při skutečném vzniku rezervace.
-    out.put("created", result.created());
-    return ResponseEntity.status(201).body(out);
-  }
-
-  @PostMapping("/transactions/{id}/complete")
-  public Map<String, Object> complete(@PathVariable Long id) {
-    return transactions.toMap(transactions.complete(id));
-  }
-
-  @PostMapping("/transactions/{id}/cancel")
-  public Map<String, Object> cancel(@PathVariable Long id) {
-    return transactions.toMap(transactions.cancel(id));
-  }
-
   /** Právo spotřebitele na odstoupení od smlouvy (§ 1829 OZ). */
   @PostMapping("/transactions/{id}/withdraw")
   public Map<String, Object> withdraw(@PathVariable Long id,

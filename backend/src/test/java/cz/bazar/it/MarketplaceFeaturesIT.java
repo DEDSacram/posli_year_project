@@ -47,7 +47,7 @@ class MarketplaceFeaturesIT extends AbstractIntegrationTest {
         Map.of(), seller.account().token());
     assertThat(detail.get("listing").get("priceCzk").decimalValue()).isEqualByComparingTo("1500");
     assertThat(detail.get("listing").get("status").asText()).isEqualTo("active");
-    assertThat(detail.get("transaction").get("status").asText()).isEqualTo("reserved");
+    assertThat(detail.get("transaction").get("status").asText()).isEqualTo("confirmed");
     assertThat(detail.get("transaction").get("buyerId").asLong()).isEqualTo(buyer.id());
     assertThat(detail.get("transaction").get("priceCzk").decimalValue()).isEqualByComparingTo("1500");
 
@@ -147,9 +147,9 @@ class MarketplaceFeaturesIT extends AbstractIntegrationTest {
     Account buyer = registerAccount("confirm-buyer@t.cz", "private");
 
     // buyer click "Koupit nyní" → reservation awaits seller confirmation
-    JsonNode firstReservation = post("/transactions", Map.of("listingId", seller.listingId()), buyer.token());
+    JsonNode firstReservation = post("/reservations", Map.of("listingId", seller.listingId()), buyer.token());
     assertThat(firstReservation.get("created").asBoolean()).isTrue();
-    JsonNode repeatedReservation = post("/transactions", Map.of("listingId", seller.listingId()), buyer.token());
+    JsonNode repeatedReservation = post("/reservations", Map.of("listingId", seller.listingId()), buyer.token());
     assertThat(repeatedReservation.get("created").asBoolean()).isFalse();
     assertThat(repeatedReservation.get("id").asLong()).isEqualTo(firstReservation.get("id").asLong());
     JsonNode afterBuyer = get("/listings/search?q=confirm-seller", buyer.token());
@@ -183,7 +183,7 @@ class MarketplaceFeaturesIT extends AbstractIntegrationTest {
     assertThat(buyerDetail.get("reservationActions").get("canCancelReservation").asBoolean()).isTrue();
 
     // potvrzení prodeje z chatu je stejný endpoint jako v Moje obchody
-    JsonNode completed = post("/transactions/" + reservation.get("id").asLong() + "/complete", Map.of(),
+    JsonNode completed = post("/reservations/" + reservation.get("id").asLong() + "/complete", Map.of(),
         seller.account().token());
     assertThat(completed.get("status").asText()).isEqualTo("completed");
     JsonNode completedDetail = get("/chat/conversations/" + convId, seller.account().token());
@@ -199,7 +199,7 @@ class MarketplaceFeaturesIT extends AbstractIntegrationTest {
     Account buyer2 = registerAccount("privacy-buyer2@t.cz", "private");
     long conv1 = post("/chat/conversations", Map.of("listingId", seller.listingId()), buyer1.token())
         .get("id").asLong();
-    post("/transactions", Map.of("listingId", seller.listingId()), buyer1.token());
+    post("/reservations", Map.of("listingId", seller.listingId()), buyer1.token());
     post("/chat/conversations/" + conv1 + "/reserve", Map.of(), seller.account().token());
 
     // veřejný výpis, cizí kupující i oblíbené neprozradí identitu rezervovaného kupujícího
@@ -258,23 +258,21 @@ class MarketplaceFeaturesIT extends AbstractIntegrationTest {
     Account buyer1 = registerAccount("reassign-buyer1@t.cz", "private");
     Account buyer2 = registerAccount("reassign-buyer2@t.cz", "private");
 
-    long tx1 = post("/transactions", Map.of("listingId", seller.listingId()), buyer1.token())
+    long res1 = post("/reservations", Map.of("listingId", seller.listingId()), buyer1.token())
         .get("id").asLong();
     long conv2 = post("/chat/conversations", Map.of("listingId", seller.listingId()), buyer2.token())
         .get("id").asLong();
 
-    // kupující 2 nemůže sám rezervovat, protože už je rezervováno pro 1
-    assertThat(exchange(HttpMethod.POST, "/transactions", Map.of("listingId", seller.listingId()),
-        buyer2.token()).getStatusCode().value()).isEqualTo(409);
+    // kupující 2 může sám vytvořit pending rezervaci, dokud není žádná potvrzená
+    JsonNode res2 = post("/reservations", Map.of("listingId", seller.listingId()), buyer2.token());
+    assertThat(res2.get("status").asText()).isEqualTo("pending");
 
     JsonNode detail = post("/chat/conversations/" + conv2 + "/reserve", Map.of(), seller.account().token());
     assertThat(detail.get("transaction").get("buyerId").asLong()).isEqualTo(buyer2.id());
-    assertThat(detail.get("transaction").get("status").asText()).isEqualTo("reserved");
+    assertThat(detail.get("transaction").get("status").asText()).isEqualTo("confirmed");
 
-    // stará rezervace se zrušila, inzerát zůstal aktivní
-    JsonNode buyer1Mine = get("/transactions/mine?role=buyer", buyer1.token()).get("data");
-    assertThat(buyer1Mine.get(0).get("id").asLong()).isEqualTo(tx1);
-    assertThat(buyer1Mine.get(0).get("status").asText()).isEqualTo("cancelled");
+    // stará rezervace se zrušila (zmizela z aktivních), inzerát zůstal aktivní
+    assertThat(get("/reservations/mine?role=buyer", buyer1.token()).get("data")).isEmpty();
     assertThat(get("/listings/" + seller.listingId(), null).get("status").asText()).isEqualTo("active");
   }
 
@@ -282,9 +280,11 @@ class MarketplaceFeaturesIT extends AbstractIntegrationTest {
   void sellerCanReviewBuyerAndRatingsAreSeparated() {
     Seller seller = sellerWithListing("rate-seller@t.cz", 1000);
     Account buyer = registerAccount("rate-buyer@t.cz", "private");
-    long txId = post("/transactions", Map.of("listingId", seller.listingId()), buyer.token())
+    long resId = post("/reservations", Map.of("listingId", seller.listingId()), buyer.token())
         .get("id").asLong();
-    post("/transactions/" + txId + "/complete", null, seller.account().token());
+    post("/reservations/" + resId + "/confirm", null, seller.account().token());
+    long txId = post("/reservations/" + resId + "/complete", null, seller.account().token())
+        .get("id").asLong();
 
     post("/transactions/" + txId + "/review", Map.of("rating", 5, "text", "Výborný prodejce"), buyer.token());
     post("/transactions/" + txId + "/review", Map.of("rating", 4, "text", "Výborný kupující"), seller.account().token());

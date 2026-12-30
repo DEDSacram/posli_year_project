@@ -28,8 +28,9 @@ public class ChatService {
   private final IntegrityTxOps txOps;
   private final UserRepository users;
   private final ListingService listingService;
-  private final TransactionService transactionService;
+  private final ReservationService reservationService;
   private final SaleTransactionRepository transactions;
+  private final ReservationRepository reservations;
   private final RealtimeService realtime;
 
   @Transactional
@@ -173,11 +174,15 @@ public class ChatService {
       other.put("sellerType", u.getSellerType());
       out.put("otherUser", other);
     });
-    List<SaleTransaction> reserved = transactions.findByListingIdAndStatus(c.getListingId(), "reserved");
-    SaleTransaction activeReservation = reserved.stream()
-        .filter(tx -> tx.getBuyerId().equals(c.getBuyerId()))
+    List<Reservation> activeReservations = reservations.findByListingIdAndStatusIn(
+        c.getListingId(), ReservationService.ACTIVE);
+    Reservation activeReservation = activeReservations.stream()
+        .filter(r -> r.getBuyerId().equals(c.getBuyerId()))
         .findFirst()
-        .orElse(reserved.isEmpty() ? null : reserved.get(0));
+        .or(() -> activeReservations.stream()
+            .filter(r -> Reservation.CONFIRMED.equals(r.getStatus()))
+            .findFirst())
+        .orElse(activeReservations.isEmpty() ? null : activeReservations.get(0));
     Listing l = listings.findById(c.getListingId()).orElse(null);
     if (l != null) {
       Map<String, Object> lm = new LinkedHashMap<>();
@@ -195,7 +200,7 @@ public class ChatService {
       out.put("listing", lm);
     }
     if (activeReservation != null) {
-      Map<String, Object> active = transactionSummary(activeReservation);
+      Map<String, Object> active = reservationService.summary(activeReservation);
       // Cizí rezervace nesmí jinému zájemci prozradit ID (a přes veřejný profil ani jméno) kupujícího.
       if (iAmBuyer && !activeReservation.getBuyerId().equals(me.getId())) {
         active.remove("buyerId");
@@ -209,18 +214,20 @@ public class ChatService {
         && activeReservation.getBuyerId().equals(c.getBuyerId())
         && activeReservation.getSellerId().equals(c.getSellerId());
     boolean listingActive = l != null && "active".equals(l.getStatus());
-    boolean reservationConfirmed = activeReservation != null && activeReservation.getConfirmedAt() != null;
+    boolean reservationConfirmed = activeReservation != null
+        && Reservation.CONFIRMED.equals(activeReservation.getStatus());
     Map<String, Object> reservationActions = new LinkedHashMap<>();
     reservationActions.put("canConfirmReservation",
         !iAmBuyer && reservationForConversation && listingActive && !reservationConfirmed);
     reservationActions.put("canConfirmSale",
         !iAmBuyer && reservationForConversation && listingActive && reservationConfirmed);
-    reservationActions.put("canCancelReservation", reservationForConversation);
+    reservationActions.put("canCancelReservation",
+        reservationForConversation && ReservationService.ACTIVE.contains(activeReservation.getStatus()));
     out.put("reservationActions", reservationActions);
     List<SaleTransaction> txs = transactions.findByListingIdAndBuyerIdOrderByIdDesc(
         c.getListingId(), c.getBuyerId(), PageRequest.of(0, 20));
     SaleTransaction relevant = txs.stream().filter(tx -> "completed".equals(tx.getStatus())).findFirst()
-        .or(() -> txs.stream().filter(tx -> "reserved".equals(tx.getStatus())).findFirst())
+        .or(() -> txs.stream().filter(tx -> "withdrawn".equals(tx.getStatus())).findFirst())
         .orElse(txs.isEmpty() ? null : txs.get(0));
     out.put("transaction", relevant == null ? null : transactionSummary(relevant));
     return out;
@@ -304,8 +311,8 @@ public class ChatService {
 
     BigDecimal offered = PriceRules.normalize(offer.getOfferPriceCzk());
     listingService.updatePriceForAcceptedOffer(listing, me, offered);
-    TransactionService.AssignmentResult res =
-        transactionService.reserveForBuyer(listing, c.getBuyerId(), offered, me.getId());
+    ReservationService.AssignmentResult res =
+        reservationService.reserveForBuyer(listing, c.getBuyerId(), offered, me.getId());
 
     offer.setOfferStatus(ChatMessage.OFFER_ACCEPTED);
     offer.setOfferAcceptedAt(OffsetDateTime.now());
@@ -328,7 +335,7 @@ public class ChatService {
             + buyerName + ".");
     Map<String, Object> out = conversationDetail(conversationId);
     out.put("acceptedMessageId", offer.getId());
-    out.put("transaction", transactionSummary(res.transaction()));
+    out.put("transaction", reservationService.summary(res.reservation()));
     return out;
   }
 
@@ -347,8 +354,8 @@ public class ChatService {
         .orElseThrow(() -> ApiException.notFound("LISTING_NOT_FOUND", "Inzerát nenalezen."));
     if (!"active".equals(listing.getStatus()))
       throw ApiException.conflict("LISTING_NOT_ACTIVE", "Inzerát už není aktivní.");
-    TransactionService.AssignmentResult res =
-        transactionService.reserveForBuyer(listing, c.getBuyerId(), listing.getPriceCzk(), me.getId());
+    ReservationService.AssignmentResult res =
+        reservationService.reserveForBuyer(listing, c.getBuyerId(), listing.getPriceCzk(), me.getId());
     notifyCancelledReservations(c, res.cancelled());
     String buyerName = users.findById(c.getBuyerId()).map(User::getDisplayName)
         .orElse("#" + c.getBuyerId());
@@ -356,12 +363,12 @@ public class ChatService {
         "Prodejce rezervoval inzerát za " + PriceRules.display(listing.getPriceCzk())
             + " kupujícímu " + buyerName + ". Inzerát zůstává v nabídce jako rezervovaný.");
     Map<String, Object> out = conversationDetail(conversationId);
-    out.put("transaction", transactionSummary(res.transaction()));
+    out.put("transaction", reservationService.summary(res.reservation()));
     return out;
   }
 
-  private void notifyCancelledReservations(Conversation currentConv, List<SaleTransaction> cancelled) {
-    for (SaleTransaction other : cancelled) {
+  private void notifyCancelledReservations(Conversation currentConv, List<Reservation> cancelled) {
+    for (Reservation other : cancelled) {
       Conversation otherConv = conversations
           .findByBuyerIdAndSellerIdAndListingId(other.getBuyerId(), other.getSellerId(), other.getListingId())
           .orElse(null);

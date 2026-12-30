@@ -23,7 +23,7 @@ public class SaleTransaction {
   @Column(name = "price_czk", nullable = false, precision = 11, scale = 2)
   private BigDecimal priceCzk;
   @Column(nullable = false)
-  private String status = "reserved";
+  private String status = "completed";
   @Column(name = "seller_type_snapshot", nullable = false)
   private String sellerTypeSnapshot;
   @Column(name = "completed_at")

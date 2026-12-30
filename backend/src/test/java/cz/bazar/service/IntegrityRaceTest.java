@@ -84,8 +84,8 @@ class IntegrityRaceTest {
     var listings = mock(ListingRepository.class);
     var service = new ChatService(conversations, mock(ChatMessageRepository.class), listings,
         current, mock(ApiRateLimiter.class), new RateLimitProperties(), txOps, mock(UserRepository.class),
-        mock(ListingService.class), mock(TransactionService.class), mock(SaleTransactionRepository.class),
-        mock(RealtimeService.class));
+        mock(ListingService.class), mock(ReservationService.class), mock(SaleTransactionRepository.class),
+        mock(ReservationRepository.class), mock(RealtimeService.class));
     Listing l = new Listing();
     l.setId(7L);
     l.setSellerId(2L);

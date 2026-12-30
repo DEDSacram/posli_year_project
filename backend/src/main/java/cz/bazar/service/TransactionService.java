@@ -3,19 +3,17 @@ package cz.bazar.service;
 import cz.bazar.domain.ChatMessage;
 import cz.bazar.domain.Conversation;
 import cz.bazar.domain.Listing;
+import cz.bazar.domain.Reservation;
 import cz.bazar.domain.Review;
 import cz.bazar.domain.SaleTransaction;
 import cz.bazar.domain.User;
 import cz.bazar.dto.Dtos.*;
 import cz.bazar.exception.ApiException;
 import cz.bazar.repository.*;
-import cz.bazar.security.ApiRateLimiter;
-import cz.bazar.security.RateLimitProperties;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -32,146 +30,15 @@ public class TransactionService {
   public static final int WITHDRAWAL_DAYS = 14;
 
   private final SaleTransactionRepository transactions;
+  private final ReservationRepository reservations;
   private final ListingRepository listings;
   private final ReviewRepository reviewRepo;
   private final UserRepository users;
   private final ConversationRepository conversations;
   private final ChatMessageRepository messages;
   private final CurrentUserService current;
-  private final ApiRateLimiter rateLimiter;
-  private final RateLimitProperties limits;
   private final AuditService audit;
   private final RealtimeService realtime;
-
-  /** Výsledek přiřazení rezervace prodejcem: nová/aktualizovaná rezervace + zrušené cizí. */
-  public record AssignmentResult(SaleTransaction transaction, List<SaleTransaction> cancelled) {}
-
-  /** Rezervace + příznak, zda vznikla nově (klient podle toho posílá úvodní zprávu). */
-  public record ReserveResult(SaleTransaction transaction, boolean created) {}
-
-  @Transactional
-  public ReserveResult reserve(Long listingId) {
-    User buyer = current.require();
-    rateLimiter.check("tx:" + buyer.getId(), limits.getReservation(),
-        "Příliš mnoho rezervací. Zkuste to později.");
-    // Řádkový zámek inzerátu serializuje souběžné rezervace různých kupců.
-    Listing l = listings.findByIdForUpdate(listingId)
-        .orElseThrow(() -> ApiException.notFound("LISTING_NOT_FOUND", "Inzerát nenalezen."));
-    if (!"active".equals(l.getStatus())) throw ApiException.badRequest("LISTING_NOT_ACTIVE", "Inzerát není aktivní.");
-    if (l.getSellerId().equals(buyer.getId())) throw ApiException.badRequest("OWN_LISTING", "Vlastní inzerát nelze rezervovat.");
-    // Idempotence: stejný kupec + inzerát → vrátit existující rezervaci místo duplikátu.
-    var existing = transactions.findFirstByListingIdAndBuyerIdAndStatusOrderByIdDesc(listingId, buyer.getId(), "reserved");
-    if (existing.isPresent()) return new ReserveResult(existing.get(), false);
-    // Jeden inzerát smí mít nejvýše jednu aktivní rezervaci — jinak by šel
-    // prodat dvakrát (dvě dokončení, dvě DAC7 evidence na jednu věc).
-    if (transactions.existsByListingIdAndStatusAndBuyerIdNot(listingId, "reserved", buyer.getId())) {
-      throw ApiException.conflict("LISTING_RESERVED", "Inzerát má už aktivní rezervaci.");
-    }
-    SaleTransaction t = new SaleTransaction();
-    t.setListingId(listingId);
-    t.setBuyerId(buyer.getId());
-    t.setSellerId(l.getSellerId());
-    t.setPriceCzk(l.getPriceCzk()); // snapshot ceny, ne priznani prodejce
-    t.setStatus("reserved");
-    t.setSellerTypeSnapshot(l.getSellerTypeSnapshot());
-    t.setConfirmedAt(null); // buyer-initiated reservation awaits seller confirmation
-    return new ReserveResult(transactions.save(t), true);
-  }
-
-  /**
-   * Prodejce přiřadí rezervaci konkrétnímu kupci (z chatu — přijetí nabídky
-   * nebo ruční rezervace vybranému zájemci). Inzerát smí mít jen jednu aktivní
-   * rezervaci, proto se případná rezervace jiného kupce zruší. Inzerát zůstává
-   * aktivní (z nabídky nemizí), jen se zobrazí jako rezervovaný.
-   */
-  @Transactional
-  public AssignmentResult reserveForBuyer(Listing listing, Long buyerId, BigDecimal price, Long actorId) {
-    if (!"active".equals(listing.getStatus()))
-      throw ApiException.conflict("LISTING_NOT_ACTIVE", "Inzerát není aktivní.");
-    if (listing.getSellerId().equals(buyerId))
-      throw ApiException.badRequest("OWN_LISTING", "Vlastní inzerát nelze rezervovat.");
-    BigDecimal snapshot = PriceRules.normalize(price == null ? listing.getPriceCzk() : price);
-    List<SaleTransaction> cancelled = new ArrayList<>();
-    SaleTransaction existingSame = null;
-    for (SaleTransaction other : transactions.findByListingIdAndStatus(listing.getId(), "reserved")) {
-      if (other.getBuyerId().equals(buyerId)) {
-        existingSame = other;
-      } else {
-        other.setStatus("cancelled");
-        transactions.save(other);
-        cancelled.add(other);
-      }
-    }
-    SaleTransaction t;
-    OffsetDateTime now = OffsetDateTime.now();
-    if (existingSame != null) {
-      existingSame.setPriceCzk(snapshot);
-      if (existingSame.getConfirmedAt() == null) existingSame.setConfirmedAt(now);
-      t = transactions.save(existingSame);
-    } else {
-      t = new SaleTransaction();
-      t.setListingId(listing.getId());
-      t.setBuyerId(buyerId);
-      t.setSellerId(listing.getSellerId());
-      t.setPriceCzk(snapshot);
-      t.setStatus("reserved");
-      t.setSellerTypeSnapshot(listing.getSellerTypeSnapshot());
-      t.setConfirmedAt(now);
-      t = transactions.save(t);
-    }
-    audit.log(actorId, "RESERVATION_ASSIGNED", "transaction", t.getId());
-    return new AssignmentResult(t, cancelled);
-  }
-
-  @Transactional
-  public SaleTransaction complete(Long id) {
-    User me = current.require();
-    SaleTransaction t = require(id);
-    requireParticipant(t, me);
-    if (!"reserved".equals(t.getStatus())) throw ApiException.badRequest("INVALID_STATUS", "Transakce není ve stavu reserved.");
-    // Atomický přechod inzerátu active -> completed pod řádkovým zámkem:
-    // souběžné dokončení druhé transakce téhož inzerátu už nenajde aktivní stav.
-    Listing listing = listings.findByIdForUpdate(t.getListingId())
-            .orElseThrow(() -> ApiException.notFound("LISTING_NOT_FOUND", "Inzerát nenalezen."));
-    if (!"active".equals(listing.getStatus())) {
-      throw ApiException.conflict("LISTING_NOT_ACTIVE", "Inzerát už byl prodán nebo jinak ukončen.");
-    }
-    t.setStatus("completed");
-    t.setCompletedAt(OffsetDateTime.now()); // completed = znalost provedeni pro DAC7
-    if (t.getConfirmedAt() == null) t.setConfirmedAt(t.getCompletedAt());
-    SaleTransaction saved = transactions.save(t);
-
-    listing.setStatus("completed");
-    listings.save(listing);
-    // Případné souběžné rezervace z doby před pravidlem jedné rezervace zrušíme.
-    for (SaleTransaction other : transactions.findByListingIdAndStatus(t.getListingId(), "reserved")) {
-      if (!other.getId().equals(t.getId())) {
-        other.setStatus("cancelled");
-        transactions.save(other);
-      }
-    }
-
-    audit.log(me.getId(), "TRANSACTION_COMPLETED", "transaction", id);
-    String buyerName = users.findById(t.getBuyerId()).map(User::getDisplayName)
-        .orElse("#" + t.getBuyerId());
-    appendSystemMessage(t, me.getId(),
-        "Dokončeno — prodáno za " + PriceRules.display(t.getPriceCzk())
-            + " kupujícímu " + buyerName + ".");
-    return saved;
-  }
-
-  @Transactional
-  public SaleTransaction cancel(Long id) {
-    User me = current.require();
-    SaleTransaction t = require(id);
-    requireParticipant(t, me);
-    if (!"reserved".equals(t.getStatus())) throw ApiException.badRequest("INVALID_STATUS", "Transakce není ve stavu reserved.");
-    t.setStatus("cancelled");
-    SaleTransaction saved = transactions.save(t);
-    audit.log(me.getId(), "TRANSACTION_CANCELLED", "transaction", id);
-    appendSystemMessage(t, me.getId(), "Rezervace byla zrušena.");
-    return saved;
-  }
 
   /**
    * Odstoupení spotřebitele od smlouvy (§ 1829 OZ). Smí ho učinit jen kupující,
@@ -284,8 +151,8 @@ public class TransactionService {
   }
 
   /**
-   * Transakce přihlášeného — kupce i prodejce, s volitelným omezením na roli
-   * (`?role=buyer|seller`), nejnovější první; pro výběr recenze a přehled stavu obchodu.
+   * Historie obchodů přihlášeného — kupce i prodejce, s volitelným omezením na roli
+   * (`?role=buyer|seller`), nejnovější první. Obsahuje jen completed/withdrawn.
    */
   @Transactional(readOnly = true)
   public List<Map<String, Object>> mine(String role) {
@@ -334,21 +201,21 @@ public class TransactionService {
   private Map<String, Object> side(Long userId, boolean seller) {
     Map<String, Object> m = new LinkedHashMap<>();
     var rows = seller ? transactions.countByStatusForSeller(userId) : transactions.countByStatusForBuyer(userId);
-    long reserved = 0, completed = 0, cancelled = 0, withdrawn = 0;
+    long completed = 0, withdrawn = 0;
     for (Object[] r : rows) {
       String status = String.valueOf(r[0]);
       long n = r[1] instanceof Long v ? v : 0;
       switch (status) {
-        case "reserved" -> reserved = n;
         case "completed" -> completed = n;
-        case "cancelled" -> cancelled = n;
         case "withdrawn" -> withdrawn = n;
         default -> { /* neznámý stav přeskočit */ }
       }
     }
+    long reserved = seller
+        ? reservations.countBySellerIdAndStatusIn(userId, ReservationService.ACTIVE)
+        : reservations.countByBuyerIdAndStatusIn(userId, ReservationService.ACTIVE);
     m.put("reserved", reserved);
     m.put("completed", completed);
-    m.put("cancelled", cancelled);
     m.put("withdrawn", withdrawn);
     var stats = reviewRepo.ratingStats(userId, seller ? Review.ROLE_SELLER : Review.ROLE_BUYER);
     Object[] s = stats.isEmpty() ? null : stats.get(0);

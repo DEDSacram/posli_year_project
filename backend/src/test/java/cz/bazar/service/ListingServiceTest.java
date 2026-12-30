@@ -6,6 +6,7 @@ import cz.bazar.domain.User;
 import cz.bazar.exception.ApiException;
 import cz.bazar.repository.ListingImageRepository;
 import cz.bazar.repository.ListingRepository;
+import cz.bazar.repository.ReservationRepository;
 import cz.bazar.repository.SaleTransactionRepository;
 import cz.bazar.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,7 +50,7 @@ class ListingServiceTest {
     when(images.save(any())).thenAnswer(i -> i.getArgument(0));
     service = new ListingService(listings, images, mock(SellerService.class), current,
         mock(UserRepository.class), mock(NotificationService.class),
-        mock(SaleTransactionRepository.class));
+        mock(SaleTransactionRepository.class), mock(ReservationRepository.class));
   }
 
   private static byte[] imageBytes(String format, int w, int h) throws Exception {

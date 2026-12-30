@@ -76,6 +76,11 @@ app:
     geo: ${RATE_LIMIT_GEO:60}
     password: ${RATE_LIMIT_PASSWORD:5}
     window-ms: ${RATE_LIMIT_WINDOW_MS:60000}
+  # Rezervace: pending čeká na potvrzení prodejcem, confirmed na dokončení prodeje.
+  reservations:
+    pending-ttl: ${RESERVATION_PENDING_TTL:48h}
+    confirmed-ttl: ${RESERVATION_CONFIRMED_TTL:7d}
+    expiry-scan-ms: ${RESERVATION_EXPIRY_SCAN_MS:600000}
   # Za důvěryhodnou reverzní proxy zapnuto přepíše remote adresu podle X-Forwarded-For.
   trusted-proxy: ${TRUSTED_PROXY:false}
   geo:

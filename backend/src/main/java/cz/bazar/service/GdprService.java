@@ -2,7 +2,7 @@ package cz.bazar.service;
 
 import cz.bazar.domain.Consent;
 import cz.bazar.domain.Listing;
-import cz.bazar.domain.SaleTransaction;
+import cz.bazar.domain.Reservation;
 import cz.bazar.domain.User;
 import cz.bazar.dto.Dtos.*;
 import cz.bazar.exception.ApiException;
@@ -25,6 +25,7 @@ public class GdprService {
   private final ConsentRepository consents;
   private final FavoriteRepository favorites;
   private final SaleTransactionRepository transactions;
+  private final ReservationRepository reservations;
   private final ReviewRepository reviews;
   private final ChatMessageRepository messages;
   private final ReportRepository reports;
@@ -141,11 +142,11 @@ public class GdprService {
         .orElseThrow(() -> ApiException.unauthorized("UNAUTHORIZED", "Uživatel neexistuje."));
     audit.log(uid, "GDPR_ACCOUNT_DELETED", "user", uid);
 
-    for (SaleTransaction t : transactions.findByBuyerIdOrSellerIdOrderByIdDesc(uid, uid)) {
-      if ("reserved".equals(t.getStatus())) {
-        t.setStatus("cancelled");
-        transactions.save(t);
-      }
+    OffsetDateTime now = OffsetDateTime.now();
+    for (Reservation r : reservations.findActiveForUser(uid, ReservationService.ACTIVE)) {
+      r.setStatus(Reservation.CANCELLED);
+      r.setClosedAt(now);
+      reservations.save(r);
     }
     for (Listing l : listings.findBySellerId(uid)) {
       if ("active".equals(l.getStatus())) {

@@ -539,46 +539,62 @@ inzeráty, jejichž cena od uložení klesla.
 Upozornění vzniká při skutečném snížení ceny; duplicitám brání unikátní index
 na `(user_id, listing_id, new_price_czk)` pro nepřečtené záznamy.
 
-### Transakce a obchody
+### Rezervace, transakce a obchody
+
+Rezervace je oddělená od transakce: „Koupit nyní“ založí jen `pending`
+rezervaci, prodejce ji potvrdí (`confirmed`), a teprve dokončením potvrzené
+rezervace vznikne dokončená transakce (`completed`). Zrušené ani čekající
+rezervace se tak nepletou do historie obchodů.
 
 | Metoda | Cesta | Popis |
 |---|---|---|
-| POST | `/transactions` | Rezervace `{listingId}` — **idempotentní** |
-| GET | `/transactions/mine?role=all\|buyer\|seller` | Transakce přihlášeného |
+| POST | `/reservations` | Rezervace `{listingId}` — **idempotentní**, vzniká `pending` |
+| GET | `/reservations/mine?role=all\|buyer\|seller` | Aktivní (pending/confirmed) rezervace přihlášeného |
+| POST | `/reservations/{id}/confirm` | Prodejce potvrdí pending rezervaci (zruší ostatní pending) |
+| POST | `/reservations/{id}/cancel` | Účastník zruší pending/confirmed rezervaci |
+| POST | `/reservations/{id}/complete` | Dokončení potvrzené rezervace → vznikne `completed` transakce |
+| GET | `/transactions/mine?role=all\|buyer\|seller` | Historie obchodů (jen `completed`/`withdrawn`) |
 | GET | `/transactions/overview` | Přehled obchodů včetně získaného hodnocení |
-| POST | `/transactions/{id}/complete` | Dokončení (nastaví `completed_at`) |
-| POST | `/transactions/{id}/cancel` | Zrušení rezervace |
 | POST | `/transactions/{id}/withdraw` | Odstoupení spotřebitele od smlouvy |
 | GET | `/transactions/{id}/withdrawal-rights` | Lhůta a nárok na odstoupení |
 | POST | `/transactions/{id}/review` | Hodnocení `{rating: 1–5, text}` — kupující hodnotí prodejce, prodejce kupujícího |
 
-Stavy: `reserved` → `completed` | `cancelled` | `withdrawn`.
+Stavy rezervace: `pending` → `confirmed` → `completed` | `cancelled` | `expired`.
+Stavy transakce: `completed` | `withdrawn`.
 
 Rezervace je **idempotentní** — opakovaný požadavek stejného kupce na stejný
-inzerát vrátí existující rezervaci s `created: false` (nová rezervace má
-`created: true`). Klienti pošlou úvodní zprávu o rezervaci jen při skutečném
+inzerát vrátí existující aktivní rezervaci s `created: false` (nová rezervace
+má `created: true`). Klienti pošlou úvodní zprávu o rezervaci jen při skutečném
 vzniku; tlačítko „Rezervováno pro vás · otevřít chat“ už jen otevře konverzaci.
-Inzerát smí mít **nejvýše jednu aktivní
-rezervaci**: rezervace jiného kupce vrací `409 LISTING_RESERVED` (souběžné
-požadavky serializuje řádkový zámek inzerátu) a dokončit lze jen transakci
-aktivního inzerátu. Prodejce může rezervaci z chatu přiřadit vybranému kupci
-(`POST /chat/conversations/{id}/reserve`) nebo přijetím jeho cenové nabídky;
-případná rezervace jiného kupce se zruší. Inzerát zůstává `active` a v nabídce,
-jen nese příznak `reserved` / `reservedForMe`. Inzerát s aktivní rezervací nelze
-smazat; fotografie a nové konverzace v chatu jdou jen k aktivnímu inzerátu. Po
-odstoupení od smlouvy se inzerát vrací do nabídky (`active`), pokud kvůli němu
-neběží jiný dokončený obchod.
+Pending rezervací může být na inzerát víc (každý kupec nejvýš jednu); teprve
+potvrzená rezervace ostatní blokuje (`409 LISTING_RESERVED`). Souběžné
+požadavky serializuje řádkový zámek inzerátu. Prodejce může rezervaci z chatu
+přiřadit vybranému kupci (`POST /chat/conversations/{id}/reserve`) nebo
+přijetím jeho cenové nabídky; případná aktivní rezervace jiného kupce se zruší.
+Inzerát zůstává `active` a v nabídce, jen nese příznak `reserved` /
+`reservedForMe` (odvozený z potvrzené rezervace). Inzerát s potvrzenou
+rezervací nelze smazat; pending rezervace smazáním zanikají. Fotografie a nové
+konverzace v chatu jdou jen k aktivnímu inzerátu. Po odstoupení od smlouvy se
+inzerát vrací do nabídky (`active`), pokud kvůli němu neběží jiný dokončený
+obchod.
+
+Pending rezervace vyprší po 48 hodinách, potvrzená po 7 dnech (konfigurovatelné
+`app.reservations.pending-ttl` / `confirmed-ttl`, úklid každých 10 minut).
+Přechody hlídá i částečný unikátní index: nejvýš jedna aktivní rezervace na
+dvojici inzerát–kupec a nejvýš jedna potvrzená rezervace na inzerát.
 
 #### `GET /transactions/overview`
 
 ```json
 {
-  "asSeller": { "reserved": 1, "completed": 12, "cancelled": 2, "withdrawn": 0,
+  "asSeller": { "reserved": 1, "completed": 12, "withdrawn": 0,
                 "revenueCzk": 48000, "ratingAverage": 4.7, "ratingCount": 9 },
-  "asBuyer":  { "reserved": 0, "completed": 3, "cancelled": 1, "withdrawn": 1,
+  "asBuyer":  { "reserved": 0, "completed": 3, "withdrawn": 1,
                 "ratingAverage": 4.8, "ratingCount": 3 }
 }
 ```
+
+`reserved` počítá aktivní rezervace (pending i confirmed) dané role.
 
 #### Odstoupení od smlouvy (§ 1829 OZ)
 
@@ -625,11 +641,13 @@ recenzi (DB index). U veřejných recenzí se vrací `disputeStatus`
 | POST | `/chat/conversations/{id}/reserve` | Prodejce přiřadí rezervaci kupci z této konverzace (bez změny ceny) |
 | GET | `/chat/interest?listingId=` | Počet zájemců (veřejné) |
 
-Detail konverzace obsahuje `reservationActions` vypočtené serverem pro
-přihlášeného uživatele. Prodejce může z chatu potvrdit prodej (u již potvrzené
-rezervace tohoto kupce) a zrušit rezervaci, kupující může zrušit svou rezervaci.
-Akce volají stejné `POST /transactions/{id}/complete` a `/cancel` jako sekce
-*Moje obchody*; cena se bere ze snapshotu rezervace a v chatu se needituje.
+Detail konverzace obsahuje `activeReservation` (souhrn aktivní rezervace),
+`transaction` (dokončený/odstoupený obchod, jinak `null`) a `reservationActions`
+vypočtené serverem pro přihlášeného uživatele. Prodejce může z chatu potvrdit
+pending rezervaci tohoto kupce, potvrdit prodej (u již potvrzené rezervace)
+a zrušit rezervaci, kupující může zrušit svou rezervaci. Akce volají stejné
+`POST /reservations/{id}/confirm`, `/complete`, `/cancel` jako sekce *Moje
+obchody*; cena se bere ze snapshotu rezervace a v chatu se needituje.
 
 Konverzace je jednoznačná pro dvojici `(buyer, seller, listing)` — UNIQUE
 v databázi. Změny chatu a upozornění se webovému klientovi doručují živě přes
@@ -847,6 +865,20 @@ odstraňují překódováním přes ImageIO (WebP se dekóduje pluginem TwelveMo
 a ukládá jako PNG); neplatný obsah, rozměry nad 8000 px / 40 Mpx či více než
 10 fotek se odmítne.
 
+#### `reservations`
+
+`id`, `listing_id`, `buyer_id`, `seller_id`, `price_czk` (`NUMERIC(11,2)`,
+snapshot), `status`, `seller_type_snapshot`, `created_at`, `confirmed_at`,
+`expires_at`, `closed_at`.
+
+```sql
+CHECK (status IN ('pending', 'confirmed', 'cancelled', 'expired', 'completed'))
+```
+
+Částečné unikátní indexy: `reservations_one_active_per_buyer_listing`
+(na `(listing_id, buyer_id)` pro `pending`/`confirmed`) a
+`reservations_one_confirmed_per_listing` (na `listing_id` pro `confirmed`).
+
 #### `transactions`
 
 `id`, `listing_id`, `buyer_id`, `seller_id`, `price_czk` (`NUMERIC(11,2)`, snapshot),
@@ -854,13 +886,11 @@ a ukládá jako PNG); neplatný obsah, rozměry nad 8000 px / 40 Mpx či více n
 `withdrawal_reason`.
 
 ```sql
-CHECK (status IN ('reserved', 'completed', 'cancelled', 'withdrawn'))
+CHECK (status IN ('completed', 'withdrawn'))
 ```
 
-Indexy: `transactions_seller_completed_idx` (částečný, na dokončené prodeje
-podle prodejce a data) a `transactions_one_reserved_per_buyer_listing`
-(částečný UNIQUE) — ten zabraňuje dvěma souběžným rezervacím téhož inzerátu
-jedním kupcem, i na úrovni databáze.
+Index: `transactions_seller_completed_idx` (částečný, na dokončené prodeje
+podle prodejce a data). Transakce vzniká až dokončením potvrzené rezervace.
 
 `completed_at` je zásadní pro DAC7: určuje rok pro daňový výkaz. Stav
 `withdrawn` je odlišný, takže odstoupené obchody do výkazu nespadají.
@@ -1307,8 +1337,12 @@ formulář (fotky se neduplikují).
 
 #### Rezervace jedním kliknutím
 
-**Koupit nyní** vloží rezervaci a zároveň otevře chat s předvyplněnou zprávou,
-že věc rezervujete. Prodejce tak hned ví, o co jde.
+**Koupit nyní** vloží čekající rezervaci (`pending`) a zároveň otevře chat
+s předvyplněnou zprávou, že věc rezervujete. Prodejce tak hned ví, o co jde;
+potvrdí ji tlačítkem *Potvrdit rezervaci* (v chatu nebo v *Moje obchody*).
+Čekající rezervací může být víc, teprve potvrzená (`confirmed`) ostatní
+blokuje a inzerát se v nabídce označí jako „Rezervováno“. Čekající rezervace
+vyprší po 48 hodinách, potvrzená po 7 dnech.
 
 Rezervace je **jeden klik** — když stisknete omylem dvakrát, nevzniknou dvě,
 vrátí se ta samá. Prodejce může rezervaci z chatu přiřadit jinému zájemci
@@ -1327,11 +1361,12 @@ Na kartě inzerátu vidíte počet zájemců (🔥 n× má zájem).
 
 #### Dokončení obchodu
 
-Po předání potvrdí obchod **kupující i prodejce** v *Moje obchody*
-(tlačítko *Potvrdit předání* / *Potvrdit prodej*). V chatu se objeví výrazný
-pruh i systémová zpráva **Dokončeno — prodáno za částku kupujícímu jméno**.
-Dokončený obchod otevírá oboustranné hodnocení a — jde-li o nákup od
-obchodníka — právo odstoupení.
+Po předání se potvrzená rezervace dokončí v *Moje obchody* (tlačítko
+*Potvrdit předání* / *Dokončit prodej*) nebo v chatu tlačítkem *Potvrdit
+prodej*. Tím vznikne dokončená transakce a v chatu se objeví výrazný pruh i
+systémová zpráva **Dokončeno — prodáno za částku kupujícímu jméno**. Dokončený
+obchod otevírá oboustranné hodnocení a — jde-li o nákup od obchodníka — právo
+odstoupení.
 
 Když předání nevyjde, rezervaci můžete **zrušit**. Chat se aktualizuje živě
 přes WebSocket (zprávy, nabídky, rezervace i oznámení o zlevnění).
@@ -1464,20 +1499,25 @@ neodstraní.
 
 ### 10. Moje obchody
 
-*Moje obchody* (📦 v hlavičce) ukazuje souhrn a seznam všech vašich obchodů.
-Přepínač nahoře filtruje **Vše / Nákupy / Prodeje**.
+*Moje obchody* (📦 v hlavičce) ukazuje souhrn, **Aktivní rezervace** a
+**Historii obchodů**. Přepínač nahoře filtruje **Vše / Nákupy / Prodeje**.
 
-U každého obchodu vidíte stav a dostupné akce:
+V aktivních rezervacích vidíte pending i potvrzené rezervace:
 
-| Stav | Akce |
+| Stav rezervace | Akce |
 |---|---|
-| **Rezervováno** | Potvrdit předání / prodej, nebo zrušit rezervaci |
-| **Dokončeno** | Ohodnotit prodejce (jako kupující), odstoupit od smlouvy (u obchodníka) |
-| **Zrušeno** | nic — rezervace skončila bez obchodu |
+| **Čeká na potvrzení prodejcem** (pending) | Prodejce: Potvrdit rezervaci; oba: Zrušit rezervaci |
+| **Rezervováno – čeká na předání** (confirmed) | Dokončit prodej / Potvrdit předání; Zrušit rezervaci |
+
+V historii obchodů jsou jen skutečně dokončené nebo odstoupené transakce:
+
+| Stav transakce | Akce |
+|---|---|
+| **Dokončeno** | Ohodnotit protistranu, odstoupit od smlouvy (u obchodníka) |
 | **Odstoupeno od smlouvy** | nic — právo spotřebitele bylo uplatněno |
 
-Nahoře najdete čísla: dokončené prodeje, obrat, **získané hodnocení** a
-počet čekajících obchodů.
+Zrušené rezervace se do historie obchodů nepočítají. Nahoře najdete čísla:
+dokončené prodeje, obrat, **získané hodnocení** a počet aktivních rezervací.
 
 ---
 

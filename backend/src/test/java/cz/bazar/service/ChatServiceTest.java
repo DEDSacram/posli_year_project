@@ -7,6 +7,7 @@ import cz.bazar.exception.ApiException;
 import cz.bazar.repository.ChatMessageRepository;
 import cz.bazar.repository.ConversationRepository;
 import cz.bazar.repository.ListingRepository;
+import cz.bazar.repository.ReservationRepository;
 import cz.bazar.repository.SaleTransactionRepository;
 import cz.bazar.repository.UserRepository;
 import cz.bazar.security.ApiRateLimiter;
@@ -32,8 +33,9 @@ class ChatServiceTest {
   private ListingRepository listings;
   private CurrentUserService current;
   private ListingService listingService;
-  private TransactionService transactionService;
+  private ReservationService reservationService;
   private SaleTransactionRepository transactions;
+  private ReservationRepository reservations;
   private RealtimeService realtime;
   private ChatService service;
 
@@ -44,8 +46,9 @@ class ChatServiceTest {
     listings = mock(ListingRepository.class);
     current = mock(CurrentUserService.class);
     listingService = mock(ListingService.class);
-    transactionService = mock(TransactionService.class);
+    reservationService = mock(ReservationService.class);
     transactions = mock(SaleTransactionRepository.class);
+    reservations = mock(ReservationRepository.class);
     realtime = mock(RealtimeService.class);
     service = spy(new ChatService(
         conversations,
@@ -57,8 +60,9 @@ class ChatServiceTest {
         mock(IntegrityTxOps.class),
         mock(UserRepository.class),
         listingService,
-        transactionService,
+        reservationService,
         transactions,
+        reservations,
         realtime));
     when(current.require()).thenReturn(user(2L));
     when(conversations.findById(33L)).thenReturn(Optional.of(conversation()));
@@ -117,7 +121,7 @@ class ChatServiceTest {
     });
     verify(realtime).sendToUsersAfterCommit(eq(java.util.List.of(1L, 2L)), eq("chat_message"), any());
     verify(realtime).sendToUsersAfterCommit(eq(java.util.List.of(1L, 2L)), eq("conversation_changed"), any());
-    verifyNoInteractions(listings, listingService, transactionService, transactions);
+    verifyNoInteractions(listings, listingService, reservationService, transactions, reservations);
   }
 
   @Test
