@@ -14,13 +14,14 @@ import type {
 
 type Section = "moderation" | "disputes" | "verifications" | "users" | "audit" | "dac7";
 
-const SECTIONS: ReadonlyArray<readonly [Section, string]> = [
-  ["moderation", "Moderační fronta"],
-  ["disputes", "Námitky na hodnocení"],
-  ["verifications", "Ověření obchodníků"],
-  ["users", "Uživatelé"],
-  ["audit", "Audit log"],
-  ["dac7", "Daňové výkazy (DAC7)"],
+// Slugy musí odpovídat routám v App.tsx.
+const SECTIONS: ReadonlyArray<readonly [Section, string, string]> = [
+  ["moderation", "Moderační fronta", "moderation"],
+  ["disputes", "Námitky na hodnocení", "disputes"],
+  ["verifications", "Ověření obchodníků", "verifikace"],
+  ["users", "Uživatelé", "uzivatele"],
+  ["audit", "Audit log", "audit"],
+  ["dac7", "Daňové výkazy (DAC7)", "dac7"],
 ];
 
 function Panel({
@@ -286,10 +287,10 @@ export default function Admin({ section }: { section?: Section }): ReactElement 
       <h1 className="text-3xl font-bold text-navydeep">Administrace</h1>
 
       <nav className="flex flex-wrap gap-2 text-sm">
-        {SECTIONS.map(([key, label]) => (
+        {SECTIONS.map(([key, label, slug]) => (
           <Link
             key={key}
-            to={`/admin/${key}`}
+            to={`/admin/${slug}`}
             className="border border-gray-300 rounded px-3 py-1 hover:border-navy hover:text-navy"
           >
             {label}
