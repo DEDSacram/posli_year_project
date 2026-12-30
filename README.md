@@ -44,7 +44,8 @@ výkazy DAC7, GDPR).
 ### Rychlé spuštění
 
 ```bash
-cp .env.example .env          # povinné — doplňte JWT_SECRET a POSTGRES_PASSWORD (bez nich compose odmítne start)
+cp .env.example .env          # povinné — doplňte POSTGRES_PASSWORD, APP_DB_PASSWORD, MINIO_ROOT_PASSWORD,
+                              # JWT_SECRET, EMAIL_BLIND_INDEX_KEYS (bez nich compose odmítne start)
 docker compose up --build -d
 docker compose ps                  # všechny služby healthy
 curl http://localhost:8081/health  # {"status":"UP","db":"UP"}
@@ -60,7 +61,14 @@ Doporučené produkční hodnoty v `.env`:
 
 ```bash
 #   JWT_SECRET            – nejméně 32 bajtů (např. openssl rand -hex 32)
+#   EMAIL_BLIND_INDEX_KEYS – "1:<base64 32B>" (např. printf '1:'; openssl rand -base64 32)
+#   POSTGRES_PASSWORD / APP_DB_PASSWORD / MINIO_ROOT_PASSWORD – silná hesla
 ```
+
+Databáze, MinIO, backend ani Redis nejsou publikované do sítě; veřejně je
+dostupný jen frontend přes TLS 1.3 tunel (`cloudflared`). Data PostgreSQL,
+MinIO a Vaultu musí být na šifrovaném disku/volume (LUKS nebo cloudové
+šifrování disku) – viz kapitola Nasazení.
 
 Web běží na <http://localhost:3000>, API na <http://localhost:8081>.
 
@@ -185,8 +193,10 @@ scheduler/   roční výpočet DAC7
 |---|---|
 | Hash hesel | bcrypt, 12 kol (`SecurityConfig.passwordEncoder`) |
 | Přihlášení | JWT access 15 min + refresh 30 dní (`JwtService`) |
-| Citlivé údaje | AES-GCM 256 v `seller_tax_profile` — envelope šifrování: DEK v DB jen zabalený, KEK ve Vault Transit |
-| Role | `ROLE_USER` + `ROLE_ADMIN` (rozhoduje výhradně `users.is_admin`; registrace nikdy nepřiděluje admin práva) |
+| Citlivé údaje | AES-GCM 256 v `seller_tax_profile`; KYC dokumenty jen šifrovaně v privátním objektovém úložišti (MinIO), v DB jen metadata; e-maily šifrované + HMAC-SHA256 blind index |
+| Role | `SUPPORT`, `COMPLIANCE`, `FINANCE`, `ADMIN` (`user_roles`); každá role vidí jen své sekce, změna role okamžitě zneplatní tokeny |
+| Audit | `audit_log` je append-only; každé čtení/stažení citlivých dat a export se audituje (aktér, role, účel, pole) |
+| Retence | Denní job maže fotky/chat 90 dní po prodeji; DAC7 archiv + KYC se po 10 letech kryptograficky zničí (destroy DEK) |
 | Blokace účtu | `users.blocked_at` — okamžité odmítnutí i s platným access tokenem (oprávnění se při každém požadavku ověřuje proti DB, ne podle claimu v tokenu) |
 | Ochrana API | rate limiting na zápisy, `HttpStatusEntryPoint` (401 bez tokenu) |
 | Hlavičky | CSP, `Referrer-Policy: no-referrer`, `X-Content-Type-Options` |
@@ -802,6 +812,9 @@ registruje jednotlivé změny:
 | `V18__auth_version` | Verze oprávnění pro okamžité zneplatnění tokenů |
 | `V19__chat_offers_system` | `messages.kind` (`user`/`offer`/`system`), `offer_price_czk`, `offer_status`, `offer_accepted_at` |
 | `V20__buyer_reviews` | `reviews.reviewee_role` (`seller`/`buyer`), UNIQUE `(transaction_id, reviewer_id)` místo jedné recenze na transakci |
+| `V21__reservation_confirmation` | `transactions.confirmed_at` (potvrzení rezervace) |
+| `V22__reservations` | Samostatná tabulka `reservations`; transakce jen `completed`/`withdrawn` |
+| `V23__gdpr_dac7_hardening` | `user_roles`, e-mail `email_enc` + `email_bidx`, `kyc_documents`, schéma `archive` (`dac7_sellers`, `dac7_sales`), cohort klíče, audit metadata + append-only trigger, `processing_restricted_at` |
 
 Přidání migrace: nový `V15__nazev.sql` + `changeSet` v masteru. Změny už
 nasazené migrace se upravovat nesmějí — `checksum` by rozdíl odhalil.
@@ -813,13 +826,19 @@ nasazené migrace se upravovat nesmějí — `checksum` by rozdíl odhalil.
 | Sloupec | Typ | Poznámka |
 |---|---|---|
 | `id` | BIGSERIAL PK | |
-| `email` | CITEXT | UNIQUE, case-insensitive |
+| `email_enc` | BYTEA | šifrovaný e-mail (envelope AES-256-GCM) |
+| `email_bidx` | BYTEA | HMAC-SHA256 blind index pro přesný login/vyhledání |
+| `email_bidx_key_version` | INT | verze HMAC klíče pro rotaci |
+| `email` | CITEXT, nullable | legacy sloupec, po migraci vždy NULL |
 | `password_hash` | TEXT | bcrypt (12 kol) |
 | `display_name` | TEXT | veřejné zobrazované jméno |
 | `seller_type` | TEXT | `private` \| `trader` |
-| `is_admin` | BOOLEAN | doplněno `V2` |
-| `created_at`, `deleted_at` | TIMESTAMPTZ | `deleted_at` = GDPR soft-delete |
+| `created_at`, `deleted_at` | TIMESTAMPTZ | `deleted_at` = GDPR výmaz |
+| `processing_restricted_at` | TIMESTAMPTZ | GDPR čl. 18 omezení zpracování |
 | `blocked_at`, `block_reason` | TIMESTAMPTZ, TEXT | doplněno `V10` |
+
+Role jsou v `user_roles(user_id, role)` s hodnotami `SUPPORT`, `COMPLIANCE`,
+`FINANCE`, `ADMIN`; uživatel bez řádku je běžný uživatel.
 
 #### `seller_tax_profile`
 
@@ -833,13 +852,15 @@ Nesifrované: `user_id` (PK, FK), `self_cert` (čestné prohlášení),
 `verified` a `verification_status` (odkud a kdy potvrdil administrátor),
 `verified_by`, `verified_at`, `verification_note`, `updated_at`.
 
-Obsah sloupce `id_doc_bytea` (kopie dokladu) se šifruje pod DEK stejně jako
-textová pole.
+KYC doklad už není v DB: je v privátním MinIO (`kyc_documents` obsahuje jen
+`object_key`, SHA-256, MIME, velikost, `key_id`, stav a retenční čas).
+`id_doc_bytea` je legacy sloupec, po migraci vždy NULL.
 
 Zabalené DEK drží tabulka `data_encryption_keys`
-(`id`, `domain` = `seller_profile`, `wrapped_dek`, `status`
-`active|retired|destroyed`, `rotated_from`, `created_at`); nejvýše jeden
-aktivní DEK na doménu hlídá částečný unikátní index.
+(`id`, `domain` = `seller_profile` | `dac7_archive`, `cohort`, `wrapped_dek`, `status`
+`active|retired|destroyed`, `rotated_from`, `created_at`, `destroyed_at`); nejvýše jeden
+aktivní DEK na doménu+cohort hlídá částečný unikátní index. Live doména má
+jeden aktivní klíč; DAC7 archiv má jeden klíč na roční cohort (`2026`, …).
 
 > Obsah šifrovaných sloupců se nikdy nevrací veřejným endpointem. Ve výkazu
 > DAC7 se DIČ/IČO/IBAN dešifrují až při jeho sestavení administrátorem.
@@ -1283,7 +1304,7 @@ upravíte:
 - **Uložené inzeráty** — přechod do oblíbených.
 - **Oprávnění pro web** — souhlas s cookies, analytikou či marketingem.
   Souhlas můžete kdykoli změnit.
-- **Moje data** — export všech osobních údajů (JSON) a smazání účtu.
+- **Moje data** — export všech non-DAC7 osobních údajů (JSON) a smazání účtu (DAC7 data se archivují).
 
 #### Přehled obchodů
 
@@ -1930,18 +1951,35 @@ Všechno se nastavuje přes `.env` (šablona v `.env.example`):
 | `VAULT_UNSEAL_KEY` / `VAULT_ROOT_TOKEN` | prázdné | Volitelné, jen migrace existujících instalací; nová instalace je nepotřebuje (Vault si klíče uloží do `vault-secrets`) |
 | `RATE_LIMIT_ENABLED` | `true` | Vypnutí limitů (jen testy) |
 | `RATE_LIMIT_*` | dle tabulky v kapitole REST API | Limity na zápisy (okno 60 s) |
+| `APP_DB_PASSWORD` | — | Heslo runtime role `bazar_app` (bez DDL práv; migrace běží jako `POSTGRES_USER`) |
+| `EMAIL_BLIND_INDEX_KEYS` | — | `1:<base64 32B>[,2:...]` HMAC klíče pro e-mailový blind index |
+| `FILE_SIGNING_SECRET` | `JWT_SECRET` | Volitelný podpisový klíč pro signed KYC URL |
+| `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD` | — | Přihlášení k privátnímu MinIO (KYC) |
+| `RETENTION_DAC7_YEARS` | `10` | Retence DAC7 archivu (5–10 let) |
+| `RETENTION_SALE_CONTENT_DAYS` | `90` | Smazání fotek/chatů po prodeji (30–180 dní) |
 
 #### Produkční hodnoty
 
 ```bash
-openssl rand -hex 32      # → JWT_SECRET
+openssl rand -hex 32                    # → JWT_SECRET (případně FILE_SIGNING_SECRET)
+printf '1:'; openssl rand -base64 32    # → EMAIL_BLIND_INDEX_KEYS
 ```
 
 Data se šifrují DEK-em z Vaultu (viz „Vault — první nastavení").
+KYC dokumenty jsou v MinIO, DB, MinIO, Redis ani Vault nepublikují port
+do sítě. Veřejný přístup jde pouze přes TLS 1.3 Cloudflare tunel; přímé
+porty frontendu/backend jsou jen na `127.0.0.1`. Volume `pgdata` a
+`minio-data` musí být na šifrovaném disku (LUKS nebo cloudové šifrování).
 
-> **Rotace klíčů:** DEK se rotuje přes `POST /admin/encryption/rotate-dek`
-> (stará data se čtou dál podle `key_id` ve svém blobu). KEK se rotuje
-> nezávisle ve Vaultu (`vault transit rotate`); AppRole k tomu nemá právo.
+> **Rotace klíčů:** live DEK se rotuje automaticky ročně (a ručně přes
+> `POST /admin/encryption/rotate-dek`), stará data se čtou dál podle `key_id`.
+> KEK se ve Vaultu rotuje automaticky ročně (`auto_rotate_period`). DAC7
+> cohort klíče se neroztáčejí – po uplynutí retence se kryptograficky zničí.
+
+> **Externí databáze / nová role:** čerstvý `pgdata` vytvoří roli `bazar_app`
+> automaticky (`db-init/01-app-role.sh`). U existující DB je potřeba jednou
+> ručně vytvořit roli a granty (stejné příkazy jako v tomto skriptu) a nastavit
+> `APP_DB_PASSWORD`; Liquibase i nadále běží jako owner (`POSTGRES_USER`).
 
 ### Upgradování existující instalace s daty
 
@@ -1989,8 +2027,9 @@ Očekávejte `"kekProvider": "vault-transit(seller-profile-kek)"` a aktivní DEK
 ### První spuštění
 
 ```bash
-cp .env.example .env                # volitelné — výchozí hodnoty stačí pro vývoj
-$EDITOR .env                        # doplňte JWT_SECRET
+cp .env.example .env                # povinné hodnoty: POSTGRES_PASSWORD, APP_DB_PASSWORD,
+                                    # MINIO_ROOT_PASSWORD, JWT_SECRET, EMAIL_BLIND_INDEX_KEYS
+$EDITOR .env
 docker compose up --build -d
 docker compose ps                   # čekejte na „healthy" (včetně vault)
 
@@ -2020,22 +2059,23 @@ Migrace (Liquibase) se spustí automaticky při startu backendu. Kontrola:
 docker compose exec db psql -U bazar -d bazar -c "select id from databasechangelog;"
 ```
 
-### Administrátor
+### Administrátor a role
 
-Registrace vždy vytvoří běžného uživatele; žádný e-mail ani pole v registračním
-požadavku admin práva nepřiděluje. Administrátorem se účet stane výhradně ruční
-změnou příznaku `users.is_admin` v databázi. Nejprve se zaregistrujte běžným
-způsobem a poté účet povyšte:
+Registrace vždy vytvoří běžného uživatele bez rolí. Role se přidělují v
+`user_roles` (`SUPPORT`, `COMPLIANCE`, `FINANCE`, `ADMIN`) – první admin ručně
+v DB, další uživatele už přes `PUT /admin/users/{id}/roles` nebo tlačítka v
+sekci Uživatelé (jen role `ADMIN`):
 
 ```sql
-UPDATE users SET is_admin = TRUE WHERE email = 'vas@email.cz';
+INSERT INTO user_roles(user_id, role)
+SELECT id, 'ADMIN' FROM users WHERE email = 'vas@email.cz';
 ```
 
-Po změně v DB se znovu přihlaste (nebo si nechte obnovit token), aby nový access
-token obsahoval admin claim. Teprve pak otevřete `http://localhost:3000/admin`.
-Stejně lze roli odebrat pomocí `is_admin = FALSE`; již vydaný access token si
-však admin claim ponechá až do své expirace, takže se změna projeví nejpozději
-po vypršení přístupového tokenu nebo po novém přihlášení.
+Po ruční změně v DB se znovu přihlaste. Změna přes API sama zvýší
+`auth_version`, zneplatní staré tokeny a okamžitě propíše nové role.
+`ADMIN` spravuje role a šifrování, ale sám nevidí KYC ani DAC7; k tomu je
+potřeba `COMPLIANCE` (doklady, audit) a `FINANCE` (DAC7 výkazy); moderaci a
+uživatele spravuje `SUPPORT`.
 
 ### Vývoj
 
@@ -2208,7 +2248,7 @@ Postup v systému:
 1. **Prodej deklaruje typ** (`users.seller_type`) — soukromník / obchodník.
 2. **Obchodník poskytne údaje**: IČO (do `seller_tax_profile.ico`, šifrovaně),
    adresu, prohlášení, že nejde o spotřební zboží (`self_cert`), a **kopii
-   dokladu totožnosti** (`id_doc_bytea`).
+   dokladu totožnosti** (nově šifrovaně v MinIO, v DB jen metadata).
 3. **Administrátor rozhodne**: `POST /admin/verifications/{userId}/approve|reject`.
 4. **Rozhodnutí je evidováno** (`verification_status`, `verified_by`,
    `verified_at`, `verification_note`) a zobrazuje se jako odznak
@@ -2271,12 +2311,12 @@ je evidováno.
 
 | Právo | Jak je řešeno |
 |---|---|
-| Právo na přístup | `GET /users/me/export` — export všech osobních údajů (JSON) |
+| Právo na přístup | `GET /users/me/export` — všechny non-DAC7 osobní údaje (bez limitu řádků, stránkovaně); DAC7 data jsou v exportu výslovně vysvětlena |
 | Právo na opravu | `PATCH /users/me/seller-info`, editace profilu |
-| Právo na výmaz | `DELETE /users/me` — soft-delete (`deleted_at`) |
+| Právo na výmaz | `DELETE /users/me` — smaže živý profil, KYC, zprávy, recenze, oblíbené, rezervace a osobní obsah; DAC7-required data nejdřív archivuje |
 | Právo na přenositelnost | Totéž co export — strojově čitelný JSON |
 | Právo na vznesení námitky | `POST /consents` — záznam souhlasu a jeho změn |
-| Právo na omezení zpracování | Není samostatně implementováno (viz [TODO.md](TODO.md)) |
+| Právo na omezení zpracování | `users.processing_restricted_at` + `PUT /admin/users/{id}/restriction` (COMPLIANCE); blokuje nové souhlasy a je součástí exportu |
 
 #### Zásady, které dodržujeme
 
@@ -2288,12 +2328,25 @@ je evidováno.
   „Šifrování citlivých údajů" níže. Klíče nikdy neopustí Vault ani
   prostředí aplikace; v kódu žádný klíč není.
 - **Export bez daňových údajů.** GDPR export záměrně neobsahuje daňový
-  profil — ten má jiný právní základ (zákonná povinnost) a jinou
-  zadržovací dobu.
-- **Retence po výmazu.** Daňový profil zůstává archivovaný, protože zákon
-  o daních stanovuje delší zadržovací dobu než GDPR. Účet samotný je
-  nefunkční a nepřihlásitelný; jeho e-mail se anonymizuje (`deleted-<id>@deleted.invalid`),
-  aktivní inzeráty se deaktivují a otevřené rezervace zruší (zápis do audit logu).
+  profil, KYC doklad ani DAC7 záznamy — ty mají jiný právní základ (zákonná
+  povinnost) a jinou zadržovací dobu; export to výslovně uvádí.
+- **DAC7 má přednost před výmazem.** Pro prodejce s dokončenými prodeji se
+  před výmazem účtu zajistí DAC7 archiv (identita prodejce + prodeje pro
+  daný rok) a KYC se přesune pod roční cohort klíč. Živý účet, daňový profil,
+  e-mail, jméno, adresa, zprávy, fotky, recenze, rezervace a další non-DAC7
+  obsah se poté nevratně odstraní. Uživatel bez dokončených prodejů nemá DAC7
+  hold → maže se vše včetně KYC. Zůstává jen pseudonymní tombstone řádek
+  kvůli referenční integritě a audit log.
+- **Kryptografické vymazání.** DAC7 archiv je šifrovaný ročním cohort DEK;
+  po uplynutí retence (výchozí 10 let od konce daňového roku) retention job
+  smaže archivní řádky i KYC objekt a označí klíč `destroyed` + smaže
+  `wrapped_dek`, čímž se data stanou nečitelnými.
+- **Fotky a chaty.** Po dokončeném prodeji se fotky inzerátu a konverzace
+  mažou po 90 dnech (konfigurovatelné 30–180); otevřená hlášení/spory mají
+  legal hold. Transakce zůstávají jako DAC7 důkaz.
+- **KYC mimo DB.** Dokumenty jsou v privátním MinIO, šifrované před uploadem;
+  admin je zobrazí jen přes krátkodobě podepsanou URL (`/files/kyc`) a každé
+  vydání/stažení se audituje.
 - **Souhlasy se evidují.** Každé rozhodnutí o souhlasu je zapsáno do
   `consents` s časovým razítkem — doklad splnění informační povinnosti.
 - **Bez cookies před odsouhlasením.** Banner souhlasu je první věcí, kterou
@@ -2301,14 +2354,15 @@ je evidováno.
 
 #### Šifrování citlivých údajů (envelope schéma DEK/KEK)
 
-Citlivé údaje daňového profilu (`seller_tax_profile`) se nešifrují jedním
-globálním klíčem, ale **dvouúrovňovým schématem**:
+Citlivé údaje daňového profilu (`seller_tax_profile`) se šifrují
+**dvouúrovňovým schématem** (stejný envelope formát jako dřív, bez AAD):
 
 - **DEK (data encryption key)** — 32b náhodný klíč AES-256-GCM, kterým se
   přímo šifrují hodnoty ve sloupcích (jméno, datum narození, adresa, DIČ,
-  IČO, IBAN, obsah dokladu). DEK se generuje v aplikaci a **nikdy se
-  neukládá v otevřené podobě** — uložen je jen zabalený (wrapped) verzí
-  master klíče.
+  IČO, IBAN). DEK se generuje v aplikaci a **nikdy se neukládá v otevřené
+  podobě** — uložen je jen zabalený (wrapped) verzí master klíče. Live DEK
+  se automaticky rotuje každý rok (nová data → nový klíč, stará zůstávají
+  čitelná přes `key_id`); DAC7 archiv má samostatný roční cohort DEK.
 - **KEK (key encryption key)** — master klíč, který žije **výhradně ve
   Vault Transit** (`transit/keys/seller-profile-kek`, typ `aes256-gcm96`).
   Aplikace ho nikdy nevidí — smí jen volat `transit/encrypt` a
@@ -2326,10 +2380,11 @@ globálním klíčem, ale **dvouúrovňovým schématem**:
   se při dešifraci **hlásí chybou** — žádný tichý fallback.
 
 **Rotace DEK.** `KeyRegistryService` drží aktivní DEK v paměti s TTL keší
-(5 minut). `POST /admin/encryption/rotate-dek` vygeneruje nový DEK, zabali
-ho přes KEK a nová data se šifrují novou DEK; stará data se čtou dál podle
-svého `key_id`. KEK se rotuje nezávisle ve Vaultu (`transit/rotate`),
-approle k tomu nemá oprávnění.
+(5 minut). Roční scheduler (a ručně `POST /admin/encryption/rotate-dek`)
+vygeneruje nový DEK, zabalí ho přes KEK a nová data se šifrují novou DEK;
+stará data se čtou dál podle svého `key_id`. KEK se ve Vaultu automaticky
+rotuje ročně (`auto_rotate_period=8760h`), staré verze dál dešifrují staré
+wrapped DEK. Zničený DAC7 cohort klíč už nic nedešifruje.
 
 **Dostupnost a selhání.** Pokud je Vault nedostupný, aplikace startuje v
 režimu DEGRADED s dočasným lokálním klíčem (`KEK_LOCAL_FILE`, jen pro
