@@ -73,16 +73,23 @@ services:
       - bazar-net
     restart: "no"
 
-  # Privátní S3-compatible úložiště pro KYC dokumenty (šifrované appkou před uploadem).
+  # Privátní S3-compatible úložiště (RustFS) pro KYC dokumenty; šifrováno appkou před uploadem.
+  # (MinIO community image už není na Docker Hubu dostupný; API je S3-kompatibilní.)
   minio:
-    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    image: rustfs/rustfs@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620
     container_name: bazar-minio
     environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-bazar}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD is required (set it in .env)}
-    command: server /data --console-address ":9001"
+      RUSTFS_ACCESS_KEY: ${MINIO_ROOT_USER:-bazar}
+      RUSTFS_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD is required (set it in .env)}
+      RUSTFS_CONSOLE_ENABLE: "false"
     volumes:
       - minio-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9000/health >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
     security_opt:
       - no-new-privileges:true
     logging: *default-logging
@@ -193,7 +200,7 @@ services:
       redis:
         condition: service_healthy
       minio:
-        condition: service_started
+        condition: service_healthy
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-bazar}
       # Runtime používá ne-owner roli bez DDL; migrace běží jako owner (POSTGRES_USER).
@@ -326,7 +333,7 @@ networks:
 
 volumes:
   pgdata: # musí být na šifrovaném volume (LUKS / cloud disk encryption)
-  minio-data: # KYC objekty (ciphertext), rovněž na šifrovaném volume
+  minio-data: # KYC objekty (ciphertext) v RustFS, rovněž na šifrovaném volume
   redis-data:
   vault-data: # stav Vaultu (file storage) — bez něj by se při restartu ztratila transit klíče
   vault-secrets: # init.txt + unseal.key — named volume mimo repozitář (stejně jako pgdata); Vault-only
