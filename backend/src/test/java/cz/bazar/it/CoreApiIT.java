@@ -620,9 +620,9 @@ class CoreApiIT extends AbstractIntegrationTest {
     post("/consents", Map.of("purpose", "marketing", "granted", true), acc.token());
     post("/consents", Map.of("purpose", "marketing", "granted", false), acc.token());
     JsonNode consents = body(exchange(HttpMethod.GET, "/consents", null, acc.token()));
-    // aktuální stav je poslední rozhodnutí, historie drží oba záznamy
+    // aktuální stav je poslední rozhodnutí; historie zůstává jen v DB a exportu
     assertThat(consents.get("current").get("marketing").asBoolean()).isFalse();
-    assertThat(consents.get("history")).hasSize(2);
+    assertThat(consents.has("history")).isFalse();
     assertThat(exchange(HttpMethod.GET, "/consents", null, null).getStatusCode().value()).isEqualTo(401);
 
     String export = exchange(HttpMethod.GET, "/users/me/export", null, acc.token()).getBody();

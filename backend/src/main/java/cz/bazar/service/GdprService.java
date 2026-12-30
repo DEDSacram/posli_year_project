@@ -47,25 +47,16 @@ public class GdprService {
   }
 
   /**
-   * Aktuální stav souhlasů (poslední záznam pro každý účel) a úplná historie změn.
-   * Historie zůstává append-only kvůli průkaznosti, UI ale zobrazuje jen aktuální stav.
+   * Aktuální stav souhlasů = poslední záznam pro každý účel. Úplná historie
+   * zůstává append-only v DB kvůli průkaznosti a je součástí GDPR exportu;
+   * uživatelské UI zobrazuje jen aktuální stav.
    */
   public Map<String, Object> myConsents() {
     User me = current.require();
     var history = consents.findByUserIdOrderByIdDesc(me.getId());
     Map<String, Boolean> current = new LinkedHashMap<>();
     for (Consent c : history) current.putIfAbsent(c.getPurpose(), c.isGranted());
-    Map<String, Object> m = new LinkedHashMap<>();
-    m.put("current", current);
-    m.put("history", history.stream().map(c -> {
-      Map<String, Object> row = new LinkedHashMap<>();
-      row.put("id", c.getId());
-      row.put("purpose", c.getPurpose());
-      row.put("granted", c.isGranted());
-      row.put("createdAt", String.valueOf(c.getCreatedAt()));
-      return row;
-    }).toList());
-    return m;
+    return Map.of("current", current);
   }
 
   /**
