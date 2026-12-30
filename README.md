@@ -1873,9 +1873,10 @@ Všechno se nastavuje přes `.env` (šablona v `.env.example`):
 | `VITE_API_URL` | `/api` | Relativní adresa API **zkompilovaná do buildu webu** (nginx proxy na backend); absolutní hodnotu volte jen pro provoz mimo tuto proxy |
 | `JWT_SECRET` | výchozí jen pro vývoj | ≥ 32 bajtů, používá se k podpisu tokenů |
 | `CORS_ORIGINS` | `http://localhost:3000` | Povolené originy (oddělené čárkou) |
-| `VAULT_ENABLED` | `true` | `false` + `KEK_LOCAL_FILE` = dočasný lokální KEK (jen dev/test, hlásí DEGRADED) |
-| `VAULT_ROLE_ID` / `VAULT_SECRET_ID` | prázdné | AppRole — volitelné; nová instalace je vygeneruje Vault sám a backend je načte z `vault-approle/approle.env` |
-| `VAULT_KEY_NAME` | `seller-profile-kek` | Název transit klíče (KEK); stejnou hodnotu použije Vault při bootstrapu i backend |
+| `VAULT_ENABLED` | `true` | Volitelné; `false` + `KEK_LOCAL_FILE` = dočasný lokální KEK (jen dev/test, hlásí DEGRADED) |
+| `VAULT_ROLE_ID` / `VAULT_SECRET_ID` | prázdné | Volitelné, jen migrace/override; nová instalace je nepotřebuje — Vault je vygeneruje a backend si je načte z `vault-approle/approle.env` |
+| `VAULT_KEY_NAME` | `seller-profile-kek` | Volitelné; název transit klíče (KEK) — stejnou hodnotu použije Vault při bootstrapu i backend |
+| `VAULT_UNSEAL_KEY` / `VAULT_ROOT_TOKEN` | prázdné | Volitelné, jen migrace existujících instalací; nová instalace je nepotřebuje (Vault si klíče uloží do `vault-secrets`) |
 | `RATE_LIMIT_ENABLED` | `true` | Vypnutí limitů (jen testy) |
 | `RATE_LIMIT_*` | dle tabulky v kapitole REST API | Limity na zápisy (okno 60 s) |
 
