@@ -32,7 +32,6 @@ class SellerServiceTest {
   private SellerService service;
   private cz.bazar.crypto.envelope.EnvelopeCryptoService crypto;
   private KycService kyc;
-  private cz.bazar.security.SignedUrlService signedUrls;
   private Dac7ArchiveService dac7Archive;
 
   @BeforeEach
@@ -44,12 +43,11 @@ class SellerServiceTest {
     listingRepo = mock(ListingRepository.class);
     crypto = TestSupport.newEnvelopeCrypto();
     kyc = mock(KycService.class);
-    signedUrls = mock(cz.bazar.security.SignedUrlService.class);
     dac7Archive = mock(Dac7ArchiveService.class);
     lenient().when(kyc.hasLive(5L)).thenReturn(true);
     stubYear(0, BigDecimal.ZERO);
     service = new SellerService(profiles, users, mock(SaleTransactionRepository.class),
-        listingRepo, crypto, current, audit, kyc, dac7Archive, signedUrls);
+        listingRepo, crypto, current, audit, kyc, dac7Archive);
   }
 
   private User trader(Long id) {

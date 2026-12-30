@@ -19,8 +19,9 @@ public class KycDocument {
   private Long id;
   @Column(name = "user_id", nullable = false)
   private Long userId;
-  @Column(name = "object_key", nullable = false)
-  private String objectKey;
+  /** Envelope-šifrovaný obsah dokumentu (AES-256-GCM, klíč dle key_id). */
+  @Column(name = "content_enc")
+  private byte[] contentEnc;
   @Column(nullable = false)
   private String sha256;
   @Column(nullable = false)

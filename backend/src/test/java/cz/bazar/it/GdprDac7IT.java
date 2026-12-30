@@ -11,7 +11,6 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 
-import java.nio.file.Files;
 import java.sql.Timestamp;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -85,43 +84,36 @@ class GdprDac7IT extends AbstractIntegrationTest {
   }
 
   @Test
-  void kycIsStoredEncryptedInObjectStorageAndServedBySignedUrl() throws Exception {
-    Account trader = registerAccount("kyc-object@t.cz", "trader");
+  void kycIsEncryptedInDatabaseAndServedByAuditedAdminEndpoint() {
+    Account trader = registerAccount("kyc-db@t.cz", "trader");
     ResponseEntity<String> up = uploadDocument(trader.token());
     assertThat(up.getStatusCode().is2xxSuccessful()).as(up.getBody()).isTrue();
 
     List<Map<String, Object>> docs = jdbc.queryForList(
-        "select object_key, status, key_id from kyc_documents where user_id = ?", trader.id());
+        "select content_enc, status, key_id from kyc_documents where user_id = ?", trader.id());
     assertThat(docs).hasSize(1);
     assertThat(docs.get(0).get("status")).isEqualTo("live");
     Object legacy = jdbc.queryForObject(
         "select id_doc_bytea from seller_tax_profile where user_id = ?", Object.class, trader.id());
     assertThat(legacy).isNull();
 
-    String objectKey = (String) docs.get(0).get("object_key");
-    byte[] stored = Files.readAllBytes(KYC_DIR.resolve(objectKey));
+    byte[] stored = (byte[]) docs.get(0).get("content_enc");
     assertThat(stored).isNotEmpty();
     assertThat(stored.length).isGreaterThan(PNG.length);
     assertThat(stored[0]).isNotEqualTo(PNG[0]); // ciphertext, ne PNG
 
-    // COMPLIANCE dostane krátkodobě podepsanou URL; stažení je auditované.
+    // COMPLIANCE vidí doklad přes auditovaný admin endpoint; SUPPORT ne.
     Account compliance = accountWithRoles("kyc-compliance@t.cz", "COMPLIANCE");
-    JsonNode urlRes = get("/admin/verifications/" + trader.id() + "/document-url", compliance.token());
-    String signed = urlRes.get("url").asText().replaceFirst("^/api", "");
-    assertThat(signed).startsWith("/files/kyc?token=");
-    ResponseEntity<byte[]> downloaded = rest.getForEntity(url(signed), byte[].class);
-    assertThat(downloaded.getStatusCode().is2xxSuccessful()).isTrue();
-    assertThat(downloaded.getBody()).hasSize(12);
-    assertThat(java.util.Arrays.copyOf(downloaded.getBody(), 8))
-        .isEqualTo(java.util.Arrays.copyOf(PNG, 8));
-
-    JsonNode audit = get("/admin/audit?action=KYC_URL_ISSUED&limit=10", compliance.token());
+    ResponseEntity<String> viewed = exchange(HttpMethod.GET,
+        "/admin/verifications/" + trader.id() + "/document", null, compliance.token());
+    assertThat(viewed.getStatusCode().is2xxSuccessful()).isTrue();
+    assertThat(viewed.getHeaders().getContentType().toString()).contains("image/png");
+    assertThat(viewed.getHeaders().getFirst("Cache-Control")).contains("no-store");
+    JsonNode audit = get("/admin/audit?action=TRADER_DOCUMENT_VIEWED&limit=10", compliance.token());
     assertThat(audit.get("data")).isNotEmpty();
-    JsonNode dlAudit = get("/admin/audit?action=KYC_DOCUMENT_DOWNLOADED&limit=10", compliance.token());
-    assertThat(dlAudit.get("data")).isNotEmpty();
 
     Account support = accountWithRoles("kyc-support@t.cz", "SUPPORT");
-    assertThat(exchange(HttpMethod.GET, "/admin/verifications/" + trader.id() + "/document-url",
+    assertThat(exchange(HttpMethod.GET, "/admin/verifications/" + trader.id() + "/document",
         null, support.token()).getStatusCode().value()).isEqualTo(403);
   }
 
@@ -185,8 +177,13 @@ class GdprDac7IT extends AbstractIntegrationTest {
     assertThat(user.get("deleted_at")).isNotNull();
     assertThat(jdbc.queryForObject("select count(*) from seller_tax_profile where user_id = ?", Integer.class, seller.id()))
         .isZero();
-    assertThat(jdbc.queryForObject("select status from kyc_documents where user_id = ?", String.class, seller.id()))
-        .isEqualTo("archived");
+    Map<String, Object> archivedKyc = jdbc.queryForMap(
+        "select status, content_enc, key_id from kyc_documents where user_id = ?", seller.id());
+    assertThat(archivedKyc.get("status")).isEqualTo("archived");
+    assertThat((byte[]) archivedKyc.get("content_enc")).isNotEmpty();
+    assertThat(((Number) archivedKyc.get("key_id")).longValue())
+        .isNotEqualTo(jdbc.queryForObject(
+            "select id from data_encryption_keys where domain='seller_profile' and status='active'", Long.class));
     assertThat(jdbc.queryForObject("select title from listings where id = ?", String.class, listingId))
         .isEqualTo("Smazaný inzerát");
 
@@ -212,6 +209,10 @@ class GdprDac7IT extends AbstractIntegrationTest {
         .isZero();
     assertThat(jdbc.queryForObject("select status from kyc_documents where user_id = ?", String.class, seller.id()))
         .isEqualTo("deleted");
+    Map<String, Object> expiredKyc = jdbc.queryForMap(
+        "select status, content_enc from kyc_documents where user_id = ?", seller.id());
+    assertThat(expiredKyc.get("status")).isEqualTo("deleted");
+    assertThat(expiredKyc.get("content_enc")).isNull();
     Map<String, Object> key = jdbc.queryForMap(
         "select status, wrapped_dek from data_encryption_keys where id = ?", keyId);
     assertThat(key.get("status")).isEqualTo("destroyed");
@@ -230,9 +231,9 @@ class GdprDac7IT extends AbstractIntegrationTest {
   void deletionWithoutSalesPurgesKycAndProfile() {
     Account solo = registerAccount("no-sale-delete@t.cz", "trader");
     fillSellerProfile(solo.token(), "trader");
-    String objectKey = jdbc.queryForObject(
-        "select object_key from kyc_documents where user_id = ? and status = 'live'", String.class, solo.id());
-    assertThat(Files.exists(KYC_DIR.resolve(objectKey))).isTrue();
+    assertThat((byte[]) jdbc.queryForObject(
+        "select content_enc from kyc_documents where user_id = ? and status = 'live'", byte[].class, solo.id()))
+        .isNotEmpty();
 
     assertThat(exchange(HttpMethod.DELETE, "/users/me", null, solo.token()).getStatusCode().is2xxSuccessful()).isTrue();
 
@@ -242,7 +243,10 @@ class GdprDac7IT extends AbstractIntegrationTest {
         Integer.class, solo.id())).isZero();
     assertThat(jdbc.queryForObject("select count(*) from archive.dac7_sales where user_id = ?", Integer.class, solo.id()))
         .isZero();
-    assertThat(Files.exists(KYC_DIR.resolve(objectKey))).isFalse();
+    Map<String, Object> purged = jdbc.queryForMap(
+        "select status, content_enc from kyc_documents where user_id = ?", solo.id());
+    assertThat(purged.get("status")).isEqualTo("deleted");
+    assertThat(purged.get("content_enc")).isNull();
   }
 
   @Test
@@ -317,6 +321,9 @@ class GdprDac7IT extends AbstractIntegrationTest {
         Object.class, trader.id())).isNull();
     assertThat(jdbc.queryForObject("select count(*) from kyc_documents where user_id = ? and status = 'live'",
         Integer.class, trader.id())).isOne();
+    assertThat((byte[]) jdbc.queryForObject(
+        "select content_enc from kyc_documents where user_id = ? and status = 'live'", byte[].class, trader.id()))
+        .isNotEmpty();
   }
 
   @Test

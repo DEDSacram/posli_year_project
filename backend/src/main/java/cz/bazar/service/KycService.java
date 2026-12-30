@@ -4,29 +4,25 @@ import cz.bazar.crypto.envelope.EnvelopeCryptoService;
 import cz.bazar.crypto.envelope.KeyRegistryService;
 import cz.bazar.domain.KycDocument;
 import cz.bazar.exception.ApiException;
-import cz.bazar.integration.ObjectStorageService;
 import cz.bazar.repository.KycDocumentRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.OffsetDateTime;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.UUID;
 
 /**
- * KYC dokumenty jsou mimo databázi: v objektovém úložišti leží jen ciphertext
- * (envelope AES-256-GCM), metadata a klíč jsou v DB. Při archivaci se objekt
- * přešifruje DAC7 cohort klíčem a po uplynutí retence se smaže i s klíčem.
+ * KYC dokumenty jsou šifrované v samostatné tabulce (envelope AES-256-GCM),
+ * odděleně od živého daňového profilu. Při archivaci se obsah přešifruje
+ * DAC7 cohort klíčem a po uplynutí retence se smaže i s klíčem.
  */
 @Service
 @RequiredArgsConstructor
 public class KycService {
   private final KycDocumentRepository repo;
-  private final ObjectStorageService storage;
   private final EnvelopeCryptoService crypto;
   private final KeyRegistryService keys;
 
@@ -42,34 +38,29 @@ public class KycService {
   @Transactional
   public KycDocument uploadLive(Long userId, byte[] raw, String mime) {
     byte[] blob = crypto.encryptBytes(raw);
-    String objectKey = "kyc/live/" + userId + "/" + UUID.randomUUID();
-    storage.put(objectKey, blob, "application/octet-stream");
-    try {
-      for (KycDocument old : repo.findByUserIdAndStatus(userId, KycDocument.STATUS_LIVE)) {
-        old.setStatus(KycDocument.STATUS_DELETED);
-        old.setDeletedAt(OffsetDateTime.now());
-        repo.save(old);
-        try { storage.delete(old.getObjectKey()); } catch (RuntimeException ignored) { /* orphan cleanup later */ }
-      }
-      KycDocument doc = new KycDocument();
-      doc.setUserId(userId);
-      doc.setObjectKey(objectKey);
-      doc.setSha256(sha256(raw));
-      doc.setMime(mime == null ? "application/octet-stream" : mime);
-      doc.setSizeBytes(raw.length);
-      doc.setKeyId(EnvelopeCryptoService.keyIdOf(blob));
-      doc.setStatus(KycDocument.STATUS_LIVE);
-      doc.setCreatedAt(OffsetDateTime.now());
-      return repo.save(doc);
-    } catch (RuntimeException e) {
-      try { storage.delete(objectKey); } catch (RuntimeException ignored) { /* best effort */ }
-      throw e;
+    for (KycDocument old : repo.findByUserIdAndStatus(userId, KycDocument.STATUS_LIVE)) {
+      old.setStatus(KycDocument.STATUS_DELETED);
+      old.setContentEnc(null);
+      old.setDeletedAt(OffsetDateTime.now());
+      repo.save(old);
     }
+    KycDocument doc = new KycDocument();
+    doc.setUserId(userId);
+    doc.setContentEnc(blob);
+    doc.setSha256(sha256(raw));
+    doc.setMime(mime == null ? "application/octet-stream" : mime);
+    doc.setSizeBytes(raw.length);
+    doc.setKeyId(EnvelopeCryptoService.keyIdOf(blob));
+    doc.setStatus(KycDocument.STATUS_LIVE);
+    doc.setCreatedAt(OffsetDateTime.now());
+    return repo.save(doc);
   }
 
   public byte[] readDecrypted(KycDocument doc) {
-    byte[] blob = storage.get(doc.getObjectKey());
-    return crypto.decryptBytes(blob);
+    if (doc.getContentEnc() == null || doc.getContentEnc().length == 0) {
+      throw new IllegalStateException("KYC dokument nemá šifrovaný obsah.");
+    }
+    return crypto.decryptBytes(doc.getContentEnc());
   }
 
   /** Přesune živý KYC dokument do DAC7 archivu pod cohort klíč daného roku. */
@@ -79,31 +70,25 @@ public class KycService {
     for (KycDocument doc : repo.findByUserIdAndStatusOrderByIdDesc(userId, KycDocument.STATUS_LIVE)) {
       byte[] raw = readDecrypted(doc);
       byte[] blob = crypto.encryptWithKey(archiveKey, raw);
-      String newKey = "kyc/archive/" + cohortYear + "/" + UUID.randomUUID();
-      storage.put(newKey, blob, "application/octet-stream");
-      String oldKey = doc.getObjectKey();
-      doc.setObjectKey(newKey);
+      doc.setContentEnc(blob);
       doc.setKeyId(archiveKey.id());
       doc.setStatus(KycDocument.STATUS_ARCHIVED);
       doc.setArchivedAt(OffsetDateTime.now());
       doc.setRetentionUntil(retentionUntil);
       repo.save(doc);
-      if (!oldKey.equals(newKey)) {
-        try { storage.delete(oldKey); } catch (RuntimeException ignored) { /* orphan cleanup later */ }
-      }
     }
   }
 
-  /** Smaže všechny živé KYC dokumenty uživatele (bez DAC7 hold). */
+  /** Smaže všechny KYC dokumenty uživatele (bez DAC7 holdu). */
   @Transactional
   public void purgeForUser(Long userId) {
     for (KycDocument doc : repo.findByUserId(userId)) {
       if (!KycDocument.STATUS_DELETED.equals(doc.getStatus())) {
-        try { storage.delete(doc.getObjectKey()); } catch (RuntimeException ignored) { /* DB metadata still deleted */ }
+        doc.setStatus(KycDocument.STATUS_DELETED);
+        doc.setContentEnc(null);
+        doc.setDeletedAt(OffsetDateTime.now());
+        repo.save(doc);
       }
-      doc.setStatus(KycDocument.STATUS_DELETED);
-      doc.setDeletedAt(OffsetDateTime.now());
-      repo.save(doc);
     }
   }
 
@@ -112,8 +97,8 @@ public class KycService {
   public int purgeExpiredArchived(OffsetDateTime now) {
     List<KycDocument> expired = repo.findByStatusAndRetentionUntilBefore(KycDocument.STATUS_ARCHIVED, now);
     for (KycDocument doc : expired) {
-      try { storage.delete(doc.getObjectKey()); } catch (RuntimeException ignored) { /* metadata cleanup continues */ }
       doc.setStatus(KycDocument.STATUS_DELETED);
+      doc.setContentEnc(null);
       doc.setDeletedAt(now);
       repo.save(doc);
     }

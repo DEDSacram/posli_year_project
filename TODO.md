@@ -482,9 +482,9 @@ The scattered docs (`README.md` + `docs/01–07` + `frontend/android/README.md`
 ## GDPR/DAC7 hardening (2026-12-30) — implemented
 
 - Email stored encrypted (`email_enc`) with HMAC-SHA256 blind index (`email_bidx`, versioned keys); legacy plaintext column cleared by startup migration.
-- KYC documents moved from `seller_tax_profile.id_doc_bytea` to encrypted object storage (`kyc_documents` metadata + private S3-compatible storage (RustFS)), served only via short-lived signed URL with audit.
+- KYC documents moved from `seller_tax_profile.id_doc_bytea` to a separate encrypted DB table `kyc_documents.content_enc` (envelope AES-256-GCM), served only via audited COMPLIANCE endpoint. Object storage was removed as unnecessary infrastructure (V24).
 - Roles `SUPPORT`/`COMPLIANCE`/`FINANCE`/`ADMIN` in `user_roles`; JWT carries roles; role changes bump `auth_version`; endpoint + UI separation.
 - `audit_log` append-only, enriched metadata, and sensitive reads/decrypts/export/KYC access logged.
 - DAC7 archive (`archive.dac7_sellers`, `archive.dac7_sales`) encrypted with per-tax-year cohort keys; `Dac7Service` reads only archive; deletion archives then purges all non-DAC7 data; retention destroys cohort keys after 10 years (configurable).
 - Retention job deletes post-sale photos/chats after 90 days (configurable) and expired transactions; GDPR export has no row cap, includes received messages, conversations, reservations, disputes; processing restriction flag implemented.
-- Infra: MinIO service, runtime DB role `bazar_app` (no DDL), DB port unpublished, nginx IP masking, trusted Docker network + TLS edge, encrypted-volume deployment requirement, Vault KEK auto-rotation.
+- Infra: runtime DB role `bazar_app` (no DDL), DB port unpublished, nginx IP masking, trusted Docker network + TLS edge, encrypted-volume deployment requirement, Vault KEK auto-rotation. (Object storage service removed.)

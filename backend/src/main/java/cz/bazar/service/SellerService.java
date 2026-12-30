@@ -10,7 +10,6 @@ import cz.bazar.repository.ListingRepository;
 import cz.bazar.repository.SaleTransactionRepository;
 import cz.bazar.repository.SellerTaxProfileRepository;
 import cz.bazar.repository.UserRepository;
-import cz.bazar.security.SignedUrlService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,10 +40,6 @@ public class SellerService {
   private final AuditService audit;
   private final KycService kyc;
   private final Dac7ArchiveService dac7Archive;
-  private final SignedUrlService signedUrls;
-
-  @org.springframework.beans.factory.annotation.Value("${app.files.public-base:/api}")
-  private String filesPublicBase;
 
   @Transactional
   public void saveSellerInfo(SellerInfoRequest r) {
@@ -167,20 +162,6 @@ public class SellerService {
     return null;
   }
 
-
-  /** Vydá krátkodobě podepsané URL pro stažení KYC dokumentu (COMPLIANCE, auditováno). */
-  @Transactional
-  public Map<String, Object> documentSignedUrl(Long userId) {
-    User admin = current.require();
-    User target = users.findById(userId)
-        .orElseThrow(() -> ApiException.notFound("USER_NOT_FOUND", "Uživatel nenalezen."));
-    if (!"trader".equals(target.getSellerType()))
-      throw ApiException.badRequest("NOT_A_TRADER", "Uživatel není obchodník.");
-    KycDocument doc = kyc.requireForAdmin(userId);
-    String token = signedUrls.create(doc.getId(), admin.getId(), java.time.Duration.ofMinutes(5));
-    audit.log(admin.getId(), "KYC_URL_ISSUED", "user", userId, "KYC_VERIFICATION", "kyc_document");
-    return Map.of("url", filesPublicBase + "/files/kyc?token=" + token, "expiresInSeconds", 300);
-  }
 
   /**
    * Dešifrovaný doklad pro administrátora, který o ověření rozhoduje.

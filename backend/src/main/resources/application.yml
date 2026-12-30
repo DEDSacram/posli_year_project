@@ -73,15 +73,6 @@ app:
     dac7-years: ${RETENTION_DAC7_YEARS:10}
     sale-content-days: ${RETENTION_SALE_CONTENT_DAYS:90}
     cron: "${RETENTION_CRON:0 30 2 * * *}"
-  # KYC objektové úložiště (MinIO/S3). Prázdný endpoint = lokální adresář (dev/test).
-  storage:
-    endpoint: ${MINIO_ENDPOINT:}
-    access-key: ${MINIO_ACCESS_KEY:}
-    secret-key: ${MINIO_SECRET_KEY:}
-    bucket: ${MINIO_BUCKET:kyc}
-    local-dir: ${STORAGE_LOCAL_DIR:}
-  files:
-    signing-secret: ${FILE_SIGNING_SECRET:}
   cors-origins: ${CORS_ORIGINS:http://localhost:3000}
   # Limity na zapisove endpointy (ochrana proti spamu); v testech se vypnou.
   rate-limit:

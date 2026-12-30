@@ -272,16 +272,6 @@ export default function Admin({ section }: { section?: Section }): ReactElement 
     }
   };
 
-  const openDocument = async (userId: number) => {
-    setError("");
-    try {
-      const res = await api.adminVerificationDocumentUrl(userId);
-      window.open(res.url, "_blank", "noopener,noreferrer");
-    } catch (e) {
-      setError((e as ApiError).message);
-    }
-  };
-
   if (!user) {
     return (
       <div className="container mx-auto px-4 py-10">
@@ -441,12 +431,6 @@ export default function Admin({ section }: { section?: Section }): ReactElement 
               </span>
               <span className="flex flex-wrap gap-2 shrink-0">
                 <button
-                  onClick={() => void openDocument(v.userId)}
-                  className="border border-navy text-navy rounded px-3 py-1 text-sm"
-                >
-                  Zobrazit doklad
-                </button>
-                <button
                   onClick={() => void decideVerification(v.userId, true)}
                   className="bg-navy text-white rounded px-3 py-1 text-sm"
                 >
@@ -470,7 +454,7 @@ export default function Admin({ section }: { section?: Section }): ReactElement 
         ))}
         <p className="text-xs text-gray-500 mt-2">
           Po potvrzení se u prodejce objeví odznak „Ověřený obchodník“. Obsah dokladu se
-          zobrazuje jen přes krátkodobě podepsaný odkaz a každé zobrazení se audituje.
+          ukládá šifrovaně v samostatné tabulce a je dostupný jen pro rozhodnutí (auditováno).
         </p>
       </Panel>)}
 

@@ -43,7 +43,6 @@ public abstract class AbstractIntegrationTest {
   static final GenericContainer<?> REDIS;
   /** Dočasný KEK soubor pro IT testy (Vault v testech neběží — viz app.encryption.*). */
   static final java.nio.file.Path KEK_FILE;
-  static final java.nio.file.Path KYC_DIR;
   static final String BLIND_INDEX_KEY;
 
   static {
@@ -75,8 +74,6 @@ public abstract class AbstractIntegrationTest {
       new java.security.SecureRandom().nextBytes(kek);
       java.nio.file.Files.write(KEK_FILE, kek);
       KEK_FILE.toFile().deleteOnExit();
-      KYC_DIR = java.nio.file.Files.createTempDirectory("it-kyc");
-      KYC_DIR.toFile().deleteOnExit();
       byte[] bidxKey = new byte[32];
       new java.security.SecureRandom().nextBytes(bidxKey);
       BLIND_INDEX_KEY = "1:" + java.util.Base64.getEncoder().encodeToString(bidxKey);
@@ -100,7 +97,6 @@ public abstract class AbstractIntegrationTest {
     r.add("app.encryption.vault-enabled", () -> "false");
     r.add("app.encryption.kek-local-file", () -> KEK_FILE.toString());
     r.add("app.email.blind-index-keys", () -> BLIND_INDEX_KEY);
-    r.add("app.storage.local-dir", () -> KYC_DIR.toString());
     r.add("app.retention.cron", () -> "-");
     r.add("app.encryption.live-rotation-cron", () -> "-");
   }

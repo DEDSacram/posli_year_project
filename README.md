@@ -44,7 +44,7 @@ výkazy DAC7, GDPR).
 ### Rychlé spuštění
 
 ```bash
-cp .env.example .env          # povinné — doplňte POSTGRES_PASSWORD, APP_DB_PASSWORD, MINIO_ROOT_PASSWORD,
+cp .env.example .env          # povinné — doplňte POSTGRES_PASSWORD, APP_DB_PASSWORD,
                               # JWT_SECRET, EMAIL_BLIND_INDEX_KEYS (bez nich compose odmítne start)
 docker compose up --build -d
 docker compose ps                  # všechny služby healthy
@@ -62,12 +62,12 @@ Doporučené produkční hodnoty v `.env`:
 ```bash
 #   JWT_SECRET            – nejméně 32 bajtů (např. openssl rand -hex 32)
 #   EMAIL_BLIND_INDEX_KEYS – "1:<base64 32B>" (např. printf '1:'; openssl rand -base64 32)
-#   POSTGRES_PASSWORD / APP_DB_PASSWORD / MINIO_ROOT_PASSWORD – silná hesla
+#   POSTGRES_PASSWORD / APP_DB_PASSWORD – silná hesla
 ```
 
-Databáze, S3-compatible úložiště (RustFS), backend ani Redis nejsou publikované do sítě; veřejně je
-dostupný jen frontend přes TLS 1.3 tunel (`cloudflared`). Data PostgreSQL,
-S3-compatible úložiště (RustFS) a Vaultu musí být na šifrovaném disku/volume (LUKS nebo cloudové
+Databáze, backend ani Redis nejsou publikované do sítě; veřejně je
+dostupný jen frontend přes TLS 1.3 tunel (`cloudflared`). Data PostgreSQL
+a Vaultu musí být na šifrovaném disku/volume (LUKS nebo cloudové
 šifrování disku) – viz kapitola Nasazení.
 
 Web běží na <http://localhost:3000>, API na <http://localhost:8081>.
@@ -193,7 +193,7 @@ scheduler/   roční výpočet DAC7
 |---|---|
 | Hash hesel | bcrypt, 12 kol (`SecurityConfig.passwordEncoder`) |
 | Přihlášení | JWT access 15 min + refresh 30 dní (`JwtService`) |
-| Citlivé údaje | AES-GCM 256 v `seller_tax_profile`; KYC dokumenty jen šifrovaně v privátním objektovém úložišti (S3-compatible úložiště (RustFS)), v DB jen metadata; e-maily šifrované + HMAC-SHA256 blind index |
+| Citlivé údaje | AES-GCM 256 v `seller_tax_profile`; KYC dokumenty šifrovaně v samostatné tabulce `kyc_documents` (bez plaintextu v DB); e-maily šifrované + HMAC-SHA256 blind index |
 | Role | `SUPPORT`, `COMPLIANCE`, `FINANCE`, `ADMIN` (`user_roles`); každá role vidí jen své sekce, změna role okamžitě zneplatní tokeny |
 | Audit | `audit_log` je append-only; každé čtení/stažení citlivých dat a export se audituje (aktér, role, účel, pole) |
 | Retence | Denní job maže fotky/chat 90 dní po prodeji; DAC7 archiv + KYC se po 10 letech kryptograficky zničí (destroy DEK) |
@@ -815,6 +815,7 @@ registruje jednotlivé změny:
 | `V21__reservation_confirmation` | `transactions.confirmed_at` (potvrzení rezervace) |
 | `V22__reservations` | Samostatná tabulka `reservations`; transakce jen `completed`/`withdrawn` |
 | `V23__gdpr_dac7_hardening` | `user_roles`, e-mail `email_enc` + `email_bidx`, `kyc_documents`, schéma `archive` (`dac7_sellers`, `dac7_sales`), cohort klíče, audit metadata + append-only trigger, `processing_restricted_at` |
+| `V24__kyc_in_db` | `kyc_documents.content_enc` (envelope ciphertext), odstraněn `object_key`; KYC je opět v DB, ale v samostatné šifrované tabulce |
 
 Přidání migrace: nový `V15__nazev.sql` + `changeSet` v masteru. Změny už
 nasazené migrace se upravovat nesmějí — `checksum` by rozdíl odhalil.
@@ -852,9 +853,10 @@ Nesifrované: `user_id` (PK, FK), `self_cert` (čestné prohlášení),
 `verified` a `verification_status` (odkud a kdy potvrdil administrátor),
 `verified_by`, `verified_at`, `verification_note`, `updated_at`.
 
-KYC doklad už není v DB: je v privátním S3-compatible úložišti (RustFS) (`kyc_documents` obsahuje jen
-`object_key`, SHA-256, MIME, velikost, `key_id`, stav a retenční čas).
-`id_doc_bytea` je legacy sloupec, po migraci vždy NULL.
+KYC doklad je v samostatné tabulce `kyc_documents` jako `content_enc` (envelope
+AES-256-GCM ciphertext); dále drží SHA-256, MIME, velikost, `key_id`, stav
+(`live`/`archived`/`deleted`), `retention_until` a časy archivace/smazání.
+`id_doc_bytea` v `seller_tax_profile` je legacy sloupec, po migraci vždy NULL.
 
 Zabalené DEK drží tabulka `data_encryption_keys`
 (`id`, `domain` = `seller_profile` | `dac7_archive`, `cohort`, `wrapped_dek`, `status`
@@ -1953,8 +1955,6 @@ Všechno se nastavuje přes `.env` (šablona v `.env.example`):
 | `RATE_LIMIT_*` | dle tabulky v kapitole REST API | Limity na zápisy (okno 60 s) |
 | `APP_DB_PASSWORD` | — | Heslo runtime role `bazar_app` (bez DDL práv; migrace běží jako `POSTGRES_USER`) |
 | `EMAIL_BLIND_INDEX_KEYS` | — | `1:<base64 32B>[,2:...]` HMAC klíče pro e-mailový blind index |
-| `FILE_SIGNING_SECRET` | `JWT_SECRET` | Volitelný podpisový klíč pro signed KYC URL |
-| `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD` | — | Přihlášení k privátnímu S3-compatible úložiště (RustFS) (KYC) |
 | `RETENTION_DAC7_YEARS` | `10` | Retence DAC7 archivu (5–10 let) |
 | `RETENTION_SALE_CONTENT_DAYS` | `90` | Smazání fotek/chatů po prodeji (30–180 dní) |
 
@@ -1966,10 +1966,10 @@ printf '1:'; openssl rand -base64 32    # → EMAIL_BLIND_INDEX_KEYS
 ```
 
 Data se šifrují DEK-em z Vaultu (viz „Vault — první nastavení").
-KYC dokumenty jsou v S3-compatible úložiště (RustFS), DB, S3-compatible úložiště (RustFS), Redis ani Vault nepublikují port
-do sítě. Veřejný přístup jde pouze přes TLS 1.3 Cloudflare tunel; přímé
-porty frontendu/backend jsou jen na `127.0.0.1`. Volume `pgdata` a
-`minio-data` musí být na šifrovaném disku (LUKS nebo cloudové šifrování).
+DB, backend, Redis ani Vault nepublikují port do sítě. Veřejný přístup jde
+pouze přes TLS 1.3 Cloudflare tunel; přímé porty frontendu/backend jsou jen
+na `127.0.0.1`. Volume `pgdata` musí být na šifrovaném disku (LUKS nebo
+cloudové šifrování).
 
 > **Rotace klíčů:** live DEK se rotuje automaticky ročně (a ručně přes
 > `POST /admin/encryption/rotate-dek`), stará data se čtou dál podle `key_id`.
@@ -2035,7 +2035,7 @@ Očekávejte `"kekProvider": "vault-transit(seller-profile-kek)"` a aktivní DEK
 
 ```bash
 cp .env.example .env                # povinné hodnoty: POSTGRES_PASSWORD, APP_DB_PASSWORD,
-                                    # MINIO_ROOT_PASSWORD, JWT_SECRET, EMAIL_BLIND_INDEX_KEYS
+                                    # JWT_SECRET, EMAIL_BLIND_INDEX_KEYS
 $EDITOR .env
 docker compose up --build -d
 docker compose ps                   # čekejte na „healthy" (včetně vault)
@@ -2255,7 +2255,7 @@ Postup v systému:
 1. **Prodej deklaruje typ** (`users.seller_type`) — soukromník / obchodník.
 2. **Obchodník poskytne údaje**: IČO (do `seller_tax_profile.ico`, šifrovaně),
    adresu, prohlášení, že nejde o spotřební zboží (`self_cert`), a **kopii
-   dokladu totožnosti** (nově šifrovaně v S3-compatible úložiště (RustFS), v DB jen metadata).
+   dokladu totožnosti** (šifrovaně v samostatné tabulce `kyc_documents`).
 3. **Administrátor rozhodne**: `POST /admin/verifications/{userId}/approve|reject`.
 4. **Rozhodnutí je evidováno** (`verification_status`, `verified_by`,
    `verified_at`, `verification_note`) a zobrazuje se jako odznak
@@ -2346,14 +2346,15 @@ je evidováno.
   kvůli referenční integritě a audit log.
 - **Kryptografické vymazání.** DAC7 archiv je šifrovaný ročním cohort DEK;
   po uplynutí retence (výchozí 10 let od konce daňového roku) retention job
-  smaže archivní řádky i KYC objekt a označí klíč `destroyed` + smaže
+  smaže archivní řádky i KYC obsah a označí klíč `destroyed` + smaže
   `wrapped_dek`, čímž se data stanou nečitelnými.
 - **Fotky a chaty.** Po dokončeném prodeji se fotky inzerátu a konverzace
   mažou po 90 dnech (konfigurovatelné 30–180); otevřená hlášení/spory mají
   legal hold. Transakce zůstávají jako DAC7 důkaz.
-- **KYC mimo DB.** Dokumenty jsou v privátním S3-compatible úložišti (RustFS), šifrované před uploadem;
-  admin je zobrazí jen přes krátkodobě podepsanou URL (`/files/kyc`) a každé
-  vydání/stažení se audituje.
+- **KYC v samostatné tabulce.** Dokumenty jsou envelope-šifrované v
+  `kyc_documents.content_enc` (mimo živý `seller_tax_profile`); admin je
+  zobrazí jen přes auditovaný endpoint `/admin/verifications/{userId}/document`
+  s rolí `COMPLIANCE`.
 - **Souhlasy se evidují.** Každé rozhodnutí o souhlasu je zapsáno do
   `consents` s časovým razítkem — doklad splnění informační povinnosti.
 - **Bez cookies před odsouhlasením.** Banner souhlasu je první věcí, kterou

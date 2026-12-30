@@ -101,12 +101,6 @@ public class AdminController {
     return sellers.decideVerification(userId, false, r == null ? null : r.note());
   }
 
-  /** Krátkodobě podepsané URL pro bezpečné zobrazení dokladu (COMPLIANCE). */
-  @GetMapping("/verifications/{userId}/document-url")
-  public Map<String, Object> verificationDocumentUrl(@PathVariable Long userId) {
-    return sellers.documentSignedUrl(userId);
-  }
-
   /** Obsah dokladu obchodníka pro rozhodnutí administrátora (auditováno, no-store). */
   @GetMapping("/verifications/{userId}/document")
   public ResponseEntity<byte[]> verificationDocument(@PathVariable Long userId) {

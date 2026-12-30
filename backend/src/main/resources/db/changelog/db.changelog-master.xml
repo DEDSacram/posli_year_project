@@ -72,4 +72,7 @@
   <changeSet id="V23__gdpr_dac7_hardening" author="bazar">
     <sqlFile path="db/changelog/V23__gdpr_dac7_hardening.sql" relativeToChangelogFile="false" splitStatements="true" stripComments="true"/>
   </changeSet>
+  <changeSet id="V24__kyc_in_db" author="bazar">
+    <sqlFile path="db/changelog/V24__kyc_in_db.sql" relativeToChangelogFile="false" splitStatements="true" stripComments="true"/>
+  </changeSet>
 </databaseChangeLog>
