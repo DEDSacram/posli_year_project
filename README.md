@@ -1946,7 +1946,7 @@ Všechno se nastavuje přes `.env` (šablona v `.env.example`):
 | `FRONTEND_PORT` | `3000` | Hostitelský port webu |
 | `VITE_API_URL` | `/api` | Relativní adresa API **zkompilovaná do buildu webu** (nginx proxy na backend); absolutní hodnotu volte jen pro provoz mimo tuto proxy |
 | `JWT_SECRET` | výchozí jen pro vývoj | ≥ 32 bajtů, používá se k podpisu tokenů |
-| `CORS_ORIGINS` | `http://localhost:3000` | Povolené originy (oddělené čárkou) |
+| `CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | Povolené originy (oddělené čárkou) |
 | `VAULT_ENABLED` | `true` | Volitelné; `false` + `KEK_LOCAL_FILE` = dočasný lokální KEK (jen dev/test, hlásí DEGRADED) |
 | `VAULT_ROLE_ID` / `VAULT_SECRET_ID` | prázdné | Volitelné, jen migrace/override; nová instalace je nepotřebuje — Vault je vygeneruje a backend si je načte z `vault-approle/approle.env` |
 | `VAULT_KEY_NAME` | `seller-profile-kek` | Volitelné; název transit klíče (KEK) — stejnou hodnotu použije Vault při bootstrapu i backend |

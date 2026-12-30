@@ -73,7 +73,7 @@ app:
     dac7-years: ${RETENTION_DAC7_YEARS:10}
     sale-content-days: ${RETENTION_SALE_CONTENT_DAYS:90}
     cron: "${RETENTION_CRON:0 30 2 * * *}"
-  cors-origins: ${CORS_ORIGINS:http://localhost:3000}
+  cors-origins: ${CORS_ORIGINS:http://localhost:3000,http://127.0.0.1:3000}
   # Limity na zapisove endpointy (ochrana proti spamu); v testech se vypnou.
   rate-limit:
     enabled: ${RATE_LIMIT_ENABLED:true}

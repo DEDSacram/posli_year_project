@@ -186,7 +186,7 @@ services:
       EMAIL_BLIND_INDEX_KEYS: ${EMAIL_BLIND_INDEX_KEYS:?EMAIL_BLIND_INDEX_KEYS is required (set it in .env)}
       RETENTION_DAC7_YEARS: ${RETENTION_DAC7_YEARS:-10}
       RETENTION_SALE_CONTENT_DAYS: ${RETENTION_SALE_CONTENT_DAYS:-90}
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
       # Envelope šifrování DEK/KEK:
       VAULT_ENABLED: ${VAULT_ENABLED:-true}
       VAULT_ADDR: *vault-internal-addr
