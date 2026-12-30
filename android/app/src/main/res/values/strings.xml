@@ -417,6 +417,12 @@
     <string name="browse_listings">Procházet inzeráty</string>
     <string name="deals_completed_on">" · dokončeno %1$s"</string>
     <string name="deals_confirm_sale">Potvrdit prodej</string>
+    <string name="reservations_active">Aktivní rezervace</string>
+    <string name="deals_history">Historie obchodů</string>
+    <string name="res_pending">Čeká na potvrzení prodejcem</string>
+    <string name="res_confirmed">Rezervováno – čeká na předání</string>
+    <string name="res_confirm">Potvrdit rezervaci</string>
+    <string name="res_expires"> · platí do %1$s</string>
     <string name="deals_empty_text">Rezervujte inzerát tlačítkem „Koupit nyní“ nebo nabídněte prodejci svou cenu.</string>
     <string name="deals_empty_title">Zatím tu žádné obchody</string>
     <string name="deals_error_load">Načtení obchodů selhalo</string>

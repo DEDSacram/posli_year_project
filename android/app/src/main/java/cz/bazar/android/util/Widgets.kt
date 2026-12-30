@@ -116,8 +116,8 @@ object Widgets {
 
     fun statusTone(status: String): Pair<Int, Int> = when (status) {
         "completed" -> R.drawable.bg_box_green_bg to R.color.green_dark
-        "withdrawn" -> R.drawable.bg_box_amber_bg to R.color.amber_dark
-        "cancelled" -> R.drawable.bg_box_gray_bg to R.color.text_muted
+        "withdrawn", "pending" -> R.drawable.bg_box_amber_bg to R.color.amber_dark
+        "cancelled", "expired" -> R.drawable.bg_box_gray_bg to R.color.text_muted
         else -> R.drawable.bg_box_blue_bg to R.color.blue_text
     }
 

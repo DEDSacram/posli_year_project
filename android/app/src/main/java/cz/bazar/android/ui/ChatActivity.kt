@@ -481,7 +481,7 @@ class ChatActivity : AppCompatActivity() {
 
         val tx = d?.let { if (it.has("transaction") && !it.get("transaction").isJsonNull) J.obj(it, "transaction") else null }
         val reservation = activeReservation()
-        val reservationConfirmed = reservation == null || J.bool(reservation, "confirmed")
+        val reservationConfirmed = reservation != null && J.bool(reservation, "confirmed")
         val txStatus = J.str(tx, "status")
         if (tx != null && J.lng(tx, "id") > 0 && txStatus == "completed") {
             val price = J.price(J.dec(tx, "priceCzk"))
@@ -829,7 +829,12 @@ class ChatActivity : AppCompatActivity() {
             .setPositiveButton(positiveLabel) { _, _ ->
                 val button = btnReserveBuyer
                 button.isEnabled = false
-                client.api().reserveForBuyer(openConv).enqueue(object : Ui<JsonObject>(this, getString(R.string.error_action_failed)) {
+                val call = if (pendingForThis) {
+                    client.api().confirmReservation(J.lng(reservation!!, "id"))
+                } else {
+                    client.api().reserveForBuyer(openConv)
+                }
+                call.enqueue(object : Ui<JsonObject>(this, getString(R.string.error_action_failed)) {
                     override fun settle() {
                         button.isEnabled = true
                     }
@@ -865,7 +870,7 @@ class ChatActivity : AppCompatActivity() {
                 price,
             ))
             .setPositiveButton(getString(R.string.chat_confirm_sale_btn, price)) { _, _ ->
-                client.api().complete(txId).enqueue(object : Ui<JsonObject>(this, getString(R.string.error_action_failed)) {
+                client.api().completeReservation(txId).enqueue(object : Ui<JsonObject>(this, getString(R.string.error_action_failed)) {
                     override fun ok(body: JsonObject) {
                         Toast.makeText(this@ChatActivity, R.string.deal_done, Toast.LENGTH_SHORT).show()
                         val convId = openConv
@@ -893,7 +898,7 @@ class ChatActivity : AppCompatActivity() {
             .setTitle(R.string.chat_cancel_reservation_title)
             .setMessage(message)
             .setPositiveButton(R.string.cancel_reservation) { _, _ ->
-                client.api().cancel(txId).enqueue(object : Ui<JsonObject>(this, getString(R.string.error_action_failed)) {
+                client.api().cancelReservation(txId).enqueue(object : Ui<JsonObject>(this, getString(R.string.error_action_failed)) {
                     override fun ok(body: JsonObject) {
                         Toast.makeText(this@ChatActivity, R.string.reservation_cancelled, Toast.LENGTH_SHORT).show()
                         val convId = openConv

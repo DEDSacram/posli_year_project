@@ -151,9 +151,21 @@ interface BazarApi {
     @POST("notifications/read-all")
     fun markAllNotificationsRead(): Call<JsonObject>
 
-    // ---------- transakce ----------
-    @POST("transactions")
+    // ---------- rezervace a transakce ----------
+    @POST("reservations")
     fun reserve(@Body body: Map<String, Long>): Call<JsonObject>
+
+    @GET("reservations/mine")
+    fun myReservations(@Query("role") role: String = "all"): Call<JsonObject>
+
+    @POST("reservations/{id}/confirm")
+    fun confirmReservation(@Path("id") id: Long): Call<JsonObject>
+
+    @POST("reservations/{id}/cancel")
+    fun cancelReservation(@Path("id") id: Long): Call<JsonObject>
+
+    @POST("reservations/{id}/complete")
+    fun completeReservation(@Path("id") id: Long): Call<JsonObject>
 
     @GET("transactions/mine")
     fun myTransactions(@Query("role") role: String = "all"): Call<JsonObject>
@@ -161,12 +173,6 @@ interface BazarApi {
     /** Přehled obchodů včetně získaného hodnocení. */
     @GET("transactions/overview")
     fun dealOverview(): Call<JsonObject>
-
-    @POST("transactions/{id}/complete")
-    fun complete(@Path("id") id: Long): Call<JsonObject>
-
-    @POST("transactions/{id}/cancel")
-    fun cancel(@Path("id") id: Long): Call<JsonObject>
 
     /** Odstoupení spotřebitele od smlouvy (§ 1829 OZ). */
     @POST("transactions/{id}/withdraw")

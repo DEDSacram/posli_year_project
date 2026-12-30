@@ -43,6 +43,7 @@ class DealsActivity : AppCompatActivity() {
     private lateinit var roleRow: LinearLayout
 
     private var role = "all"
+    private var reservations: List<JsonObject> = emptyList()
     private var items: List<JsonObject> = emptyList()
     private var overview: JsonObject? = null
     private val rights = HashMap<Long, JsonObject>()
@@ -145,14 +146,17 @@ class DealsActivity : AppCompatActivity() {
         val showProgress = !loadedOnce
         if (showProgress) progress.visibility = View.VISIBLE
         var txDone = false
+        var resDone = false
         var ovDone = false
+        var pendingRes: List<JsonObject>? = null
         var pendingTx: List<JsonObject>? = null
         var pendingOv: JsonObject? = null
         var rightsDone = false
 
         fun finishIfReady() {
             if (seq != loadSeq) return
-            if (!txDone || !ovDone) return
+            if (!txDone || !resDone || !ovDone) return
+            val resList = pendingRes ?: emptyList()
             val txList = pendingTx ?: emptyList()
             val ov = pendingOv
             val candidates = txList.filter {
@@ -191,6 +195,7 @@ class DealsActivity : AppCompatActivity() {
                 return
             }
             if (seq != loadSeq) return
+            reservations = resList
             items = txList
             overview = ov
             loadedOnce = true
@@ -199,6 +204,32 @@ class DealsActivity : AppCompatActivity() {
             renderList()
         }
 
+        client.api().myReservations(role).enqueue(object : Callback<JsonObject> {
+            override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
+                val body = response.body()
+                if (!response.isSuccessful || body == null) {
+                    if (seq == loadSeq) {
+                        resDone = true
+                        pendingRes = emptyList()
+                        showError(J.errMsg(response, getString(R.string.deals_error_load)))
+                        finishIfReady()
+                    }
+                    return
+                }
+                resDone = true
+                pendingRes = J.data(body)
+                finishIfReady()
+            }
+
+            override fun onFailure(call: Call<JsonObject>, t: Throwable) {
+                if (seq == loadSeq) {
+                    resDone = true
+                    pendingRes = emptyList()
+                    showError(getString(R.string.error_network, t.message))
+                    finishIfReady()
+                }
+            }
+        })
         client.api().myTransactions(role).enqueue(object : Callback<JsonObject> {
             override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
                 val body = response.body()
@@ -286,14 +317,123 @@ class DealsActivity : AppCompatActivity() {
 
     private fun renderList() {
         list.removeAllViews()
-        if (items.isEmpty()) {
+        if (reservations.isEmpty() && items.isEmpty()) {
             emptyBox.visibility = if (loadedOnce && progress.visibility != View.VISIBLE) View.VISIBLE else View.GONE
             return
         }
         emptyBox.visibility = View.GONE
-        for (tx in items) {
-            list.addView(transactionCard(tx))
+        if (reservations.isNotEmpty()) {
+            list.addView(sectionHeader(getString(R.string.reservations_active)))
+            for (r in reservations) list.addView(reservationCard(r))
         }
+        if (items.isNotEmpty()) {
+            list.addView(sectionHeader(getString(R.string.deals_history)))
+            for (tx in items) list.addView(transactionCard(tx))
+        }
+    }
+
+    private fun sectionHeader(text: String): TextView = Widgets.tv(
+        this, text, 18f, R.color.navydeep, true,
+    ).apply {
+        layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+        ).apply {
+            topMargin = Widgets.dp(this@DealsActivity, 8)
+            bottomMargin = Widgets.dp(this@DealsActivity, 8)
+        }
+    }
+
+    private fun reservationCard(reservation: JsonObject): View {
+        val dp = { v: Int -> Widgets.dp(this, v) }
+        val resId = J.lng(reservation, "id")
+        val status = J.str(reservation, "status")
+        val resRole = J.str(reservation, "role")
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = ContextCompat.getDrawable(this@DealsActivity, R.drawable.bg_card)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { bottomMargin = dp(10) }
+        }
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.TOP
+        }
+        val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val title = Widgets.tv(
+            this,
+            J.str(reservation, "listingTitle").ifEmpty { getString(R.string.listing_fallback, J.lng(reservation, "listingId")) },
+            15f, R.color.text_primary, true,
+        )
+        title.setOnClickListener { DetailActivity.open(this, J.lng(reservation, "listingId")) }
+        left.addView(title)
+        val meta = buildString {
+            append(if (resRole == "buyer") getString(R.string.buy) else getString(R.string.sell))
+            append(" · ").append(J.price(J.dec(reservation, "priceCzk")))
+            val expires = J.str(reservation, "expiresAt")
+            if (expires.isNotBlank()) append(getString(R.string.res_expires, Dates.day(expires)))
+        }
+        left.addView(Widgets.tv(this, meta, 12f, R.color.text_muted).apply {
+            setPadding(0, dp(2), 0, 0)
+        })
+        top.addView(left, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+            marginEnd = dp(8)
+        })
+        val statusLabel = when (status) {
+            "pending" -> getString(R.string.res_pending)
+            "confirmed" -> getString(R.string.res_confirmed)
+            else -> status
+        }
+        val (bgRes, fgRes) = Widgets.statusTone(status)
+        top.addView(Widgets.badge(this, statusLabel, bgRes, fgRes))
+        card.addView(top)
+
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(8) }
+        }
+        val buttons = ArrayList<MaterialButton>()
+        if (status == "pending" && resRole == "seller") {
+            val confirm = Widgets.button(this, getString(R.string.res_confirm), Widgets.Btn.PRIMARY, small = true)
+            confirm.setOnClickListener {
+                act(client.api().confirmReservation(resId), getString(R.string.chat_reservation_confirmed_done))
+            }
+            buttons.add(confirm)
+        }
+        if (status == "confirmed") {
+            val complete = Widgets.button(
+                this,
+                if (resRole == "seller") getString(R.string.deals_confirm_sale) else getString(R.string.confirm_deal),
+                Widgets.Btn.PRIMARY, small = true,
+            )
+            complete.setOnClickListener {
+                act(client.api().completeReservation(resId), getString(R.string.deal_done))
+            }
+            buttons.add(complete)
+        }
+        if (status == "pending" || status == "confirmed") {
+            val cancel = Widgets.button(this, getString(R.string.cancel_reservation), Widgets.Btn.OUTLINE_GRAY, small = true)
+            cancel.setOnClickListener {
+                act(client.api().cancelReservation(resId), getString(R.string.reservation_cancelled))
+            }
+            buttons.add(cancel)
+        }
+        if (buttons.isNotEmpty()) {
+            buttons.forEachIndexed { index, button ->
+                button.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (index > 0) marginStart = dp(6)
+                }
+                actions.addView(button)
+            }
+            card.addView(actions)
+        }
+        return card
     }
 
     private fun transactionCard(tx: JsonObject): View {
@@ -339,9 +479,7 @@ class DealsActivity : AppCompatActivity() {
         })
 
         val statusLabel = when (status) {
-            "reserved" -> getString(R.string.st_reserved)
             "completed" -> getString(R.string.st_completed)
-            "cancelled" -> getString(R.string.st_cancelled)
             "withdrawn" -> getString(R.string.st_withdrawn)
             else -> status
         }
@@ -373,22 +511,6 @@ class DealsActivity : AppCompatActivity() {
                 row.addView(button)
             }
             actions.addView(row)
-        }
-
-        if (status == "reserved") {
-            val confirm = Widgets.button(
-                this,
-                if (txRole == "seller") getString(R.string.deals_confirm_sale) else getString(R.string.confirm_deal),
-                Widgets.Btn.PRIMARY, small = true,
-            )
-            confirm.setOnClickListener {
-                act(client.api().complete(txId), getString(R.string.deal_done))
-            }
-            val cancel = Widgets.button(this, getString(R.string.cancel_reservation), Widgets.Btn.OUTLINE_GRAY, small = true)
-            cancel.setOnClickListener {
-                act(client.api().cancel(txId), getString(R.string.reservation_cancelled))
-            }
-            addActionRow(confirm, cancel)
         }
 
         val hasReview = if (tx.has("hasMyReview")) J.bool(tx, "hasMyReview") else J.bool(tx, "hasReview")

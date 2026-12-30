@@ -72,6 +72,45 @@ class BazarApiTest {
     }
 
     @Test
+    fun `reserve posts to reservations and returns created flag`() {
+        enqueue("""{"id":12,"listingId":1,"status":"pending","created":true}""")
+
+        val body = call { api.reserve(mapOf("listingId" to 1)).execute() }
+
+        assertEquals("pending", body.get("status").asString)
+        assertTrue(body.get("created").asBoolean)
+        val request = server.takeRequest()
+        assertEquals("POST", request.method)
+        assertEquals("/reservations", request.path)
+    }
+
+    @Test
+    fun `reservation lifecycle endpoints use reservations subresources`() {
+        enqueue("""{"id":12,"status":"confirmed"}""")
+        call { api.confirmReservation(12).execute() }
+        assertEquals("/reservations/12/confirm", server.takeRequest().path)
+
+        enqueue("""{"id":12,"status":"cancelled"}""")
+        call { api.cancelReservation(12).execute() }
+        assertEquals("/reservations/12/cancel", server.takeRequest().path)
+
+        enqueue("""{"id":77,"status":"completed"}""")
+        call { api.completeReservation(12).execute() }
+        assertEquals("/reservations/12/complete", server.takeRequest().path)
+    }
+
+    @Test
+    fun `my reservations uses reservations mine endpoint`() {
+        enqueue("""{"data":[],"nextCursor":null}""")
+
+        call { api.myReservations("seller").execute() }
+
+        val url = server.takeRequest().requestUrl
+        assertEquals("/reservations/mine", url?.encodedPath)
+        assertEquals("seller", url?.queryParameter("role"))
+    }
+
+    @Test
     fun `withdrawal posts to transactions id withdraw`() {
         enqueue("""{"id":9,"status":"withdrawn"}""")
 
