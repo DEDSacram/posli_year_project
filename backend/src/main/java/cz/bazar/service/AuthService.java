@@ -97,7 +97,10 @@ public class AuthService {
     return new AuthResponse(u.getId(), issued.accessToken(), issued.refreshToken());
   }
 
-  public AuthResponse refresh(String refreshToken) {
+  /** Obnovení páru tokenů; rate limit na IP brání zneužití endpointu jako DB dotazu. */
+  public AuthResponse refresh(String refreshToken, String ip) {
+    apiLimiter.check("refresh:" + ip, limits.getRefresh(),
+        "Příliš mnoho obnovování relace. Zkuste to později.");
     return refreshTokens.rotate(refreshToken);
   }
 

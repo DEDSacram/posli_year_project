@@ -27,6 +27,8 @@ public class RateLimitProperties {
   private int geo = 60;
   /** Pokusy o změnu hesla na uživatele (ověření současného hesla). */
   private int password = 5;
+  /** Obnovení relace (/auth/refresh) na IP — chrání DB před zneužitím endpointu. */
+  private int refresh = 30;
   /** Okno v milisekundách (klouzavé). */
   private long windowMs = 60_000L;
 
@@ -50,4 +52,6 @@ public class RateLimitProperties {
   public void setGeo(int geo) { this.geo = geo; }
   public int getPassword() { return password; }
   public void setPassword(int password) { this.password = password; }
+  public int getRefresh() { return refresh; }
+  public void setRefresh(int refresh) { this.refresh = refresh; }
 }

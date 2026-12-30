@@ -50,7 +50,7 @@ public class AuthController {
   @PostMapping("/refresh")
   public ResponseEntity<AuthResponse> refresh(@Valid @RequestBody(required = false) RefreshRequest r,
                                               HttpServletRequest req, HttpServletResponse resp) {
-    var res = auth.refresh(resolveRefreshToken(r, req));
+    var res = auth.refresh(resolveRefreshToken(r, req), ip(req));
     setRefreshCookie(resp, req, res.refreshToken());
     return ResponseEntity.ok(res);
   }

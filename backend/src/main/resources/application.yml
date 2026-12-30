@@ -91,6 +91,7 @@ app:
     reservation: ${RATE_LIMIT_RESERVATION:20}
     geo: ${RATE_LIMIT_GEO:60}
     password: ${RATE_LIMIT_PASSWORD:5}
+    refresh: ${RATE_LIMIT_REFRESH:30}
     window-ms: ${RATE_LIMIT_WINDOW_MS:60000}
   # Rezervace: pending čeká na potvrzení prodejcem, confirmed na dokončení prodeje.
   reservations:

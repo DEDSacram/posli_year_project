@@ -169,4 +169,23 @@ class AuthServiceTest {
             e -> assertThat(e.getCode()).isEqualTo("PASSWORD_UNCHANGED"));
     verify(txOps, never()).revokeAllForUserInTx(any());
   }
+
+  @Test
+  void refresh_nad_rate_limitem_na_ip_vrati_429_a_jina_ip_neni_omezena() {
+    RateLimitProperties props = new RateLimitProperties();
+    props.setRefresh(2);
+    AuthService limited = new AuthService(users, encoder, refreshTokens, txOps, revocations,
+        mock(LoginRateLimiter.class), new ApiRateLimiter(props), props, emails);
+    when(refreshTokens.rotate("token-x"))
+        .thenReturn(new cz.bazar.dto.Dtos.AuthResponse(1L, "access", "refresh"));
+
+    limited.refresh("token-x", "9.9.9.9");
+    limited.refresh("token-x", "9.9.9.9");
+    assertThatThrownBy(() -> limited.refresh("token-x", "9.9.9.9"))
+        .isInstanceOfSatisfying(ApiException.class,
+            e -> assertThat(e.getCode()).isEqualTo("RATE_LIMITED"));
+    // Limit je na IP — jiný klient od stejné doby pokračuje.
+    limited.refresh("token-x", "8.8.8.8");
+    verify(refreshTokens, org.mockito.Mockito.times(3)).rotate("token-x");
+  }
 }
