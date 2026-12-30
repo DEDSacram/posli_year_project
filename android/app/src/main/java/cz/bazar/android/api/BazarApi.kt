@@ -89,6 +89,9 @@ interface BazarApi {
     @DELETE("users/me")
     fun deleteMe(): Call<JsonObject>
 
+    @GET("consents")
+    fun consents(): Call<JsonObject>
+
     @POST("consents")
     fun consent(@Body body: Map<String, Any>): Call<JsonObject>
 

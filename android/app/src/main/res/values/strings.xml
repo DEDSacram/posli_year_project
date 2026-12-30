@@ -480,7 +480,6 @@
     <string name="save_location_yes">Ano, změnit polohu v profilu</string>
 
     <!-- Můj účet -->
-    <string name="account_consents_empty">Zatím jste webu neudělili žádná oprávnění.</string>
     <string name="account_consents_title">Oprávnění pro web</string>
     <string name="account_dac7_below">pod prahem hlášení</string>
     <string name="account_dac7_reportable">reportovatelné pro úřady (30+ prodejů nebo 2 000 €)</string>
@@ -505,13 +504,14 @@
     <string name="confirm_delete_account_text">Účet bude deaktivován a e-mail anonymizován. Daňový profil zůstává uchován ze zákona (DAC7).</string>
     <string name="confirm_delete_account_title">Opravdu smazat účet?</string>
     <string name="confirm_delete_listing_named">Opravdu smazat inzerát „%1$s“?</string>
-    <string name="consent_allow">povolit</string>
-    <string name="consent_denied">Odmítnuto</string>
-    <string name="consent_granted">Povoleno</string>
-    <string name="consent_purpose_description">Účel souhlasu</string>
-    <string name="consent_save">Uložit volbu</string>
+    <string name="consent_help">Změnu provedete přepnutím; uloží se okamžitě a můžete ji kdykoliv vrátit. Volba cookies se vztahuje k tomuto zařízení; na novém zařízení se banner zeptá znovu.</string>
     <string name="consent_saved">Oprávnění evidováno.</string>
-    <string name="error_consent_save">Uložení souhlasu selhalo</string>
+    <string name="consent_status_denied">Zakázáno</string>
+    <string name="consent_status_granted">Povoleno</string>
+    <string name="consent_status_none">Zatím neuděleno</string>
+    <string name="consent_toggle_description">%1$s — povolit</string>
+    <string name="error_consent_load">Oprávnění se nepodařilo načíst.</string>
+    <string name="error_consent_save">Uložení souhlasu selhalo.</string>
     <string name="error_country_required">Země je povinná.</string>
     <string name="error_delete_account">Smazání účtu selhalo</string>
     <string name="error_file_read">Čtení souboru selhalo.</string>

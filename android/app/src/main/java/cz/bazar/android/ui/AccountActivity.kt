@@ -1,6 +1,7 @@
 package cz.bazar.android.ui
 
 import android.app.AlertDialog
+import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
@@ -19,6 +20,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.os.BundleCompat
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.gson.GsonBuilder
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
@@ -63,8 +65,6 @@ class AccountActivity : AppCompatActivity() {
     private lateinit var favoritesSummary: TextView
     private lateinit var showFavorites: MaterialButton
     private lateinit var consentsList: LinearLayout
-    private lateinit var consentPurpose: Spinner
-    private lateinit var consentGranted: CheckBox
 
     private var pickedDocUri: Uri? = null
     private val mine = ArrayList<JsonObject>()
@@ -114,8 +114,6 @@ class AccountActivity : AppCompatActivity() {
         favoritesSummary = findViewById(R.id.favorites_summary)
         showFavorites = findViewById(R.id.btn_show_favorites)
         consentsList = findViewById(R.id.consents_list)
-        consentPurpose = findViewById(R.id.consent_purpose)
-        consentGranted = findViewById(R.id.consent_granted)
 
         findViewById<View>(R.id.btn_back).setOnClickListener { finish() }
 
@@ -135,8 +133,6 @@ class AccountActivity : AppCompatActivity() {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
         }
 
-        consentPurpose.adapter = Widgets.spinnerAdapter(this, Catalog.CONSENT_PURPOSES.map { getString(it.label) })
-
         findViewById<View>(R.id.btn_deals).setOnClickListener { DealsActivity.open(this) }
         findViewById<View>(R.id.save_profile).setOnClickListener { saveProfile() }
         findViewById<View>(R.id.btn_pick_doc).setOnClickListener {
@@ -148,7 +144,6 @@ class AccountActivity : AppCompatActivity() {
         showFavorites.setOnClickListener {
             MainActivity.openTab(this, R.id.tab_fav)
         }
-        findViewById<View>(R.id.btn_save_consent).setOnClickListener { saveConsent() }
         findViewById<View>(R.id.btn_export).setOnClickListener { exportMe() }
         findViewById<View>(R.id.btn_delete_account).setOnClickListener { confirmDeleteAccount() }
 
@@ -619,75 +614,127 @@ class AccountActivity : AppCompatActivity() {
     // ---------- souhlasy a GDPR ----------
 
     private fun loadConsents() {
-        client.api().exportMe().enqueue(object : Callback<JsonObject> {
+        client.api().consents().enqueue(object : Callback<JsonObject> {
             override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
                 val body = response.body()
-                val consents = if (response.isSuccessful && body != null) J.arr(body, "consents") else emptyList()
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
-                    renderConsents(consents)
+                    if (!response.isSuccessful || body == null) {
+                        showError(J.errMsg(response, getString(R.string.error_consent_load)))
+                        return@runOnUiThread
+                    }
+                    renderConsents(J.obj(body, "current"))
                 }
             }
 
-            override fun onFailure(call: Call<JsonObject>, t: Throwable) = Unit
+            override fun onFailure(call: Call<JsonObject>, t: Throwable) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        showError(getString(R.string.error_consent_load))
+                    }
+                }
+            }
         })
     }
 
-    private fun renderConsents(consents: List<JsonObject>) {
+    private fun grantedIn(current: JsonObject, purpose: String): Boolean {
+        val e = current.get(purpose) ?: return false
+        return try {
+            if (e.isJsonPrimitive && e.asJsonPrimitive.isBoolean) e.asBoolean else false
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun tintSwitch(sw: MaterialSwitch) {
+        sw.thumbTintList = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.white))
+        sw.trackTintList = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(
+                ContextCompat.getColor(this, R.color.green),
+                ContextCompat.getColor(this, R.color.border),
+            ),
+        )
+    }
+
+    private fun bindConsentSwitch(sw: MaterialSwitch, purpose: String, initial: Boolean) {
+        sw.setOnCheckedChangeListener(null)
+        sw.isChecked = initial
+        sw.isEnabled = true
+        sw.setOnCheckedChangeListener { _, checked ->
+            if (checked != initial) saveConsent(purpose, checked, sw, initial)
+        }
+    }
+
+    private fun renderConsents(current: JsonObject) {
         consentsList.removeAllViews()
         val dp = { v: Int -> Widgets.dp(this, v) }
-        if (consents.isEmpty()) {
-            consentsList.addView(Widgets.tv(this, getString(R.string.account_consents_empty), 13f, R.color.text_muted).apply {
-                setPadding(0, dp(4), 0, dp(4))
-            })
-            return
-        }
-        for (c in consents) {
-            val purpose = J.str(c, "purpose")
-            val granted = J.bool(c, "granted")
-            val created = J.str(c, "createdAt")
+
+        for (purpose in Catalog.CONSENT_PURPOSES) {
+            val recorded = current.has(purpose.code)
+            val granted = grantedIn(current, purpose.code)
+            val status = when {
+                !recorded -> getString(R.string.consent_status_none)
+                granted -> getString(R.string.consent_status_granted)
+                else -> getString(R.string.consent_status_denied)
+            }
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 background = ContextCompat.getDrawable(this@AccountActivity, R.drawable.bg_box_gray_bg)
-                setPadding(dp(10), dp(8), dp(10), dp(8))
+                setPadding(dp(12), dp(10), dp(12), dp(10))
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT,
-                ).apply { bottomMargin = dp(6) }
+                ).apply { bottomMargin = dp(8) }
             }
             val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            left.addView(Widgets.tv(this, Catalog.consentLabel(this, purpose), 14f, R.color.text_primary, true))
-            val desc = Catalog.consentDescription(this, purpose) + if (created.isNotBlank()) " · ${Dates.dateTime(created)}" else ""
-            left.addView(Widgets.tv(this, desc, 11f, R.color.text_muted).apply {
+            left.addView(Widgets.tv(this, getString(purpose.label), 14f, R.color.navydeep, true))
+            left.addView(Widgets.tv(this, getString(purpose.description), 11f, R.color.text_muted).apply {
+                setPadding(0, dp(2), 0, 0)
+            })
+            left.addView(Widgets.tv(this, status, 11f, R.color.text_primary).apply {
                 setPadding(0, dp(2), 0, 0)
             })
             row.addView(left, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginEnd = dp(8)
+                marginEnd = dp(10)
             })
-            val badge = if (granted) {
-                Widgets.badge(this, getString(R.string.consent_granted), R.drawable.bg_chip_green_soft, R.color.green_dark)
-            } else {
-                Widgets.badge(this, getString(R.string.consent_denied), R.drawable.bg_chip_gray_soft, R.color.text_muted)
+            val sw = MaterialSwitch(this).apply {
+                contentDescription = getString(R.string.consent_toggle_description, getString(purpose.label))
+                tintSwitch(this)
+                bindConsentSwitch(this, purpose.code, granted)
             }
-            row.addView(badge)
+            row.addView(sw)
             consentsList.addView(row)
         }
     }
 
-    private fun saveConsent() {
+    private fun saveConsent(purpose: String, granted: Boolean, sw: MaterialSwitch, original: Boolean) {
         showError("")
         msg.visibility = View.GONE
-        val idx = consentPurpose.selectedItemPosition.coerceIn(0, Catalog.CONSENT_PURPOSES.lastIndex)
-        val purpose = Catalog.CONSENT_PURPOSES[idx].code
-        val granted = consentGranted.isChecked
-        callApi(
-            client.api().consent(mapOf("purpose" to purpose, "granted" to granted)),
-            getString(R.string.error_consent_save),
-        ) {
-            showMessage(getString(R.string.consent_saved))
-            loadConsents()
-        }
+        sw.isEnabled = false
+        client.api().consent(mapOf("purpose" to purpose, "granted" to granted)).enqueue(object : Callback<JsonObject> {
+            override fun onResponse(call: Call<JsonObject>, response: Response<JsonObject>) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (!response.isSuccessful || response.body() == null) {
+                        bindConsentSwitch(sw, purpose, original)
+                        showError(J.errMsg(response, getString(R.string.error_consent_save)))
+                    } else {
+                        showMessage(getString(R.string.consent_saved))
+                        loadConsents()
+                    }
+                }
+            }
+
+            override fun onFailure(call: Call<JsonObject>, t: Throwable) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    bindConsentSwitch(sw, purpose, original)
+                    showError(getString(R.string.error_consent_save))
+                }
+            }
+        })
     }
 
     private fun exportMe() {

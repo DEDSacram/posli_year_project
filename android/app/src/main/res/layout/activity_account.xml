@@ -527,45 +527,20 @@
                     android:textSize="17sp"
                     android:textStyle="bold" />
 
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/consent_help"
+                    android:textColor="@color/text_muted"
+                    android:textSize="12sp" />
+
                 <LinearLayout
                     android:id="@+id/consents_list"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
+                    android:layout_marginTop="10dp"
                     android:orientation="vertical" />
-
-                <Spinner
-                    android:id="@+id/consent_purpose"
-                    style="@style/Bazar.Spinner"
-                    android:contentDescription="@string/consent_purpose_description"
-                    android:layout_width="match_parent"
-                    android:layout_height="44dp"
-                    android:layout_marginTop="10dp" />
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <CheckBox
-                        android:id="@+id/consent_granted"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:checked="true"
-                        android:text="@string/consent_allow" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btn_save_consent"
-                        style="@style/Bazar.Button.Outline"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:minHeight="40dp"
-                        android:text="@string/consent_save"
-                        android:textSize="13sp" />
-                </LinearLayout>
             </LinearLayout>
 
             <!-- Moje data -->
