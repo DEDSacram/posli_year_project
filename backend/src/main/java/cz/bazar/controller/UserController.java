@@ -75,6 +75,9 @@ public class UserController {
     return ResponseEntity.ok(Map.of("status", "deleted"));
   }
 
+  @GetMapping("/consents")
+  public Map<String, Object> consents() { return gdpr.myConsents(); }
+
   @PostMapping("/consents")
   public ResponseEntity<Map<String, Object>> consent(@Valid @RequestBody ConsentCreate r) {
     var c = gdpr.consent(r);

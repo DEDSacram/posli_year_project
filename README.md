@@ -437,7 +437,8 @@ smazání účtu ho zneplatní okamžitě (viz kapitola Architektura, tabulka Be
 | PATCH | `/seller/me/location` | `{city, postalCode}` — uloží polohu do profilu |
 | GET | `/users/me/export` | Export všech osobních údajů (GDPR) |
 | DELETE | `/users/me` | Soft-delete účtu |
-| POST | `/consents` | `{purpose, granted}` — souhlas (GDPR) |
+| GET | `/consents` | `{current: {purpose: granted}, history: [...]}` — aktuální souhlasy a jejich historie |
+| POST | `/consents` | `{purpose, granted}` — nové rozhodnutí o souhlasu (GDPR, append-only) |
 
 #### Odznaky (`GET /users/{id}/badges`)
 
