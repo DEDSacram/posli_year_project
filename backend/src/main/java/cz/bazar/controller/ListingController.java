@@ -74,8 +74,11 @@ public class ListingController {
     var img = listings.getImage(listingId, imgId, current.optionalId(), variant);
     return ResponseEntity.ok()
             .contentType(MediaType.parseMediaType(img.mime()))
-            // Varianty se nemění — browser si je může odložit (private: obsah je
-            // auth-říděný, sdílené cache ho nemohou ukládat).
+            // Varianty se nemění — browser si je může odložit. Cache je private, protože
+            // u dokončených inzerátů se obsah liší podle diváka (vidí je jen účastníci
+            // prodeje), sdílené cache proto musí zůstat stranou. Obrázky aktivních
+            // inzerátů jsou záměrně veřejné (permitAll v SecurityConfig); odstraněné,
+            // smazané i dokončené cizím editorům service vrátí 404.
             .cacheControl(CacheControl.empty().cachePrivate().maxAge(1, TimeUnit.DAYS))
             .eTag("\"" + imgId + "-" + (variant == null ? "full" : variant) + "\"")
             .body(img.data());

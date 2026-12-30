@@ -31,13 +31,14 @@ class ListingServiceTest {
 
   private ListingRepository listings;
   private ListingImageRepository images;
+  private CurrentUserService current;
   private ListingService service;
 
   @BeforeEach
   void setUp() {
     listings = mock(ListingRepository.class);
     images = mock(ListingImageRepository.class);
-    CurrentUserService current = mock(CurrentUserService.class);
+    current = mock(CurrentUserService.class);
     User seller = new User();
     seller.setId(2L);
     when(current.require()).thenReturn(seller);
@@ -264,5 +265,43 @@ class ListingServiceTest {
     assertThatThrownBy(() -> service.getImage(7L, 11L, null, "huge"))
         .isInstanceOfSatisfying(ApiException.class,
             e -> assertThat(e.getCode()).isEqualTo("INVALID_VARIANT"));
+  }
+
+  // -- toMaps: poloha vidí přesně jen vlastník inzerátu -----------------------
+
+  private Listing locatedListing() {
+    Listing l = new Listing();
+    l.setId(7L);
+    l.setSellerId(2L);
+    l.setStatus("active");
+    l.setPriceCzk(new java.math.BigDecimal("100"));
+    l.setCity("Praha");
+    l.setLat(50.0755431);
+    l.setLon(14.4378123);
+    return l;
+  }
+
+  @Test
+  void anonymny_divak_dostane_polohu_zaokrouhlenou_na_1km() {
+    // current.optionalId() není naplánován → anonymní divák.
+    var map = service.toMap(locatedListing());
+    assertThat(map.get("lat")).isEqualTo(50.08);
+    assertThat(map.get("lon")).isEqualTo(14.44);
+  }
+
+  @Test
+  void vlastnik_inzeratu_vidi_presne_souradnice() {
+    when(current.optionalId()).thenReturn(2L);
+    var map = service.toMap(locatedListing());
+    assertThat(map.get("lat")).isEqualTo(50.0755431);
+    assertThat(map.get("lon")).isEqualTo(14.4378123);
+  }
+
+  @Test
+  void cizi_pihlasen_uzivatel_take_dostane_zaokrouhlenou_polohu() {
+    when(current.optionalId()).thenReturn(99L);
+    var map = service.toMap(locatedListing());
+    assertThat(map.get("lat")).isEqualTo(50.08);
+    assertThat(map.get("lon")).isEqualTo(14.44);
   }
 }

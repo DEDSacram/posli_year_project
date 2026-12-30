@@ -496,8 +496,11 @@ public class ListingService {
       m.put("category", l.getCategory());
       m.put("condition", l.getConditionValue());
       m.put("city", l.getCity());
-      m.put("lat", l.getLat());
-      m.put("lon", l.getLon());
+      boolean viewerIsSeller = viewerId != null && viewerId.equals(l.getSellerId());
+      // Přesné souřadnice vidí jen vlastník inzerátu (potřebuje je pro editaci);
+      // ostatní dostávají hrubou polohu ~1 km, aby adresa prodávajícího neunikla.
+      m.put("lat", viewerIsSeller ? l.getLat() : coarse(l.getLat()));
+      m.put("lon", viewerIsSeller ? l.getLon() : coarse(l.getLon()));
       m.put("sellerType", l.getSellerTypeSnapshot());
       m.put("status", l.getStatus());
       m.put("createdAt", l.getCreatedAt());
@@ -505,7 +508,6 @@ public class ListingService {
       Long reservedBuyerId = reservedByListing.get(l.getId());
       boolean reserved = reservedBuyerId != null;
       m.put("reserved", reserved);
-      boolean viewerIsSeller = viewerId != null && viewerId.equals(l.getSellerId());
       boolean viewerIsBuyer = viewerId != null && viewerId.equals(reservedBuyerId);
       m.put("reservedForMe", reserved && viewerIsBuyer);
       if (reserved && (viewerIsSeller || viewerIsBuyer)) {
@@ -517,6 +519,15 @@ public class ListingService {
       out.add(m);
     }
     return out;
+  }
+
+  /**
+   * Zaokrouhlení souřadnice na ~1 km (2 desetinná místa) pro diváky, kteří inzerát
+   * nevlastní — mapa ve frontendu zobrazuje město (zoom 12), rozlišení na metrech
+   * proto nikde není potřeba a přesná poloha by prozrazovala adresu prodávajícího.
+   */
+  static Double coarse(Double value) {
+    return value == null ? null : Math.round(value * 100.0) / 100.0;
   }
 
   /** Metadata obrázku pro JSON seznamů (id/mime/pořadí + dostupnost variant a rozměry). */
