@@ -15,4 +15,5 @@ listener "tcp" {
   tls_disable = 1
 }
 
-api_addr = "http://vault:8200"
+# api_addr se nastavuje přes VAULT_API_ADDR v docker-compose.yml
+# (společný anchor *vault-internal-addr s backendovým VAULT_ADDR).

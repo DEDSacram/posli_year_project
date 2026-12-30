@@ -51,7 +51,8 @@ curl http://localhost:8081/health  # {"status":"UP","db":"UP"}
 ```
 
 Vault se při prvním startu **inicializuje a nastaví sám** (transit klíč +
-AppRole) — klíče se ukládají do named volumu `vault-secrets` mimo repozitář.
+AppRole) — unseal/root klíče se ukládají do named volumu `vault-secrets`
+a AppRole credentials do `vault-approle` (oba mimo repozitář).
 Žádný ruční setup skript není potřeba. Podrobnosti viz kapitola
 [Nasazení](#7-nasazení) a [Šifrování citlivých údajů](#šifrování-citlivých-údajů-envelope-schéma-dekkek).
 
@@ -72,7 +73,7 @@ Vault Transit** — aplikaci se nikdy nezobrazí v čisté podobě.
 
 - Služba `vault` se při prvním startu sama inicializuje, odomkne a nastaví
   transit klíč i AppRole s minimálními právy (`vault-config/entrypoint.sh`).
-- AppRole credentials si backend načte ze sdíleného volumu `vault-secrets`
+- AppRole credentials si backend načte ze sdíleného volumu `vault-approle`
   (`backend/entrypoint.sh`) — nic se musí zapisovat do `.env`.
 - **Záloha:** unseal klíč uložte mimo repo (heslový správce/trezor):
   `docker exec bazar-vault cat /vault/secrets/unseal.key`. Bez něj ztrácíte
@@ -1827,7 +1828,7 @@ Služba `vault` se při prvním startu **samo** postará o kompletní instalaci
    chrání je oprávnění Dockeru; volume má jen Vault),
 3. odomkne server (běží jako uživatel `vault`, ne root; `disable_mlock` je
    nutný pro neběh s právy roota),
-4. zaregistruje transit engine a klíč `seller-profile-kek`, policy `app-transit`
+4. zaregistruje transit engine a klíč `VAULT_KEY_NAME` (výchozí `seller-profile-kek`), policy `app-transit`
    (jen `transit/encrypt|decrypt`) a AppRole `poslitodal-app` s `secret_id_ttl` 1 rok,
 5. zapíše AppRole credentials do **samostatného** volumu `vault-approle`
    (`/vault/approle/approle.env`) — backend má připojený jen tenhle volume,
@@ -1873,8 +1874,8 @@ Všechno se nastavuje přes `.env` (šablona v `.env.example`):
 | `JWT_SECRET` | výchozí jen pro vývoj | ≥ 32 bajtů, používá se k podpisu tokenů |
 | `CORS_ORIGINS` | `http://localhost:3000` | Povolené originy (oddělené čárkou) |
 | `VAULT_ENABLED` | `true` | `false` + `KEK_LOCAL_FILE` = dočasný lokální KEK (jen dev/test, hlásí DEGRADED) |
-| `VAULT_ROLE_ID` / `VAULT_SECRET_ID` | prázdné | AppRole — volitelné; nová instalace je vygeneruje Vault sám a backend je načte z `vault-secrets/approle.env` |
-| `VAULT_KEY_NAME` | `seller-profile-kek` | Název transit klíče (KEK) |
+| `VAULT_ROLE_ID` / `VAULT_SECRET_ID` | prázdné | AppRole — volitelné; nová instalace je vygeneruje Vault sám a backend je načte z `vault-approle/approle.env` |
+| `VAULT_KEY_NAME` | `seller-profile-kek` | Název transit klíče (KEK); stejnou hodnotu použije Vault při bootstrapu i backend |
 | `RATE_LIMIT_ENABLED` | `true` | Vypnutí limitů (jen testy) |
 | `RATE_LIMIT_*` | dle tabulky v kapitole REST API | Limity na zápisy (okno 60 s) |
 
@@ -1904,7 +1905,7 @@ Nový `vault-config/entrypoint.sh` dorazí s pull-em a při startu Vaultu:
 - odomkne existující server (unseal klíč z `.env` nebo z `vault-secrets`),
 - **doplní chybějící** transit klíč, policy a AppRole — existující klíče
   nepřepisuje,
-- vygeneruje `vault-secrets/approle.env`, pokud v `.env` chybí AppRole
+- vygeneruje `vault-approle/approle.env`, pokud v `.env` chybí AppRole
   credentials. Pokud ale dříve existovaly hodnoty v `.env`, mají přednost
   a zůstanou v platnosti.
 
@@ -1929,7 +1930,7 @@ Očekávejte `"kekProvider": "vault-transit(seller-profile-kek)"` a aktivní DEK
 #### Na co si dát pozor
 
 - **Nikdy nespouštějte `docker compose down -v`** před upgradem — smazalo by
-  i data (`pgdata`, `vault-data`, `vault-secrets`). Stačí běžný `down`.
+  i data (`pgdata`, `vault-data`, `vault-secrets`, `vault-approle`). Stačí běžný `down`.
 - **Zálohujte `VAULT_UNSEAL_KEY`** mimo repo — je to jediné, co nelze přijít
   zpět, pokud se ztratí (`docker exec bazar-vault cat /vault/secrets/unseal.key`).
 
@@ -1949,9 +1950,9 @@ curl -o /dev/null -w "%{http_code}\n" http://localhost:3000/
 
 Vault se inicializuje a nastaví **sám při prvním startu** — v logu uvidíte
 `[vault-entrypoint] Vault inicializován (první spouštění)…` a
-`[vault-entrypoint] AppRole 'poslitodal-app' nastavena…`. Klíče se ukládají
-do volumu `vault-secrets` a backend si AppRole credentials načte ze sdíleného
-volumu — žádný ruční skript ani zápis do `.env` není potřeba.
+`[vault-entrypoint] AppRole 'poslitodal-app' nastavena…`. Unseal/root klíče
+se ukládají do volumu `vault-secrets` a AppRole credentials do `vault-approle`,
+odkud si je backend načte — žádný ruční skript ani zápis do `.env` není potřeba.
 
 Při prvním startu backendu se provede bootstrap DEK-u (přes Vault transit) —
 v logu uvidíte `Bootstrap DEK: vložen první aktivní DEK id=1`. Kontrola stavu:

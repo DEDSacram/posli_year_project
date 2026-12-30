@@ -3,8 +3,8 @@
 #   1) počká na API a pokud není inicializovaný → operator init (1 unseal klíč),
 #   2) uloží unseal klíč do /vault/secrets (named volume, přežije restart),
 #   3) odomkne server,
-#   4) idempotentně nastaví transit engine + KEK "seller-profile-kek",
-#      policy "app-transit" a AppRole "poslitodal-app",
+#   4) idempotentně nastaví transit engine + KEK (VAULT_KEY_NAME,
+#      výchozí "seller-profile-kek"), policy "app-transit" a AppRole "poslitodal-app",
 #   5) zapíše AppRole přihlašovací údaje do /vault/approle/approle.env
 #      (samostatný volume sdílený jen s backendem — viz backend/entrypoint.sh).
 #      Dočasný root token z init po dokončení bootstrapu odvolá.
@@ -135,14 +135,24 @@ fi
 if ! is_sealed && [ -n "$ROOT" ]; then
   export VAULT_TOKEN="$ROOT"
 
+  # Název transit klíče musí odpovídat VAULT_KEY_NAME backendu (application.yml);
+  # výchozí hodnota je stejná jako fallback v backendu.
+  KEY_NAME="${VAULT_KEY_NAME:-seller-profile-kek}"
+  case "$KEY_NAME" in
+    ""|*[!A-Za-z0-9_-]*)
+      log "CHYBA: neplatný VAULT_KEY_NAME '$KEY_NAME' (povoleno jen A-Z, a-z, 0-9, _, -)."
+      exit 1
+      ;;
+  esac
+
   # transit engine + KEK (příkazy idempotentní — existující se přeskočí)
   vault secrets enable transit >/dev/null 2>&1 || true
-  vault write -f transit/keys/seller-profile-kek type=aes256-gcm96 >/dev/null 2>&1 || true
+  vault write -f "transit/keys/$KEY_NAME" type=aes256-gcm96 >/dev/null 2>&1 || true
 
   # policy omezená jen na šifrování/decrypt/rewrap (app nesmí spravovat klíče)
-  vault policy write app-transit - <<'POLICY' >/dev/null 2>&1 || true
-path "transit/encrypt/seller-profile-kek" { capabilities = ["update"] }
-path "transit/decrypt/seller-profile-kek" { capabilities = ["update"] }
+  vault policy write app-transit - <<POLICY >/dev/null 2>&1 || true
+path "transit/encrypt/$KEY_NAME" { capabilities = ["update"] }
+path "transit/decrypt/$KEY_NAME" { capabilities = ["update"] }
 POLICY
 
   vault auth enable approle >/dev/null 2>&1 || true

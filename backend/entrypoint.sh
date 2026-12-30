@@ -26,7 +26,7 @@ if [ -z "${VAULT_ROLE_ID:-}" ] || [ -z "${VAULT_SECRET_ID:-}" ]; then
   FILE=""
   if [ -f "$APPROLE_FILE" ]; then
     FILE="$APPROLE_FILE"
-  elif [ -f "$LEGACY_APPOLE_FILE" ]; then
+  elif [ -f "$LEGACY_APPROLE_FILE" ]; then
     FILE="$LEGACY_APPROLE_FILE"
   fi
 
