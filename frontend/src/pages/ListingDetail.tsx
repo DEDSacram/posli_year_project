@@ -476,7 +476,7 @@ export default function ListingDetail(): ReactElement {
 
             <div className="text-lg text-gray-800 mb-2 flex items-center gap-2 flex-wrap">
               <Link to={`/profil/${item.sellerId}`} className="hover:text-navy">
-                Prodejce: {item.sellerName || `#${item.sellerId}`}
+                Prodejce: {item.sellerName || "Prodejce"}
               </Link>
               <SellerRating userId={item.sellerId} showCount />
               <SellerBadges userId={item.sellerId} />
@@ -644,7 +644,7 @@ export default function ListingDetail(): ReactElement {
                       >
                         {eligibleTx.map((t) => (
                           <option key={t.id} value={t.id}>
-                            #{t.id} · {t.listingTitle || `inzerát #${t.listingId}`} ·{" "}
+                            {t.listingTitle || "Inzerát"} ·{" "}
                             {fmtPrice(t.priceCzk)}
                           </option>
                         ))}

@@ -256,7 +256,7 @@ export default function Deals(): ReactElement {
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
                   <Link to={`/inzerat/${r.listingId}`} className="font-semibold hover:text-navy truncate block">
-                    {r.listingTitle || `inzerát #${r.listingId}`}
+                    {r.listingTitle || "Inzerát"}
                   </Link>
                   <p className="text-xs text-gray-500">
                     {r.role === "buyer" ? "Nákup" : "Prodej"} · {fmtPrice(r.priceCzk)}
@@ -309,7 +309,7 @@ export default function Deals(): ReactElement {
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
                     <Link to={`/inzerat/${t.listingId}`} className="font-semibold hover:text-navy truncate block">
-                      {t.listingTitle || `inzerát #${t.listingId}`}
+                      {t.listingTitle || "Inzerát"}
                     </Link>
                     <p className="text-xs text-gray-500">
                       {t.role === "buyer" ? "Nákup" : "Prodej"} · {fmtPrice(t.priceCzk)}

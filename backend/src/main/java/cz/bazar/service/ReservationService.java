@@ -218,11 +218,10 @@ public class ReservationService {
     listings.save(listing);
 
     audit.log(me.getId(), "TRANSACTION_COMPLETED", "transaction", saved.getId());
-    String buyerName = users.findById(r.getBuyerId()).map(User::getDisplayName)
-        .orElse("#" + r.getBuyerId());
+    String buyerName = users.findById(r.getBuyerId()).map(User::getDisplayName).orElse(null);
     appendSystemMessage(r, me.getId(),
         "Dokončeno — prodáno za " + PriceRules.display(r.getPriceCzk())
-            + " kupujícímu " + buyerName + ".");
+            + " kupujícímu" + (buyerName == null ? "" : " " + buyerName) + ".");
     return saved;
   }
 

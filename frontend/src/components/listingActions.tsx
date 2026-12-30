@@ -6,9 +6,8 @@ import type { Listing } from "../types";
 import { bustInterest } from "./interest";
 import { toastError } from "./toast";
 
-export const reserveMessage = (item: Listing, txId: number): string =>
-  `Rezervuji „${item.title}“ za ${fmtPrice(item.priceCzk)} ` +
-  `(rezervace #${txId}). Domluvme si předání.`;
+export const reserveMessage = (item: Listing): string =>
+  `Rezervuji „${item.title}“ za ${fmtPrice(item.priceCzk)}. Domluvme si předání.`;
 
 export const offerMessage = (item: Listing, price: number): string =>
   `Nabízím ${fmtPrice(price)} za „${item.title}“. Platí?`;
@@ -35,7 +34,7 @@ export function useBuy(): (item: Listing) => Promise<void> {
         // Zprávu posíláme jen při skutečném vzniku rezervace, ne při idempotentním opakování.
         if (reservation?.created) {
           try {
-            await api.sendMessage(conv.id, reserveMessage(item, reservation.id));
+            await api.sendMessage(conv.id, reserveMessage(item));
           } catch {
             /* rezervace platí i bez zprávy */
           }

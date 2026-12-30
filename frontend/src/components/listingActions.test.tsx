@@ -68,6 +68,8 @@ describe("Koupit nyní / Rezervováno pro vás", () => {
     expect(mocks.reserve).toHaveBeenCalledWith(7);
     expect(mocks.sendMessage).toHaveBeenCalledTimes(1);
     expect(mocks.sendMessage.mock.calls[0][1]).toContain("Rezervuji");
+    expect(mocks.sendMessage.mock.calls[0][1]).not.toContain("#");
+    expect(mocks.sendMessage.mock.calls[0][1]).not.toContain("55");
     expect(mocks.nav).toHaveBeenCalledWith("/chat/33");
   });
 

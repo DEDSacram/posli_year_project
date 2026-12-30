@@ -330,7 +330,7 @@ class DetailActivity : AppCompatActivity() {
     // ---------- prodejce: jméno, hodnocení, odznaky ----------
 
     private fun renderSeller(data: JsonObject, sellerId: Long) {
-        val name = J.str(data, "sellerName").ifEmpty { "#$sellerId" }
+        val name = J.str(data, "sellerName").ifEmpty { getString(R.string.user_fallback) }
         val sellerView = findViewById<TextView>(R.id.seller)
         sellerView.text = getString(R.string.seller_label, name)
         sellerView.setOnClickListener { ProfileActivity.open(this, sellerId) }
@@ -682,9 +682,9 @@ class DetailActivity : AppCompatActivity() {
                 form.visibility = View.VISIBLE
                 val labels = eligible.map { tx ->
                     val title = J.str(tx, "listingTitle").ifEmpty {
-                        getString(R.string.listing_fallback, J.lng(tx, "listingId"))
+                        getString(R.string.listing_fallback)
                     }
-                    "#${J.lng(tx, "id")} · $title · ${J.price(J.dec(tx, "priceCzk"))}"
+                    "$title · ${J.price(J.dec(tx, "priceCzk"))}"
                 }
                 findViewById<Spinner>(R.id.review_tx).adapter = Widgets.spinnerAdapter(this@DetailActivity, labels)
                 findViewById<Spinner>(R.id.review_rating).adapter =

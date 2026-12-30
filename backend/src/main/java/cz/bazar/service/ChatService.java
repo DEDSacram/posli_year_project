@@ -327,12 +327,11 @@ public class ChatService {
       }
     }
     notifyCancelledReservations(c, res.cancelled());
-    String buyerName = users.findById(c.getBuyerId()).map(User::getDisplayName)
-        .orElse("#" + c.getBuyerId());
+    String buyerName = users.findById(c.getBuyerId()).map(User::getDisplayName).orElse(null);
     appendSystemMessage(c, me.getId(),
         "Přijata nabídka " + PriceRules.display(offered) + ". Cena inzerátu změněna na "
-            + PriceRules.display(offered) + " a inzerát je rezervován pro kupujícího "
-            + buyerName + ".");
+            + PriceRules.display(offered) + " a inzerát je rezervován pro kupujícího"
+            + (buyerName == null ? "" : " " + buyerName) + ".");
     Map<String, Object> out = conversationDetail(conversationId);
     out.put("acceptedMessageId", offer.getId());
     out.put("transaction", reservationService.summary(res.reservation()));
@@ -357,11 +356,11 @@ public class ChatService {
     ReservationService.AssignmentResult res =
         reservationService.reserveForBuyer(listing, c.getBuyerId(), listing.getPriceCzk(), me.getId());
     notifyCancelledReservations(c, res.cancelled());
-    String buyerName = users.findById(c.getBuyerId()).map(User::getDisplayName)
-        .orElse("#" + c.getBuyerId());
+    String buyerName = users.findById(c.getBuyerId()).map(User::getDisplayName).orElse(null);
     appendSystemMessage(c, me.getId(),
         "Prodejce rezervoval inzerát za " + PriceRules.display(listing.getPriceCzk())
-            + " kupujícímu " + buyerName + ". Inzerát zůstává v nabídce jako rezervovaný.");
+            + " kupujícímu" + (buyerName == null ? "" : " " + buyerName)
+            + ". Inzerát zůstává v nabídce jako rezervovaný.");
     Map<String, Object> out = conversationDetail(conversationId);
     out.put("transaction", reservationService.summary(res.reservation()));
     return out;

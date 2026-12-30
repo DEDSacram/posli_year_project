@@ -34,14 +34,16 @@ describe("summaryToAlerts", () => {
     expect(summaryToAlerts([summary({})], { "10": 99 }, 1)).toHaveLength(1);
   });
 
-  it("konverzace bez zpráv se přeskočí a chybějící jméno padne na #id", () => {
+  it("konverzace bez zpráv se přeskočí a chybějící jméno se nezobrazí jako interní ID", () => {
     const a = summary({ lastMessage: null });
     const b = summary({
       conversationId: 11, otherUserId: 8, otherDisplayName: null, listingTitle: null,
     });
     const alerts = summaryToAlerts([a, b], {}, 1);
     expect(alerts).toHaveLength(1);
-    expect(alerts[0].title).toBe("#8");
-    expect(alerts[0].subtitle).toContain("inzerát #7");
+    expect(alerts[0].title).toBe("Protistrana");
+    expect(alerts[0].subtitle).toContain("Inzerát");
+    expect(alerts[0].title).not.toContain("#8");
+    expect(alerts[0].subtitle).not.toContain("#7");
   });
 });

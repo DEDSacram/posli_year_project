@@ -64,8 +64,8 @@ export function summaryToAlerts(
     out.push({
       kind: "chat",
       id: s.conversationId,
-      title: s.otherDisplayName || `#${s.otherUserId}`,
-      subtitle: `${s.listingTitle || `inzerát #${s.listingId}`} — ${(last.bodyText ?? "").slice(0, 60)}`,
+      title: s.otherDisplayName || "Protistrana",
+      subtitle: `${s.listingTitle || "Inzerát"} — ${(last.bodyText ?? "").slice(0, 60)}`,
       href: `/chat/${s.conversationId}`,
     });
   }

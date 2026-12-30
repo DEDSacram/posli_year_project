@@ -199,10 +199,10 @@ export default function Chat(): ReactElement | null {
     : activeSummary?.otherUserId;
   const otherName = detail?.otherUser?.displayName
     || activeSummary?.otherDisplayName
-    || (otherId ? `#${otherId}` : "Protistrana");
+    || "Protistrana";
   const listingTitle = detail?.listing?.title
     || activeSummary?.listingTitle
-    || (detail ? `inzerát #${detail.listingId}` : "Inzerát");
+    || "Inzerát";
   const listing = detail?.listing;
   const activeReservation = detail?.activeReservation ?? null;
   const reservationConfirmed = !!activeReservation && activeReservation.status === "confirmed";
@@ -410,20 +410,20 @@ export default function Chat(): ReactElement | null {
             <Link
               key={s.conversationId}
               to={`/chat/${s.conversationId}`}
-              title={`${s.otherDisplayName || `#${s.otherUserId}`} · ${s.listingTitle || `inzerát #${s.listingId}`}`}
+              title={`${s.otherDisplayName || "Protistrana"} · ${s.listingTitle || "Inzerát"}`}
               className={`block rounded px-2 py-2 text-sm hover:bg-cream ${
                 convId === s.conversationId ? "bg-cream" : ""
               }`}
             >
               <div className="flex items-center justify-between gap-2">
                 <span className={`truncate ${convId === s.conversationId ? "font-semibold" : ""}`}>
-                  {s.otherDisplayName || `#${s.otherUserId}`}
+                  {s.otherDisplayName || "Protistrana"}
                 </span>
                 <span className="shrink-0 text-[11px] text-gray-400">
                   {last?.sentAt ? new Date(last.sentAt).toLocaleTimeString("cs-CZ", { hour: "2-digit", minute: "2-digit" }) : ""}
                 </span>
               </div>
-              <p className="text-xs text-gray-600 truncate">{s.listingTitle || `inzerát #${s.listingId}`}</p>
+              <p className="text-xs text-gray-600 truncate">{s.listingTitle || "Inzerát"}</p>
               {preview && <p className="text-xs text-gray-500 truncate mt-0.5">{preview}</p>}
             </Link>
           );

@@ -92,7 +92,7 @@ class ListingCards(
             setOnClickListener { DetailActivity.open(activity, id) }
         }
         view.findViewById<TextView>(R.id.seller).apply {
-            text = activity.getString(R.string.seller_label, J.str(item, "sellerName").ifEmpty { "#$sellerId" })
+            text = activity.getString(R.string.seller_label, J.str(item, "sellerName").ifEmpty { activity.getString(R.string.user_fallback) })
             setOnClickListener { ProfileActivity.open(activity, sellerId) }
         }
         val ratingView = view.findViewById<TextView>(R.id.rating)

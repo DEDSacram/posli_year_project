@@ -164,7 +164,7 @@ class MoreFragment : Fragment() {
                         val name = J.str(body, "displayName").ifEmpty { getString(R.string.account) }
                         userName.text = name
                         avatar.text = name.trim().take(1).uppercase().ifEmpty { "?" }
-                        userSubtitle.text = getString(R.string.logged_in_as, id)
+                        userSubtitle.text = getString(R.string.logged_in_as)
                     } else {
                         userName.text = getString(R.string.account)
                         avatar.text = "?"
@@ -216,13 +216,13 @@ class MoreFragment : Fragment() {
                     val convId = J.lng(s, "conversationId")
                     if (J.lng(last, "id") <= Alerts.seenMessageId(requireContext(), myId, convId)) continue
                     unreadChats++
-                    val listing = J.str(s, "listingTitle").ifEmpty { getString(R.string.listing_n_lower, J.lng(s, "listingId")) }
+                    val listing = J.str(s, "listingTitle").ifEmpty { getString(R.string.listing_fallback) }
                     val preview = J.str(last, "bodyText").take(60)
                     rows.add(
                         AlertRow(
                             kind = "chat",
                             id = convId,
-                            title = J.str(s, "otherDisplayName").ifEmpty { "#${J.lng(s, "otherUserId")}" },
+                            title = J.str(s, "otherDisplayName").ifEmpty { getString(R.string.chat_other) },
                             subtitle = "$listing — $preview",
                             listingId = J.lng(s, "listingId"),
                             convId = convId,

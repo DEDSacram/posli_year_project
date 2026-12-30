@@ -65,7 +65,7 @@
     <string name="buy">Nákup</string>
     <string name="sell">Prodej</string>
     <string name="no_deals">Zatím tu žádné obchody. Rezervujte inzerát tlačítkem „Koupit nyní“.</string>
-    <string name="listing_fallback">inzerát #%1$d</string>
+    <string name="listing_fallback">Inzerát</string>
     <string name="confirm_deal">Potvrdit předání</string>
     <string name="cancel_reservation">Zrušit rezervaci</string>
     <string name="review_seller">Ohodnotit prodejce</string>
@@ -134,9 +134,10 @@
     <string name="no_photos">(bez fotek)</string>
     <string name="photo_description">Fotka inzerátu</string>
     <string name="seller_label">Prodejce: %1$s</string>
+    <string name="user_fallback">Uživatel</string>
     <string name="offer_required">Zadejte nabízenou cenu v Kč.</string>
     <string name="msg_interest">Dobrý den, mám o vaši nabídku zájem. Je ještě dostupná?</string>
-    <string name="msg_reserve">Rezervuji „%1$s“ za %2$s (rezervace #%3$d). Domluvme si předání.</string>
+    <string name="msg_reserve">Rezervuji „%1$s“ za %2$s. Domluvme si předání.</string>
     <string name="msg_offer">Nabízím %1$s za „%2$s“. Platí?</string>
     <string name="report_reason_required">Napište důvod hlášení.</string>
     <string name="report_sent">Hlášení odesláno. Děkujeme.</string>
@@ -155,7 +156,7 @@
     <string name="confirm_delete_account">Opravdu smazat účet? Daňový profil zůstává (retence pro DAC7).</string>
     <string name="saved">Uloženo.</string>
     <string name="no_rating_yet">Zatím bez hodnocení.</string>
-    <string name="conversation_title">Konverzace #%1$d</string>
+    <string name="conversation_title">Konverzace</string>
     <string name="pick_photo">Vyberte fotku</string>
     <string name="photos_count">Fotky: %1$d / %2$d</string>
     <string name="published">Publikováno.</string>
@@ -190,7 +191,7 @@
     <string name="chat_me">Já</string>
     <string name="chat_other">Protistrana</string>
     <string name="chat_no_messages">Zatím žádné zprávy</string>
-    <string name="chat_listing_fallback">Inzerát #%1$d</string>
+    <string name="chat_listing_fallback">Inzerát</string>
     <string name="chat_empty_list">Zatím žádné konverzace. Napište prodejci z detailu inzerátu.</string>
     <string name="chat_empty_thread">Zatím bez zpráv. Napište první — nebo použijte rychlou odpověď.</string>
     <string name="chat_open_listing">Klepnutím otevřete inzerát</string>
@@ -250,7 +251,7 @@
     <string name="load_more">Načíst další</string>
     <string name="load_more_listings">Načíst další inzeráty</string>
     <string name="load_older_messages">Načíst starší zprávy</string>
-    <string name="logged_in_as">Přihlášen · účet #%1$d</string>
+    <string name="logged_in_as">Přihlášen</string>
     <string name="logging_in">Přihlašuji…</string>
     <string name="next">Další</string>
     <string name="no_file_selected">Nebyl vybrán žádný soubor.</string>
@@ -550,7 +551,6 @@
     <string name="save_profile">Uložit profil</string>
 
     <!-- Více a upozornění -->
-    <string name="listing_n_lower">inzerát #%1$d</string>
     <string name="more_about">C2C bazar použitého zboží. Obchodujte férově — respektujte právo spotřebitele na odstoupení od smlouvy a zákon o ochraně osobních údajů.</string>
     <string name="more_account">Můj účet</string>
     <string name="more_admin">Administrace</string>

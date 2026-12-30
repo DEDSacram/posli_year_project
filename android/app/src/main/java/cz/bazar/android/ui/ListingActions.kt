@@ -32,7 +32,6 @@ object ListingActions {
         }
         val id = J.lng(item, "id")
         apiCall(activity, client.api().reserve(mapOf("listingId" to id)), activity.getString(R.string.error_reserve)) { tx ->
-            val txId = J.lng(tx, "id")
             // Zprávu posíláme jen při skutečném vzniku rezervace, ne při idempotentním opakování.
             val created = J.bool(tx, "created")
             client.api().conversation(mapOf("listingId" to id)).enqueue(object : Callback<JsonObject> {
@@ -55,7 +54,6 @@ object ListingActions {
                         R.string.msg_reserve,
                         J.str(item, "title"),
                         J.price(J.dec(item, "priceCzk")),
-                        txId,
                     )
                     client.api().message(mapOf("conversationId" to convId, "bodyText" to message))
                         .enqueue(object : Callback<JsonObject> {

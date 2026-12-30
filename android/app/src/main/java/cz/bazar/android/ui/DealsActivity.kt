@@ -365,7 +365,7 @@ class DealsActivity : AppCompatActivity() {
         val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val title = Widgets.tv(
             this,
-            J.str(reservation, "listingTitle").ifEmpty { getString(R.string.listing_fallback, J.lng(reservation, "listingId")) },
+            J.str(reservation, "listingTitle").ifEmpty { getString(R.string.listing_fallback) },
             15f, R.color.text_primary, true,
         )
         title.setOnClickListener { DetailActivity.open(this, J.lng(reservation, "listingId")) }
@@ -460,7 +460,7 @@ class DealsActivity : AppCompatActivity() {
         }
         val title = Widgets.tv(
             this,
-            J.str(tx, "listingTitle").ifEmpty { getString(R.string.listing_fallback, J.lng(tx, "listingId")) },
+            J.str(tx, "listingTitle").ifEmpty { getString(R.string.listing_fallback) },
             15f, R.color.text_primary, true,
         )
         title.setOnClickListener { DetailActivity.open(this, J.lng(tx, "listingId")) }

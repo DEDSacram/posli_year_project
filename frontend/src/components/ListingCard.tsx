@@ -120,7 +120,7 @@ export default function ListingCard({
         </Link>
         <p className="mt-0.5 text-[11px] leading-tight text-gray-600 flex flex-wrap items-center gap-x-1 gap-y-0.5">
           <span className="min-w-0 [overflow-wrap:anywhere]">
-            Prodejce: <span className="text-gray-800 font-medium">{item.sellerName || `#${item.sellerId}`}</span>
+            Prodejce: <span className="text-gray-800 font-medium">{item.sellerName || "Prodejce"}</span>
           </span>
           <SellerRating userId={item.sellerId} showCount />
         </p>

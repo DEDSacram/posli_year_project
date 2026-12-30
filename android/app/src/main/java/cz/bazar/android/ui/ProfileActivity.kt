@@ -77,7 +77,7 @@ class ProfileActivity : AppCompatActivity() {
     private fun loadProfile() {
         client.api().user(sellerId).enqueue(object : Ui<JsonObject>(this, getString(R.string.error_profile_not_loaded)) {
             override fun ok(body: JsonObject) {
-                findViewById<TextView>(R.id.name).text = J.str(body, "displayName").ifEmpty { "#$sellerId" }
+                findViewById<TextView>(R.id.name).text = J.str(body, "displayName").ifEmpty { getString(R.string.user_fallback) }
                 val created = J.str(body, "createdAt")
                 findViewById<TextView>(R.id.joined).text = getString(R.string.profile_member_since, Dates.day(created))
             }

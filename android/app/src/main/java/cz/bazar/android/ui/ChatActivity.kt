@@ -251,7 +251,7 @@ class ChatActivity : AppCompatActivity() {
 
     private fun listingTitle(summary: JsonObject): String =
         J.str(summary, "listingTitle")
-            .ifEmpty { getString(R.string.chat_listing_fallback, J.lng(summary, "listingId")) }
+            .ifEmpty { getString(R.string.chat_listing_fallback) }
 
     private fun otherName(summary: JsonObject?): String =
         summary?.let { J.str(it, "otherDisplayName") }.orEmpty().ifEmpty { getString(R.string.chat_other) }
@@ -303,7 +303,7 @@ class ChatActivity : AppCompatActivity() {
         val title = J.str(listingObj(), "title")
         if (title.isNotBlank()) return title
         return currentSummary()?.let { listingTitle(it) }
-            ?: getString(R.string.chat_listing_fallback, J.lng(detail, "listingId"))
+            ?: getString(R.string.chat_listing_fallback)
     }
 
     private fun otherDisplayName(): String {
@@ -552,7 +552,7 @@ class ChatActivity : AppCompatActivity() {
         btnOpenListing.visibility = if (isThreadOpen()) View.VISIBLE else View.GONE
         val summary = currentSummary()
         if (summary == null && detail == null) {
-            title.text = getString(R.string.conversation_title, openConv)
+            title.text = getString(R.string.conversation_title)
             return
         }
         val myId = client.userId()
@@ -731,7 +731,7 @@ class ChatActivity : AppCompatActivity() {
         }
         val listing = listingObj()
         val itemTitle = J.str(listing, "title").ifEmpty {
-            currentSummary()?.let { listingTitle(it) } ?: getString(R.string.chat_listing_fallback, J.lng(detail, "listingId"))
+            currentSummary()?.let { listingTitle(it) } ?: getString(R.string.chat_listing_fallback)
         }
         val text = getString(R.string.msg_offer, J.price(price), itemTitle)
         val button = findViewById<MaterialButton>(R.id.btn_offer_chat)
