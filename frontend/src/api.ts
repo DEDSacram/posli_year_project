@@ -1,6 +1,6 @@
 import { formatCzk } from "./money";
 import type {
-  AdminUser, ApiErrorBody, AuditEntry, AuthResponse, Badges, ChatMessage, Conversation,
+  AdminUser, ApiErrorBody, AuditEntry, AuthResponse, Badges, ChatMessage, ConsentState, Conversation,
   ConversationDetail, ConversationSummary,
   Dac7Status, Dac7Summary, DealOverview, Dispute, GeoPlace, Listing, ListingPayload,
   ModerationReport, ModerationReportDetail, Notification, Page, PendingVerification, Rating, Report,
@@ -240,6 +240,7 @@ export const api = {
     request<unknown>("/seller/me/location", { method: "PATCH", body: { city, postalCode }, auth: true }),
   exportMe: () => request<Record<string, unknown>>("/users/me/export", { auth: true }),
   deleteMe: () => request<{ status: string }>("/users/me", { method: "DELETE", auth: true }),
+  consents: () => request<ConsentState>("/consents", { auth: true }),
   consent: (purpose: string, granted: boolean) =>
     request<{ id: number; purpose: string; granted: boolean }>("/consents", { method: "POST", body: { purpose, granted }, auth: true }),
 

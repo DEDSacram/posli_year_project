@@ -10,6 +10,12 @@ export default function ConsentBanner(): ReactElement | null {
 
   useEffect(() => {
     if (!localStorage.getItem("bazar-consent")) setVisible(true);
+    // Explicitní přepnutí cookies v účtu (pro tento prohlížeč) banner skryje.
+    const sync = () => {
+      if (localStorage.getItem("bazar-consent")) setVisible(false);
+    };
+    window.addEventListener("bazar-consent-changed", sync);
+    return () => window.removeEventListener("bazar-consent-changed", sync);
   }, []);
 
   // Banner je fixní — rezervujeme pod ním místo, aby nezakrýval patičku ani obsah na konci stránky.

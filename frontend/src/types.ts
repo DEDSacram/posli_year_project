@@ -473,6 +473,11 @@ export interface Consent {
   createdAt?: string;
 }
 
+/** Aktuální stav souhlasů pro každý účel (historie zůstává jen na backendu a v GDPR exportu). */
+export interface ConsentState {
+  current: Record<string, boolean>;
+}
+
 export interface GeoPlace {
   zip: string;
   city: string | null;

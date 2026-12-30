@@ -5,7 +5,8 @@ import { Link, useNavigate } from "react-router-dom";
 import { api, fmtPrice } from "../api";
 import { useAuth } from "../auth";
 import { ConfirmDialog } from "../components/Dialogs";
-import type { Consent, Dac7Status, Listing, VerificationState } from "../types";
+import ConsentSettings from "../components/ConsentSettings";
+import type { Dac7Status, Listing, VerificationState } from "../types";
 import { ErrorBox } from "./Auth";
 import Field from "../components/Field";
 import DateField from "../components/DateField";
@@ -34,16 +35,6 @@ const infoRules = {
   country: vRequired("Země"),
   iban: vIban,
 };
-
-const PURPOSE_LABELS: Record<string, [string, string]> = {
-  marketing: ["Marketing", "Souhlas se zasíláním obchodních sdělení."],
-  cookies: ["Cookies", "Souhlas s ukládáním cookies v prohlížeči."],
-  analytics: ["Analytika", "Souhlas s měřením návštěvnosti."],
-  location: ["Poloha", "Souhlas se zadáváním polohy u inzerátů."],
-};
-
-const purposeLabel = (p: string) => PURPOSE_LABELS[p]?.[0] ?? p;
-const purposeDesc = (p: string) => PURPOSE_LABELS[p]?.[1] ?? "Individuální souhlas.";
 
 interface InfoState {
   sellerType: string;
@@ -84,11 +75,9 @@ export default function Account(): ReactElement | null {
   const [mineCursor, setMineCursor] = useState<string | null>(null);
   const [mineMoreBusy, setMineMoreBusy] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Listing | null>(null);
-  const [grants, setGrants] = useState<Consent[]>([]);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [doc, setDoc] = useState<File | null>(null);
-  const [consent, setConsent] = useState({ purpose: "marketing", granted: true });
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [info, setInfo] = useState<InfoState>({
     sellerType: "private",
@@ -154,10 +143,6 @@ export default function Account(): ReactElement | null {
         /* nový účet bez profilu — formulář zůstane prázdný */
       });
     void loadMine(null);
-    api
-      .exportMe()
-      .then((d) => live && setGrants((d.consents as Consent[]) ?? []))
-      .catch(() => live && setGrants([]));
     return () => {
       live = false;
     };
@@ -208,19 +193,6 @@ export default function Account(): ReactElement | null {
       setMsg("Doklad nahrán a čeká na posouzení administrátorem.");
       setDoc(null);
       setVerification(await api.myVerification());
-    } catch (e) {
-      setErr((e as Error).message);
-    }
-  };
-
-  const sendConsent = async () => {
-    setMsg("");
-    setErr("");
-    try {
-      await api.consent(consent.purpose, consent.granted);
-      setMsg("Oprávnění evidováno.");
-      const d = await api.exportMe();
-      setGrants((d.consents as Consent[]) ?? []);
     } catch (e) {
       setErr((e as Error).message);
     }
@@ -515,63 +487,7 @@ export default function Account(): ReactElement | null {
       </Section>
 
       <Section title="Oprávnění pro web">
-        {!grants.length && (
-          <p className="text-sm text-gray-500 mb-3">Zatím jste webu neudělili žádná oprávnění.</p>
-        )}
-        {!!grants.length && (
-          <ul className="mb-4 flex flex-col gap-2">
-            {grants.map((g, i) => (
-              <li
-                key={i}
-                className="flex items-center justify-between gap-2 border border-gray-100 rounded px-3 py-2 text-sm"
-              >
-                <span className="min-w-0">
-                  <strong>{purposeLabel(g.purpose)}</strong>
-                  <span className="block text-xs text-gray-500">
-                    {purposeDesc(g.purpose)}
-                    {g.createdAt ? ` · ${new Date(g.createdAt).toLocaleString("cs-CZ")}` : ""}
-                  </span>
-                </span>
-                {g.granted ? (
-                  <span className="shrink-0 whitespace-nowrap text-xs font-semibold text-green-700 bg-green-50 border border-green-200 rounded px-2 py-0.5">
-                    Povoleno
-                  </span>
-                ) : (
-                  <span className="shrink-0 whitespace-nowrap text-xs font-semibold text-gray-500 bg-gray-100 border border-gray-200 rounded px-2 py-0.5">
-                    Odmítnuto
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="flex flex-wrap gap-2 items-center">
-          <select
-            value={consent.purpose}
-            onChange={(e) => setConsent({ ...consent, purpose: e.target.value })}
-            className="border border-gray-300 rounded px-2 py-1.5 text-sm"
-          >
-            {Object.keys(PURPOSE_LABELS).map((p) => (
-              <option key={p} value={p}>
-                {PURPOSE_LABELS[p][0]}
-              </option>
-            ))}
-          </select>
-          <label className="text-sm flex items-center gap-1">
-            <input
-              type="checkbox"
-              checked={consent.granted}
-              onChange={(e) => setConsent({ ...consent, granted: e.target.checked })}
-            />
-            povolit
-          </label>
-          <button
-            onClick={() => void sendConsent()}
-            className="border border-navy text-navy rounded px-3 py-1.5 text-sm font-semibold"
-          >
-            Uložit volbu
-          </button>
-        </div>
+        <ConsentSettings />
       </Section>
 
       <Section title="Moje data">
