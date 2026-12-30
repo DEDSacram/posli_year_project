@@ -20,8 +20,6 @@ import org.testcontainers.utility.DockerImageName;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
 
 import java.util.Map;
 
@@ -245,6 +243,6 @@ public abstract class AbstractIntegrationTest {
     h.setContentType(MediaType.MULTIPART_FORM_DATA);
     h.setBearerAuth(token);
     return rest.exchange(url("/users/me/id-document"), HttpMethod.POST,
-        new org.springframework.http.HttpEntity<>(form, h), String.class);
+        new HttpEntity<>(form, h), String.class);
   }
 }

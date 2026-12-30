@@ -3,7 +3,6 @@ package cz.bazar.dto;
 import jakarta.validation.constraints.*;
 import java.math.BigDecimal;
 import java.util.List;
-import java.util.Map;
 
 public class Dtos {
   public record RegisterRequest(

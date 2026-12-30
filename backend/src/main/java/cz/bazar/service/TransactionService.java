@@ -3,7 +3,6 @@ package cz.bazar.service;
 import cz.bazar.domain.ChatMessage;
 import cz.bazar.domain.Conversation;
 import cz.bazar.domain.Listing;
-import cz.bazar.domain.Reservation;
 import cz.bazar.domain.Review;
 import cz.bazar.domain.SaleTransaction;
 import cz.bazar.domain.User;
@@ -15,7 +14,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;

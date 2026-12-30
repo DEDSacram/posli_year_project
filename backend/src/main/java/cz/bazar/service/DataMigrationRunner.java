@@ -3,7 +3,6 @@ package cz.bazar.service;
 import cz.bazar.crypto.BlindIndexService;
 import cz.bazar.crypto.envelope.EnvelopeCryptoService;
 import cz.bazar.crypto.envelope.KeyRegistryService;
-import cz.bazar.domain.KycDocument;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;

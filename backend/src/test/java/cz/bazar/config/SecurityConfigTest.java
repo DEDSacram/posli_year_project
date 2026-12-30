@@ -2,7 +2,6 @@ package cz.bazar.config;
 
 import cz.bazar.security.JwtFilter;
 import org.junit.jupiter.api.Test;
-import org.springframework.web.cors.CorsConfiguration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;

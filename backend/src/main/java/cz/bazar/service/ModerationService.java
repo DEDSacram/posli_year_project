@@ -1,10 +1,7 @@
 package cz.bazar.service;
 
 import cz.bazar.domain.ChatMessage;
-import cz.bazar.domain.Conversation;
-import cz.bazar.domain.Listing;
 import cz.bazar.domain.Report;
-import cz.bazar.domain.Review;
 import cz.bazar.domain.User;
 import cz.bazar.dto.Dtos.*;
 import cz.bazar.exception.ApiException;

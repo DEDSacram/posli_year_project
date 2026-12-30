@@ -1,8 +1,6 @@
 package cz.bazar.service;
 
 import cz.bazar.domain.Consent;
-import cz.bazar.domain.Listing;
-import cz.bazar.domain.Reservation;
 import cz.bazar.domain.User;
 import cz.bazar.dto.Dtos.*;
 import cz.bazar.exception.ApiException;

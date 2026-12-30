@@ -1,6 +1,5 @@
 package cz.bazar.controller;
 
-import cz.bazar.domain.User;
 import cz.bazar.dto.Dtos.*;
 import cz.bazar.service.CurrentUserService;
 import cz.bazar.service.ListingService;
