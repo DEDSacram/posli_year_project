@@ -205,7 +205,7 @@ export default function Chat(): ReactElement | null {
     || (detail ? `inzerát #${detail.listingId}` : "Inzerát");
   const listing = detail?.listing;
   const activeReservation = detail?.activeReservation ?? null;
-  const reservationConfirmed = !!activeReservation && (activeReservation.confirmed ?? true);
+  const reservationConfirmed = !!activeReservation && activeReservation.status === "confirmed";
   const reservedForThisBuyer = !!activeReservation && !!detail
     && activeReservation.buyerId === detail.buyerId && reservationConfirmed;
   const pendingForThisBuyer = !!activeReservation && !!detail
@@ -313,7 +313,11 @@ export default function Chat(): ReactElement | null {
     if (!convId) return;
     setReserveBusy(true);
     try {
-      await api.reserveForBuyer(convId);
+      if (pendingForThisBuyer && activeReservation && reservationActions?.canConfirmReservation) {
+        await api.confirmReservation(activeReservation.id);
+      } else {
+        await api.reserveForBuyer(convId);
+      }
       setReserveConfirm(false);
       toast(
         pendingForThisBuyer
@@ -333,7 +337,7 @@ export default function Chat(): ReactElement | null {
     if (!convId || !activeReservation) return;
     setCompleteBusy(true);
     try {
-      await api.completeTransaction(activeReservation.id);
+      await api.completeReservation(activeReservation.id);
       setCompleteConfirm(false);
       toast("Prodej byl dokončen. Inzerát je označený jako prodaný.", "success");
       await Promise.all([loadDetail(convId), loadMessages(convId, true), loadSummaries()]);
@@ -350,7 +354,7 @@ export default function Chat(): ReactElement | null {
     if (!convId || !activeReservation) return;
     setCancelBusy(true);
     try {
-      await api.cancelTransaction(activeReservation.id);
+      await api.cancelReservation(activeReservation.id);
       setCancelConfirm(false);
       toast("Rezervace byla zrušena. Inzerát se uvolnil dalším zájemcům.", "success");
       await Promise.all([loadDetail(convId), loadMessages(convId, true), loadSummaries()]);

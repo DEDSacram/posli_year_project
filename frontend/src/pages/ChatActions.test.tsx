@@ -2,14 +2,15 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ConversationDetail, TransactionSummary } from "../types";
+import type { ConversationDetail, ReservationSummary } from "../types";
 
 const mocks = vi.hoisted(() => ({
   conversationDetail: vi.fn(),
   conversationSummary: vi.fn(),
   messages: vi.fn(),
-  completeTransaction: vi.fn(),
-  cancelTransaction: vi.fn(),
+  completeReservation: vi.fn(),
+  cancelReservation: vi.fn(),
+  confirmReservation: vi.fn(),
   rejectOffer: vi.fn(),
 }));
 
@@ -18,8 +19,9 @@ vi.mock("../api", () => ({
     conversationDetail: mocks.conversationDetail,
     conversationSummary: mocks.conversationSummary,
     messages: mocks.messages,
-    completeTransaction: mocks.completeTransaction,
-    cancelTransaction: mocks.cancelTransaction,
+    completeReservation: mocks.completeReservation,
+    cancelReservation: mocks.cancelReservation,
+    confirmReservation: mocks.confirmReservation,
     sendMessage: vi.fn(),
     sendOffer: vi.fn(),
     acceptOffer: vi.fn(),
@@ -47,10 +49,9 @@ vi.mock("../components/widgets", () => ({ UserRating: () => null }));
 
 import Chat from "./Chat";
 
-const reservation: TransactionSummary = {
+const reservation: ReservationSummary = {
   id: 55, listingId: 7, buyerId: 2, sellerId: 1, priceCzk: 100,
-  status: "reserved", completedAt: null, withdrawnAt: null,
-  confirmed: true, confirmedAt: "2026-12-01T00:00:00Z",
+  status: "confirmed", confirmed: true, confirmedAt: "2026-12-01T00:00:00Z",
 };
 
 function detail(role: "buyer" | "seller", actions: ConversationDetail["reservationActions"]): ConversationDetail {
@@ -60,7 +61,7 @@ function detail(role: "buyer" | "seller", actions: ConversationDetail["reservati
     listing: { id: 7, title: "Kolo", priceCzk: 100, status: "active", city: "Praha", sellerId: 1, sellerType: "private" },
     activeReservation: reservation,
     reservationActions: actions,
-    transaction: reservation,
+    transaction: null,
   };
 }
 
@@ -76,8 +77,9 @@ beforeEach(() => {
   Object.values(mocks).forEach((m) => m.mockReset());
   mocks.conversationSummary.mockResolvedValue([]);
   mocks.messages.mockResolvedValue({ data: [], nextCursor: null });
-  mocks.completeTransaction.mockResolvedValue({ ...reservation, status: "completed" });
-  mocks.cancelTransaction.mockResolvedValue({ ...reservation, status: "cancelled" });
+  mocks.completeReservation.mockResolvedValue({ id: 55, status: "completed" });
+  mocks.cancelReservation.mockResolvedValue({ ...reservation, status: "cancelled" });
+  mocks.confirmReservation.mockResolvedValue({ ...reservation, status: "confirmed" });
   mocks.rejectOffer.mockResolvedValue({ id: 33 });
 });
 
@@ -91,10 +93,26 @@ describe("akce rezervace v chatu", () => {
     renderChat();
 
     fireEvent.click(await screen.findByRole("button", { name: "Potvrdit prodej" }));
-    expect(mocks.completeTransaction).not.toHaveBeenCalled();
+    expect(mocks.completeReservation).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Potvrdit prodej za 100 Kč" }));
 
-    await waitFor(() => expect(mocks.completeTransaction).toHaveBeenCalledWith(55));
+    await waitFor(() => expect(mocks.completeReservation).toHaveBeenCalledWith(55));
+  });
+
+  it("prodejce potvrdí čekající rezervaci přes confirm endpoint", async () => {
+    const pending: ReservationSummary = { ...reservation, status: "pending", confirmed: false, confirmedAt: null };
+    mocks.conversationDetail.mockResolvedValue({
+      ...detail("seller", {
+        canConfirmReservation: true, canConfirmSale: false, canCancelReservation: true,
+      }),
+      activeReservation: pending,
+    });
+    renderChat();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Potvrdit rezervaci" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Potvrdit rezervaci" }).at(-1)!);
+
+    await waitFor(() => expect(mocks.confirmReservation).toHaveBeenCalledWith(55));
   });
 
   it("kupující může zrušit jen vlastní rezervaci a potvrzení prodeje nevidí", async () => {
@@ -109,7 +127,7 @@ describe("akce rezervace v chatu", () => {
     fireEvent.click(screen.getByRole("button", { name: "Zrušit rezervaci" }));
     fireEvent.click(screen.getAllByRole("button", { name: "Zrušit rezervaci" }).at(-1)!);
 
-    await waitFor(() => expect(mocks.cancelTransaction).toHaveBeenCalledWith(55));
+    await waitFor(() => expect(mocks.cancelReservation).toHaveBeenCalledWith(55));
   });
 
   it("prodejce zamítne cenovou nabídku až po potvrzení v dialogu", async () => {

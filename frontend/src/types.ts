@@ -5,7 +5,8 @@
  */
 
 export type SellerType = "private" | "trader";
-export type TransactionStatus = "reserved" | "completed" | "cancelled" | "withdrawn";
+export type TransactionStatus = "completed" | "withdrawn";
+export type ReservationStatus = "pending" | "confirmed" | "cancelled" | "expired" | "completed";
 export type DisputeStatus = "open" | "upheld" | "rejected";
 export type VerificationStatus = "pending" | "verified" | "rejected";
 
@@ -92,10 +93,41 @@ export interface WithdrawalRights {
   explanationCs: string;
 }
 
-export interface TransactionSummary {
+export interface Reservation {
+  id: number;
+  listingId: number;
+  listingTitle?: string | null;
+  buyerId: number;
+  sellerId: number;
+  priceCzk: number;
+  status: ReservationStatus;
+  sellerType: SellerType;
+  createdAt: string;
+  confirmed: boolean;
+  confirmedAt: string | null;
+  expiresAt: string | null;
+  closedAt?: string | null;
+  role: "buyer" | "seller" | null;
+}
+
+/** Souhrn aktivní rezervace v detailu konverzace. */
+export interface ReservationSummary {
   id: number;
   listingId: number;
   /** Chybí u cizí aktivní rezervace v detailu konverzace (ochrana soukromí kupujícího). */
+  buyerId?: number;
+  sellerId: number;
+  priceCzk: number;
+  status: ReservationStatus;
+  createdAt?: string;
+  confirmed?: boolean;
+  confirmedAt?: string | null;
+  expiresAt?: string | null;
+}
+
+export interface TransactionSummary {
+  id: number;
+  listingId: number;
   buyerId?: number;
   sellerId: number;
   priceCzk: number;
@@ -133,7 +165,6 @@ export interface DealOverview {
 interface BaseOverviewSide {
   reserved: number;
   completed: number;
-  cancelled: number;
   withdrawn: number;
 }
 
@@ -328,7 +359,7 @@ export interface ConversationDetail {
   role: "buyer" | "seller";
   otherUser?: { id: number; displayName: string; sellerType: SellerType };
   listing?: ChatListing;
-  activeReservation?: TransactionSummary | null;
+  activeReservation?: ReservationSummary | null;
   reservationActions?: ReservationActions;
   transaction?: TransactionSummary | null;
   acceptedMessageId?: number;

@@ -6,24 +6,38 @@ import { Link } from "react-router-dom";
 import { api, fmtDateDay, fmtPrice } from "../api";
 import { useAuth } from "../auth";
 import { useAlerts } from "../alerts";
-import type { DealOverview, SaleTransaction, WithdrawalRights } from "../types";
+import type {
+  DealOverview, Reservation, ReservationStatus, SaleTransaction, WithdrawalRights,
+} from "../types";
 import { ErrorBox } from "./Auth";
 import { Stars, bustUserCaches, formatRating } from "../components/widgets";
 
 type Role = "all" | "buyer" | "seller";
 
-const STATUS_LABEL: Record<SaleTransaction["status"], string> = {
-  reserved: "Rezervováno",
+const HISTORY_LABEL: Record<SaleTransaction["status"], string> = {
   completed: "Dokončeno",
-  cancelled: "Zrušeno",
   withdrawn: "Odstoupeno od smlouvy",
 };
 
-const STATUS_STYLE: Record<SaleTransaction["status"], string> = {
-  reserved: "bg-blue-50 border-blue-200 text-navydeep",
+const HISTORY_STYLE: Record<SaleTransaction["status"], string> = {
   completed: "bg-green-50 border-green-200 text-green-800",
-  cancelled: "bg-gray-100 border-gray-200 text-gray-600",
   withdrawn: "bg-amber-50 border-amber-200 text-amber-800",
+};
+
+const RESERVATION_LABEL: Record<ReservationStatus, string> = {
+  pending: "Čeká na potvrzení prodejcem",
+  confirmed: "Rezervováno – čeká na předání",
+  cancelled: "Zrušeno",
+  expired: "Vypršelo",
+  completed: "Dokončeno",
+};
+
+const RESERVATION_STYLE: Record<ReservationStatus, string> = {
+  pending: "bg-amber-50 border-amber-200 text-amber-900",
+  confirmed: "bg-blue-50 border-blue-200 text-navydeep",
+  cancelled: "bg-gray-100 border-gray-200 text-gray-600",
+  expired: "bg-gray-100 border-gray-200 text-gray-600",
+  completed: "bg-green-50 border-green-200 text-green-800",
 };
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }): ReactElement {
@@ -37,14 +51,14 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
 }
 
 /**
- * Přehled obchodů: souhrn prodejů a nákupů včetně získaného hodnocení,
- * stavu jednotlivých rezervací, dokončení obchodu, hodnocení prodejce
- * a práva spotřebitele na odstoupení od smlouvy.
+ * Moje obchody: aktivní rezervace (čekající/potvrzené) a historie skutečných
+ * obchodů (dokončené/odstoupené). Přehled prodejů/nákupů a hodnocení zůstává.
  */
 export default function Deals(): ReactElement {
   const { user } = useAuth();
   const { refresh } = useAlerts();
   const [role, setRole] = useState<Role>("all");
+  const [reservations, setReservations] = useState<Reservation[]>([]);
   const [items, setItems] = useState<SaleTransaction[]>([]);
   const [overview, setOverview] = useState<DealOverview | null>(null);
   const [rights, setRights] = useState<Record<number, WithdrawalRights>>({});
@@ -62,7 +76,12 @@ export default function Deals(): ReactElement {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [tx, ov] = await Promise.all([api.myTransactions(role), api.dealOverview()]);
+      const [res, tx, ov] = await Promise.all([
+        api.myReservations(role),
+        api.myTransactions(role),
+        api.dealOverview(),
+      ]);
+      setReservations(res.data ?? []);
       setItems(tx.data ?? []);
       setOverview(ov);
 
@@ -133,7 +152,6 @@ export default function Deals(): ReactElement {
     setReviewStars(5);
   };
 
-
   const confirmWithdraw = async () => {
     if (withdrawFor === null) return;
     const id = withdrawFor;
@@ -172,7 +190,7 @@ export default function Deals(): ReactElement {
             value={buyer?.ratingCount ? formatRating(buyer.ratingAverage) : "—"}
             hint={buyer?.ratingCount ? `${buyer.ratingCount}× hodnocení` : "zatím bez hodnocení"}
           />
-          <Stat label="Čeká na dokončení" value={String(seller?.reserved ?? 0)} hint="rezervace v prodeji" />
+          <Stat label="Čeká na dokončení" value={String(seller?.reserved ?? 0)} hint="aktivní rezervace" />
           <Stat label="Nákupy" value={String(buyer?.completed ?? 0)} hint={`${buyer?.reserved ?? 0} v rezervaci`} />
         </div>
       )}
@@ -218,7 +236,7 @@ export default function Deals(): ReactElement {
 
       {loading && <p className="text-gray-500">Načítám…</p>}
 
-      {!loading && !items.length && (
+      {!loading && !reservations.length && !items.length && (
         <div className="bg-white border border-gray-200 rounded-xl p-8 text-center">
           <p className="font-semibold">Zatím tu žádné obchody</p>
           <p className="text-sm text-gray-500 mt-1 mb-4">
@@ -230,135 +248,157 @@ export default function Deals(): ReactElement {
         </div>
       )}
 
-      {items.map((t) => {
-        const right = rights[t.id];
-        return (
-          <div key={t.id} className="bg-white border border-gray-200 rounded-xl p-4 flex flex-col gap-3">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div className="min-w-0">
-                <Link to={`/inzerat/${t.listingId}`} className="font-semibold hover:text-navy truncate block">
-                  {t.listingTitle || `inzerát #${t.listingId}`}
-                </Link>
-                <p className="text-xs text-gray-500">
-                  {t.role === "buyer" ? "Nákup" : "Prodej"} · {fmtPrice(t.priceCzk)}
-                  {t.completedAt && ` · dokončeno ${fmtDateDay(t.completedAt)}`}
-                </p>
+      {!loading && reservations.length > 0 && (
+        <section className="flex flex-col gap-3">
+          <h2 className="text-xl font-bold text-navydeep">Aktivní rezervace</h2>
+          {reservations.map((r) => (
+            <div key={r.id} className="bg-white border border-gray-200 rounded-xl p-4 flex flex-col gap-3">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <Link to={`/inzerat/${r.listingId}`} className="font-semibold hover:text-navy truncate block">
+                    {r.listingTitle || `inzerát #${r.listingId}`}
+                  </Link>
+                  <p className="text-xs text-gray-500">
+                    {r.role === "buyer" ? "Nákup" : "Prodej"} · {fmtPrice(r.priceCzk)}
+                    {r.expiresAt && ` · platí do ${fmtDateDay(r.expiresAt)}`}
+                  </p>
+                </div>
+                <span className={`text-xs font-semibold rounded px-2 py-0.5 border shrink-0 ${RESERVATION_STYLE[r.status]}`}>
+                  {RESERVATION_LABEL[r.status]}
+                </span>
               </div>
-              <span className={`text-xs font-semibold rounded px-2 py-0.5 border shrink-0 ${STATUS_STYLE[t.status]}`}>
-                {STATUS_LABEL[t.status]}
-              </span>
-            </div>
 
-            <div className="flex flex-wrap gap-2">
-              {t.role === "buyer" && t.status === "reserved" && (
-                <>
+              <div className="flex flex-wrap gap-2">
+                {r.status === "pending" && r.role === "seller" && (
                   <button
-                    onClick={() => void act(() => api.completeTransaction(t.id), "Obchod dokončen.")}
+                    onClick={() => void act(() => api.confirmReservation(r.id), "Rezervace potvrzena.")}
                     className="bg-brand hover:bg-branddark text-white rounded px-3 py-1.5 text-sm font-semibold"
                   >
-                    Potvrdit předání
+                    Potvrdit rezervaci
                   </button>
+                )}
+                {r.status === "confirmed" && (
                   <button
-                    onClick={() => void act(() => api.cancelTransaction(t.id), "Rezervace zrušena.")}
+                    onClick={() => void act(() => api.completeReservation(r.id), "Obchod dokončen.")}
+                    className="bg-brand hover:bg-branddark text-white rounded px-3 py-1.5 text-sm font-semibold"
+                  >
+                    {r.role === "seller" ? "Dokončit prodej" : "Potvrdit předání"}
+                  </button>
+                )}
+                {(r.status === "pending" || r.status === "confirmed") && (
+                  <button
+                    onClick={() => void act(() => api.cancelReservation(r.id), "Rezervace zrušena.")}
                     className="border border-gray-300 rounded px-3 py-1.5 text-sm font-medium hover:border-brand"
                   >
                     Zrušit rezervaci
                   </button>
-                </>
-              )}
-
-              {t.role === "seller" && t.status === "reserved" && (
-                <>
-                  <button
-                    onClick={() => void act(() => api.completeTransaction(t.id), "Obchod dokončen.")}
-                    className="bg-brand hover:bg-branddark text-white rounded px-3 py-1.5 text-sm font-semibold"
-                  >
-                    Potvrdit prodej
-                  </button>
-                  <button
-                    onClick={() => void act(() => api.cancelTransaction(t.id), "Rezervace zrušena.")}
-                    className="border border-gray-300 rounded px-3 py-1.5 text-sm font-medium hover:border-brand"
-                  >
-                    Zrušit rezervaci
-                  </button>
-                </>
-              )}
-
-              {t.status === "completed" && !(t.hasMyReview ?? t.hasReview) && (
-                <button
-                  onClick={() => setReviewFor(reviewFor === t.id ? null : t.id)}
-                  className="border border-navy text-navy rounded px-3 py-1.5 text-sm font-semibold hover:bg-navy hover:text-white"
-                >
-                  {t.role === "buyer" ? "⭐ Ohodnotit prodejce" : "⭐ Ohodnotit kupujícího"}
-                </button>
-              )}
-
-              {(t.hasMyReview ?? t.hasReview) && (
-                <span className="text-xs text-green-700 self-center">✓ váš obchod je ohodnocen</span>
-              )}
-
-              {right?.eligible && (
-                <button
-                  onClick={() => { setWithdrawReason(""); setWithdrawFor(t.id); }}
-                  className="border border-amber-500 text-amber-800 rounded px-3 py-1.5 text-sm font-semibold hover:bg-amber-500 hover:text-white"
-                  title={right.explanationCs}
-                >
-                  Odstoupit od smlouvy (do {fmtDateDay(right.deadline)})
-                </button>
-              )}
+                )}
+              </div>
             </div>
+          ))}
+        </section>
+      )}
 
-            {right?.applies && !right.eligible && t.status === "completed" && (
-              <p className="text-xs text-gray-500">{right.explanationCs}</p>
-            )}
+      {!loading && items.length > 0 && (
+        <section className="flex flex-col gap-3">
+          <h2 className="text-xl font-bold text-navydeep">Historie obchodů</h2>
+          {items.map((t) => {
+            const right = rights[t.id];
+            return (
+              <div key={t.id} className="bg-white border border-gray-200 rounded-xl p-4 flex flex-col gap-3">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <Link to={`/inzerat/${t.listingId}`} className="font-semibold hover:text-navy truncate block">
+                      {t.listingTitle || `inzerát #${t.listingId}`}
+                    </Link>
+                    <p className="text-xs text-gray-500">
+                      {t.role === "buyer" ? "Nákup" : "Prodej"} · {fmtPrice(t.priceCzk)}
+                      {t.completedAt && ` · dokončeno ${fmtDateDay(t.completedAt)}`}
+                    </p>
+                  </div>
+                  <span className={`text-xs font-semibold rounded px-2 py-0.5 border shrink-0 ${HISTORY_STYLE[t.status]}`}>
+                    {HISTORY_LABEL[t.status]}
+                  </span>
+                </div>
 
-            {reviewFor === t.id && (
-              <div className="border border-gray-200 rounded-lg p-3 bg-gray-50 flex flex-col gap-2">
-                <p className="text-sm font-semibold">
-                  {t.role === "buyer" ? "Ohodnotit prodejce" : "Ohodnotit kupujícího"}
-                </p>
-                <div className="flex gap-1">
-                  {[1, 2, 3, 4, 5].map((n) => (
+                <div className="flex flex-wrap gap-2">
+                  {t.status === "completed" && !(t.hasMyReview ?? t.hasReview) && (
                     <button
-                      key={n}
-                      type="button"
-                      onClick={() => setReviewStars(n)}
-                      aria-label={`${n} hvězdiček`}
-                      className={`text-2xl leading-none ${n <= reviewStars ? "text-amber-500" : "text-gray-300"}`}
+                      onClick={() => setReviewFor(reviewFor === t.id ? null : t.id)}
+                      className="border border-navy text-navy rounded px-3 py-1.5 text-sm font-semibold hover:bg-navy hover:text-white"
                     >
-                      ★
+                      {t.role === "buyer" ? "⭐ Ohodnotit prodejce" : "⭐ Ohodnotit kupujícího"}
                     </button>
-                  ))}
+                  )}
+
+                  {(t.hasMyReview ?? t.hasReview) && (
+                    <span className="text-xs text-green-700 self-center">✓ váš obchod je ohodnocen</span>
+                  )}
+
+                  {right?.eligible && (
+                    <button
+                      onClick={() => { setWithdrawReason(""); setWithdrawFor(t.id); }}
+                      className="border border-amber-500 text-amber-800 rounded px-3 py-1.5 text-sm font-semibold hover:bg-amber-500 hover:text-white"
+                      title={right.explanationCs}
+                    >
+                      Odstoupit od smlouvy (do {fmtDateDay(right.deadline)})
+                    </button>
+                  )}
                 </div>
-                <textarea
-                  value={reviewText}
-                  onChange={(e) => setReviewText(e.target.value)}
-                  rows={3}
-                  maxLength={2000}
-                  placeholder={t.role === "buyer"
-                    ? "Jaký byl obchod? (rychlost, férovost, stav zboží)"
-                    : "Jaký byl kupující? (komunikace, předání, spolehlivost)"}
-                  className="w-full border border-gray-300 rounded px-3 py-2 text-sm"
-                />
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => void submitReview(t.id)}
-                    className="bg-navy hover:bg-navydeep text-white rounded px-4 py-1.5 text-sm font-semibold"
-                  >
-                    Odeslat recenzi
-                  </button>
-                  <button
-                    onClick={() => setReviewFor(null)}
-                    className="border border-gray-300 rounded px-4 py-1.5 text-sm"
-                  >
-                    Zrušit
-                  </button>
-                </div>
+
+                {right?.applies && !right.eligible && t.status === "completed" && (
+                  <p className="text-xs text-gray-500">{right.explanationCs}</p>
+                )}
+
+                {reviewFor === t.id && (
+                  <div className="border border-gray-200 rounded-lg p-3 bg-gray-50 flex flex-col gap-2">
+                    <p className="text-sm font-semibold">
+                      {t.role === "buyer" ? "Ohodnotit prodejce" : "Ohodnotit kupujícího"}
+                    </p>
+                    <div className="flex gap-1">
+                      {[1, 2, 3, 4, 5].map((n) => (
+                        <button
+                          key={n}
+                          type="button"
+                          onClick={() => setReviewStars(n)}
+                          aria-label={`${n} hvězdiček`}
+                          className={`text-2xl leading-none ${n <= reviewStars ? "text-amber-500" : "text-gray-300"}`}
+                        >
+                          ★
+                        </button>
+                      ))}
+                    </div>
+                    <textarea
+                      value={reviewText}
+                      onChange={(e) => setReviewText(e.target.value)}
+                      rows={3}
+                      maxLength={2000}
+                      placeholder={t.role === "buyer"
+                        ? "Jaký byl obchod? (rychlost, férovost, stav zboží)"
+                        : "Jaký byl kupující? (komunikace, předání, spolehlivost)"}
+                      className="w-full border border-gray-300 rounded px-3 py-2 text-sm"
+                    />
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => void submitReview(t.id)}
+                        className="bg-navy hover:bg-navydeep text-white rounded px-4 py-1.5 text-sm font-semibold"
+                      >
+                        Odeslat recenzi
+                      </button>
+                      <button
+                        onClick={() => setReviewFor(null)}
+                        className="border border-gray-300 rounded px-4 py-1.5 text-sm"
+                      >
+                        Zrušit
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
-            )}
-          </div>
-        );
-      })}
+            );
+          })}
+        </section>
+      )}
 
       {withdrawFor !== null && (
         <div

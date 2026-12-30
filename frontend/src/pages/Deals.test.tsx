@@ -6,8 +6,8 @@ import Deals from "./Deals";
 
 const { withdrawTransaction } = vi.hoisted(() => ({ withdrawTransaction: vi.fn() }));
 const overload = {
-  asSeller: { reserved: 0, completed: 0, cancelled: 0, withdrawn: 0, revenueCzk: 0, ratingAverage: 0, ratingCount: 0 },
-  asBuyer: { reserved: 0, completed: 1, cancelled: 0, withdrawn: 0 },
+  asSeller: { reserved: 0, completed: 0, withdrawn: 0, revenueCzk: 0, ratingAverage: 0, ratingCount: 0 },
+  asBuyer: { reserved: 0, completed: 1, withdrawn: 0, ratingAverage: 0, ratingCount: 0 },
 };
 const tx = {
   id: 55, listingId: 7, listingTitle: "Věc", buyerId: 1, sellerId: 2, priceCzk: 100,
@@ -17,6 +17,7 @@ const tx = {
 
 vi.mock("../api", () => ({
   api: {
+    myReservations: vi.fn(async () => ({ data: [], nextCursor: null })),
     myTransactions: vi.fn(async () => ({ data: [tx], nextCursor: null })),
     dealOverview: vi.fn(async () => overload),
     withdrawalRights: vi.fn(async () => ({

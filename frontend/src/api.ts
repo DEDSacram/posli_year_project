@@ -4,7 +4,7 @@ import type {
   ConversationDetail, ConversationSummary,
   Dac7Status, Dac7Summary, DealOverview, Dispute, GeoPlace, Listing, ListingPayload,
   ModerationReport, ModerationReportDetail, Notification, Page, PendingVerification, Rating, Report,
-  Review, RightsInfo, SaleTransaction, SellerInfo, Tokens, UserProfile, VerificationState,
+  Reservation, Review, RightsInfo, SaleTransaction, SellerInfo, Tokens, UserProfile, VerificationState,
   WithdrawalRights,
 } from "./types";
 
@@ -275,20 +275,24 @@ export const api = {
   markRead: (id: Id) => request<{ id: number; read: boolean }>(`/notifications/${id}/read`, { method: "POST", auth: true }),
   markAllRead: () => request<{ marked: number }>("/notifications/read-all", { method: "POST", auth: true }),
 
-  // ---------- transakce ----------
-  myTransactions: (role: "all" | "buyer" | "seller" = "all") =>
-    request<Page<SaleTransaction>>(`/transactions/mine?role=${role}`, { auth: true }),
-  dealOverview: () => request<DealOverview>("/transactions/overview", { auth: true }),
+  // ---------- rezervace a transakce ----------
+  myReservations: (role: "all" | "buyer" | "seller" = "all") =>
+    request<Page<Reservation>>(`/reservations/mine?role=${role}`, { auth: true }),
   reserve: (listingId: number) =>
-    request<SaleTransaction & { created: boolean }>("/transactions", {
+    request<Reservation & { created: boolean }>("/reservations", {
       method: "POST",
       body: { listingId },
       auth: true,
     }),
-  completeTransaction: (id: Id) =>
-    request<SaleTransaction>(`/transactions/${id}/complete`, { method: "POST", auth: true }),
-  cancelTransaction: (id: Id) =>
-    request<SaleTransaction>(`/transactions/${id}/cancel`, { method: "POST", auth: true }),
+  confirmReservation: (id: Id) =>
+    request<Reservation>(`/reservations/${id}/confirm`, { method: "POST", auth: true }),
+  cancelReservation: (id: Id) =>
+    request<Reservation>(`/reservations/${id}/cancel`, { method: "POST", auth: true }),
+  completeReservation: (id: Id) =>
+    request<SaleTransaction>(`/reservations/${id}/complete`, { method: "POST", auth: true }),
+  myTransactions: (role: "all" | "buyer" | "seller" = "all") =>
+    request<Page<SaleTransaction>>(`/transactions/mine?role=${role}`, { auth: true }),
+  dealOverview: () => request<DealOverview>("/transactions/overview", { auth: true }),
   withdrawTransaction: (id: Id, reason?: string) =>
     request<SaleTransaction>(`/transactions/${id}/withdraw`, { method: "POST", body: { reason }, auth: true }),
   withdrawalRights: (id: Id) => request<WithdrawalRights>(`/transactions/${id}/withdrawal-rights`, { auth: true }),
