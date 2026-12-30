@@ -187,6 +187,10 @@ services:
       RETENTION_DAC7_YEARS: ${RETENTION_DAC7_YEARS:-10}
       RETENTION_SALE_CONTENT_DAYS: ${RETENTION_SALE_CONTENT_DAYS:-90}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+      # WebSocket: interval revalidace revokací živých relací a limity spojení.
+      WS_REVALIDATE_INTERVAL_MS: ${WS_REVALIDATE_INTERVAL_MS:-30000}
+      WS_MAX_SESSION_IDLE_MS: ${WS_MAX_SESSION_IDLE_MS:-7200000}
+      WS_MAX_TEXT_MESSAGE_BUFFER: ${WS_MAX_TEXT_MESSAGE_BUFFER:-16384}
       # Envelope šifrování DEK/KEK:
       VAULT_ENABLED: ${VAULT_ENABLED:-true}
       VAULT_ADDR: *vault-internal-addr

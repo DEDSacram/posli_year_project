@@ -24,6 +24,8 @@ import java.util.concurrent.TimeUnit;
  * změny konverzace). Klient se po připojení ověří první zprávou
  * {@code {"type":"auth","token":"<access token>"}} — access token tak neputuje
  * v URL ani v logách. Neověřené spojení se po krátkém timeoutu zavře.
+ * Živé relace se periodicky revalidují proti revokačnímu store (viz
+ * {@link #revalidateSessions()}), takže odhlášení či blokace účtu spojení ukončí.
  */
 @Slf4j
 @Component
@@ -36,8 +38,11 @@ public class RealtimeHub extends TextWebSocketHandler {
   private final TokenRevocationStore revocations;
   private final UserRepository users;
 
+  /** Ověřená relace: kromě identifikace uživatele drží i sid/verzi z tokenu pro sweep revokací. */
+  private record SessionAuth(WebSocketSession session, long userId, String sid, long version) {}
+
   private final Map<String, WebSocketSession> pending = new ConcurrentHashMap<>();
-  private final Map<String, Long> sessionUsers = new ConcurrentHashMap<>();
+  private final Map<String, SessionAuth> sessionUsers = new ConcurrentHashMap<>();
   private final Map<Long, Set<WebSocketSession>> byUser = new ConcurrentHashMap<>();
 
   @Override
@@ -66,20 +71,20 @@ public class RealtimeHub extends TextWebSocketHandler {
       return;
     }
     if (!"auth".equals(type)) return;
-    Long userId = verifyToken(node.path("token").asText(""));
-    if (userId == null) {
+    SessionAuth auth = verifyToken(node.path("token").asText(""), session);
+    if (auth == null) {
       sendRaw(session, Map.of("type", "auth_error"));
       closeQuietly(session, CloseStatus.POLICY_VIOLATION);
       return;
     }
     pending.remove(session.getId());
-    Long previous = sessionUsers.put(session.getId(), userId);
-    if (previous != null) removeFromUser(previous, session);
-    byUser.computeIfAbsent(userId, k -> ConcurrentHashMap.newKeySet()).add(session);
-    sendRaw(session, Map.of("type", "ready", "userId", userId));
+    SessionAuth previous = sessionUsers.put(session.getId(), auth);
+    if (previous != null) removeFromUser(previous.userId(), session);
+    byUser.computeIfAbsent(auth.userId(), k -> ConcurrentHashMap.newKeySet()).add(session);
+    sendRaw(session, Map.of("type", "ready", "userId", auth.userId()));
   }
 
-  private Long verifyToken(String token) {
+  private SessionAuth verifyToken(String token, WebSocketSession session) {
     if (token == null || token.isBlank()) return null;
     try {
       Claims claims = jwt.parse(token);
@@ -93,7 +98,7 @@ public class RealtimeHub extends TextWebSocketHandler {
       if (check != TokenRevocationStore.AccessCheck.OK) return null;
       var user = users.findById(userId).orElse(null);
       if (user == null || user.getDeletedAt() != null || user.isBlocked()) return null;
-      return userId;
+      return new SessionAuth(session, userId, sid, ver);
     } catch (Exception e) {
       return null;
     }
@@ -102,8 +107,33 @@ public class RealtimeHub extends TextWebSocketHandler {
   @Override
   public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
     pending.remove(session.getId());
-    Long userId = sessionUsers.remove(session.getId());
-    if (userId != null) removeFromUser(userId, session);
+    SessionAuth auth = sessionUsers.remove(session.getId());
+    if (auth != null) removeFromUser(auth.userId(), session);
+  }
+
+  /**
+   * Periodicky ověří, že relace po autentizaci stále platí — logout (revokace
+   * rodiny), změna hesla (nová auth verze) i blokace/mazání účtu se propíší do
+   * revokačního store a hub je díky tomu zavře, místo aby neověřený klient nadále
+   * dostával chat a notifikace. Klient se po zavření reconnectne sám.
+   */
+  public void revalidateSessions() {
+    for (SessionAuth auth : sessionUsers.values()) {
+      WebSocketSession session = auth.session();
+      try {
+        TokenRevocationStore.AccessCheck check =
+            revocations.checkAccess(auth.userId(), auth.sid(), auth.version());
+        if (check == TokenRevocationStore.AccessCheck.OK) continue;
+        log.info("WebSocket relace {} ztratila platnost ({}) — zavíram", session.getId(), check);
+        sendRaw(session, Map.of("type", "auth_error", "reason", String.valueOf(check)));
+        sessionUsers.remove(session.getId());
+        removeFromUser(auth.userId(), session);
+        closeQuietly(session, CloseStatus.POLICY_VIOLATION);
+      } catch (Exception e) {
+        // Padající Redis nesmí spustit hromadné zavírání — při dalším sweepu se zkusí znovu.
+        log.warn("Revalidaci WebSocket relace {} se nepodarilo provest", session.getId(), e);
+      }
+    }
   }
 
   private void removeFromUser(Long userId, WebSocketSession session) {

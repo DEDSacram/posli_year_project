@@ -74,6 +74,12 @@ app:
     sale-content-days: ${RETENTION_SALE_CONTENT_DAYS:90}
     cron: "${RETENTION_CRON:0 30 2 * * *}"
   cors-origins: ${CORS_ORIGINS:http://localhost:3000,http://127.0.0.1:3000}
+  # WebSocket: jak často hub přehodnotí revokace živých relací (logout/blokace
+  # je zavře) a limity spojení (idle backstop + velikost textové zprávy).
+  ws:
+    revalidate-interval-ms: ${WS_REVALIDATE_INTERVAL_MS:30000}
+    max-session-idle-ms: ${WS_MAX_SESSION_IDLE_MS:7200000}
+    max-text-message-buffer: ${WS_MAX_TEXT_MESSAGE_BUFFER:16384}
   # Limity na zapisove endpointy (ochrana proti spamu); v testech se vypnou.
   rate-limit:
     enabled: ${RATE_LIMIT_ENABLED:true}

@@ -663,7 +663,10 @@ obchody*; cena se bere ze snapshotu rezervace a v chatu se needituje.
 Konverzace je jednoznačná pro dvojici `(buyer, seller, listing)` — UNIQUE
 v databázi. Změny chatu a upozornění se webovému klientovi doručují živě přes
 WebSocket `/ws` (autentizace první zprávou `{type:"auth", token}`; bez tokenu
-v URL). Polling `/chat/conversations/summary` zůstává jako fallback (a pro
+v URL). Živé relace se každých 30 s revalidují proti revokačnímu store — po
+odhlášení, změně hesla, blokaci nebo smazání účtu hub spojení zavře (klient
+dostane `{"type":"auth_error","reason":...}` a reconnect už neprojde).
+Polling `/chat/conversations/summary` zůstává jako fallback (a pro
 Android klienta).
 
 ### Moderace a geo
