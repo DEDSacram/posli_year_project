@@ -21,7 +21,14 @@ public class AuditLog {
   private String targetType;
   @Column(name = "target_id")
   private Long targetId;
+  @Column(name = "actor_role")
+  private String actorRole;
+  @Column
+  private String purpose;
+  @Column
+  private String fields;
+  @Column(name = "request_id")
+  private String requestId;
   @Column(name = "created_at")
   private OffsetDateTime createdAt;
-
 }

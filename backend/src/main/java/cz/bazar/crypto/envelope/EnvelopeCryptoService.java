@@ -42,7 +42,12 @@ public class EnvelopeCryptoService {
 
   public byte[] encryptBytes(byte[] data) {
     if (data == null) return null;
-    KeyRegistryService.ActiveKey active = keyRegistry.getActiveKey();
+    return encryptWithKey(keyRegistry.getActiveKey(), data);
+  }
+
+  /** Zašifruje data konkrétním klíčem (live DEK nebo DAC7 cohort DEK). */
+  public byte[] encryptWithKey(KeyRegistryService.ActiveKey active, byte[] data) {
+    if (data == null) return null;
     byte[] iv = new byte[IV_LEN];
     new SecureRandom().nextBytes(iv);
     byte[] ct = AesGcmService.encryptWithKey(active.dek(), iv, data);
@@ -51,6 +56,18 @@ public class EnvelopeCryptoService {
     out.put(iv);
     out.put(ct);
     return out.array();
+  }
+
+  /** Zašifruje text DAC7 cohort klíčem pro daný rok. */
+  public byte[] encryptForArchive(int year, String plain) {
+    if (plain == null) return null;
+    return encryptWithKey(keyRegistry.getOrCreateArchiveKey(year),
+        plain.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+  }
+
+  /** key_id z hlavičky blobu (bez dešifrování). */
+  public static long keyIdOf(byte[] blob) {
+    return readKeyId(blob);
   }
 
   public byte[] decryptBytes(byte[] blob) {

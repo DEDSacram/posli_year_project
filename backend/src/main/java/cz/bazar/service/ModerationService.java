@@ -69,7 +69,7 @@ public class ModerationService {
   public static final long TRUSTED_MIN_REMOVALS = 3L;
 
   public boolean isTrustedFlagger(User reporter) {
-    if (reporter.isAdmin()) return true;
+    if (reporter.hasAnyRole("ADMIN", "SUPPORT")) return true;
     return reports.countByReporterIdAndStatus(reporter.getId(), "removed") >= TRUSTED_MIN_REMOVALS;
   }
 

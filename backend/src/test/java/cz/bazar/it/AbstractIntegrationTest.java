@@ -43,6 +43,8 @@ public abstract class AbstractIntegrationTest {
   static final GenericContainer<?> REDIS;
   /** Dočasný KEK soubor pro IT testy (Vault v testech neběží — viz app.encryption.*). */
   static final java.nio.file.Path KEK_FILE;
+  static final java.nio.file.Path KYC_DIR;
+  static final String BLIND_INDEX_KEY;
 
   static {
     REDIS = new GenericContainer<>(DockerImageName.parse("redis:7.4-alpine")).withExposedPorts(6379);
@@ -73,8 +75,13 @@ public abstract class AbstractIntegrationTest {
       new java.security.SecureRandom().nextBytes(kek);
       java.nio.file.Files.write(KEK_FILE, kek);
       KEK_FILE.toFile().deleteOnExit();
+      KYC_DIR = java.nio.file.Files.createTempDirectory("it-kyc");
+      KYC_DIR.toFile().deleteOnExit();
+      byte[] bidxKey = new byte[32];
+      new java.security.SecureRandom().nextBytes(bidxKey);
+      BLIND_INDEX_KEY = "1:" + java.util.Base64.getEncoder().encodeToString(bidxKey);
     } catch (java.io.IOException e) {
-      throw new IllegalStateException("Nelze vytvořit dočasný KEK soubor pro testy.", e);
+      throw new IllegalStateException("Nelze vytvořit dočasné klíče pro testy.", e);
     }
   }
 
@@ -92,6 +99,10 @@ public abstract class AbstractIntegrationTest {
     // Envelope šifrování: Vault v IT testech není — DEGRADED lokální KEK soubor.
     r.add("app.encryption.vault-enabled", () -> "false");
     r.add("app.encryption.kek-local-file", () -> KEK_FILE.toString());
+    r.add("app.email.blind-index-keys", () -> BLIND_INDEX_KEY);
+    r.add("app.storage.local-dir", () -> KYC_DIR.toString());
+    r.add("app.retention.cron", () -> "-");
+    r.add("app.encryption.live-rotation-cron", () -> "-");
   }
 
   @LocalServerPort
@@ -172,8 +183,8 @@ public abstract class AbstractIntegrationTest {
 
   /**
    * Testovací administrátor: účet nejdřív zaregistruje jako běžného uživatele,
-   * pak mu ručně nastaví is_admin v DB a znovu se přihlásí, aby nový access
-   * token nesl admin claim. Všechny IT třídy sdílejí jednu databázi, proto je
+   * pak mu ručně přiřadí všechny role v DB a znovu se přihlásí, aby nový access
+   * token nesl role claim. Všechny IT třídy sdílejí jednu databázi, proto je
    * volání idempotentní.
    */
   protected synchronized Account adminAccount() {
@@ -183,7 +194,10 @@ public abstract class AbstractIntegrationTest {
               "sellerType", "private"), null);
       Account account = res.getStatusCode().is2xxSuccessful()
           ? accountOf(body(res)) : loginAccount(TEST_ADMIN_EMAIL);
-      jdbc.update("UPDATE users SET is_admin = TRUE WHERE id = ?", account.id());
+      for (String role : new String[]{"SUPPORT", "COMPLIANCE", "FINANCE", "ADMIN"}) {
+        jdbc.update("INSERT INTO user_roles(user_id, role) VALUES (?, ?) ON CONFLICT DO NOTHING",
+            account.id(), role);
+      }
       admin = loginAccount(TEST_ADMIN_EMAIL);
     }
     return admin;

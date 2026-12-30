@@ -40,8 +40,6 @@ public class SellerTaxProfile {
   private byte[] iban;
   @Column(name = "self_cert", nullable = false)
   private boolean selfCert = false;
-  @Column(name = "id_doc_bytea")
-  private byte[] idDoc;
   @Column(nullable = false)
   private boolean verified = false;
   /** pending | verified | rejected — rozhodnutí administrátora (DSA ověřování obchodníků). */

@@ -1,6 +1,7 @@
 package cz.bazar.service;
 
 import cz.bazar.crypto.envelope.EnvelopeCryptoService;
+import cz.bazar.domain.KycDocument;
 import cz.bazar.domain.SellerTaxProfile;
 import cz.bazar.domain.User;
 import cz.bazar.dto.Dtos.*;
@@ -9,6 +10,7 @@ import cz.bazar.repository.ListingRepository;
 import cz.bazar.repository.SaleTransactionRepository;
 import cz.bazar.repository.SellerTaxProfileRepository;
 import cz.bazar.repository.UserRepository;
+import cz.bazar.security.SignedUrlService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +39,12 @@ public class SellerService {
   private final EnvelopeCryptoService crypto;
   private final CurrentUserService current;
   private final AuditService audit;
+  private final KycService kyc;
+  private final Dac7ArchiveService dac7Archive;
+  private final SignedUrlService signedUrls;
+
+  @org.springframework.beans.factory.annotation.Value("${app.files.public-base:/api}")
+  private String filesPublicBase;
 
   @Transactional
   public void saveSellerInfo(SellerInfoRequest r) {
@@ -71,13 +79,14 @@ public class SellerService {
     if (r.selfCertification() != null) p.setSelfCert(r.selfCertification());
     p.setUpdatedAt(OffsetDateTime.now());
 
-    validateForType(newType, p);
+    validateForType(newType, p, me.getId());
     profiles.save(p);
+    dac7Archive.refreshSellerSnapshots(me.getId());
   }
 
-  private void validateForType(String type, SellerTaxProfile p) {
+  private void validateForType(String type, SellerTaxProfile p, Long userId) {
     boolean hasIco = hasRealText(p.getIco());
-    boolean hasDoc = p.getIdDoc() != null && p.getIdDoc().length > 0;
+    boolean hasDoc = kyc.hasLive(userId);
     if ("trader".equals(type)) {
       if (!hasIco || !hasDoc || !p.isSelfCert()) {
         throw ApiException.unprocessable("TRADER_PROFILE_INCOMPLETE",
@@ -135,7 +144,6 @@ public class SellerService {
       // Profil může vzniknout jen s dokladem (daňové údaje se doplní přes seller-info).
       // Žádné placeholdery: "vyplněné" pole nesmí projít validací ani do DAC7 výkazu.
       // DOKLAD TOTOŽNOSTI SE ULOŽÍ ZŠIFROVANĚ (dřív plaintext — chyba; GDPR/DAC7).
-      p.setIdDoc(crypto.encryptBytes(raw));
       // Nový doklad vždy znovu putuje k ověření administrátorem (DSA).
       p.applyVerificationStatus(SellerTaxProfile.STATUS_PENDING);
       p.setVerificationNote(null);
@@ -143,6 +151,8 @@ public class SellerService {
       p.setVerifiedBy(null);
       p.setUpdatedAt(OffsetDateTime.now());
       profiles.save(p);
+      // Samotný obsah jde do šifrovaného objektového úložiště, nikdy do DB.
+      kyc.uploadLive(me.getId(), raw, sniffDocumentMime(raw));
     } catch (ApiException e) { throw e; }
     catch (Exception e) { throw ApiException.badRequest("UPLOAD_FAILED", "Nahrání dokladu selhalo."); }
   }
@@ -157,6 +167,21 @@ public class SellerService {
     return null;
   }
 
+
+  /** Vydá krátkodobě podepsané URL pro stažení KYC dokumentu (COMPLIANCE, auditováno). */
+  @Transactional
+  public Map<String, Object> documentSignedUrl(Long userId) {
+    User admin = current.require();
+    User target = users.findById(userId)
+        .orElseThrow(() -> ApiException.notFound("USER_NOT_FOUND", "Uživatel nenalezen."));
+    if (!"trader".equals(target.getSellerType()))
+      throw ApiException.badRequest("NOT_A_TRADER", "Uživatel není obchodník.");
+    KycDocument doc = kyc.requireForAdmin(userId);
+    String token = signedUrls.create(doc.getId(), admin.getId(), java.time.Duration.ofMinutes(5));
+    audit.log(admin.getId(), "KYC_URL_ISSUED", "user", userId, "KYC_VERIFICATION", "kyc_document");
+    return Map.of("url", filesPublicBase + "/files/kyc?token=" + token, "expiresInSeconds", 300);
+  }
+
   /**
    * Dešifrovaný doklad pro administrátora, který o ověření rozhoduje.
    * Každé zobrazení se audit­uje. Selhání dešifrace hlásíme, nikdy nehádáme.
@@ -168,17 +193,19 @@ public class SellerService {
         .orElseThrow(() -> ApiException.notFound("USER_NOT_FOUND", "Uživatel nenalezen."));
     if (!"trader".equals(target.getSellerType()))
       throw ApiException.badRequest("NOT_A_TRADER", "Uživatel není obchodník.");
-    SellerTaxProfile p = profiles.findById(userId).orElseThrow(() ->
+    profiles.findById(userId).orElseThrow(() ->
         ApiException.unprocessable("NO_DOCUMENT", "Obchodník nemá nahrán žádný doklad."));
-    byte[] doc = p.getIdDoc();
-    if (doc == null || doc.length == 0) {
+    KycDocument doc = kyc.findLive(userId);
+    if (doc == null) {
       throw ApiException.unprocessable("NO_DOCUMENT", "Obchodník nemá nahrán žádný doklad.");
     }
-    if (!crypto.isEnvelope(doc)) {
+    byte[] plain;
+    try {
+      plain = kyc.readDecrypted(doc);
+    } catch (RuntimeException e) {
       throw ApiException.unprocessable("DOCUMENT_UNREADABLE", "Doklad se nepodařilo dešifrovat.");
     }
-    byte[] plain = crypto.decryptBytes(doc);
-    audit.log(admin.getId(), "TRADER_DOCUMENT_VIEWED", "user", userId);
+    audit.log(admin.getId(), "TRADER_DOCUMENT_VIEWED", "user", userId, "KYC_VERIFICATION", "kyc_document");
     return plain;
   }
 
@@ -196,6 +223,7 @@ public class SellerService {
   /** Vlastní daňový profil pro předvyplnění formuláře účtu (dešifrovaný jen vlastníkovi). */
   public Map<String, Object> mySellerInfo() {
     User me = current.require();
+    audit.log(me.getId(), "SELLER_PROFILE_READ", "user", me.getId(), "OWN_PROFILE", "tax_profile");
     SellerTaxProfile p = profiles.findById(me.getId()).orElse(null);
     Map<String, Object> m = new LinkedHashMap<>();
     m.put("sellerType", me.getSellerType());
@@ -210,13 +238,14 @@ public class SellerService {
     m.put("ico", p == null ? null : crypto.decrypt(p.getIco()));
     m.put("iban", p == null ? null : crypto.decrypt(p.getIban()));
     m.put("selfCertification", p != null && p.isSelfCert());
-    m.put("hasIdDocument", p != null && p.getIdDoc() != null && p.getIdDoc().length > 0);
+    m.put("hasIdDocument", kyc.hasLive(me.getId()));
     return m;
   }
 
   /** Poloha z daňového profilu pro předvyplnění inzerátu (jen vlastní údaje). */
   public Map<String, Object> myLocation() {
     User me = current.require();
+    audit.log(me.getId(), "SELLER_LOCATION_READ", "user", me.getId(), "OWN_PROFILE", "city,postalCode,country");
     SellerTaxProfile p = profiles.findById(me.getId()).orElse(null);
     Map<String, Object> m = new LinkedHashMap<>();
     m.put("hasProfile", p != null && p.getCity() != null);
@@ -322,7 +351,7 @@ public class SellerService {
           "Pro publikaci doplňte daňový profil (jméno, datum narození, adresa, IBAN).");
     }
     if (trader) {
-      boolean hasDoc = p.getIdDoc() != null && p.getIdDoc().length > 0;
+      boolean hasDoc = kyc.hasLive(seller.getId());
       if (!hasRealText(p.getIco()) || !hasDoc || !p.isSelfCert()) {
         throw ApiException.unprocessable("DAC7_PROFILE_REQUIRED",
             "Obchodník musí mít IČO, doklad totožnosti a čestné prohlášení.");
@@ -338,7 +367,7 @@ public class SellerService {
     SellerTaxProfile p = profiles.findById(me.getId()).orElse(null);
     Map<String, Object> m = new LinkedHashMap<>();
     m.put("status", p == null ? SellerTaxProfile.STATUS_PENDING : p.getVerificationStatus());
-    m.put("hasDocument", p != null && p.getIdDoc() != null && p.getIdDoc().length > 0);
+    m.put("hasDocument", kyc.hasLive(me.getId()));
     m.put("verifiedAt", p == null ? null : p.getVerifiedAt());
     m.put("note", p == null ? null : p.getVerificationNote());
     return m;
@@ -375,7 +404,7 @@ public class SellerService {
       throw ApiException.badRequest("NOT_A_TRADER", "Uživatel není obchodník.");
     SellerTaxProfile p = profiles.findById(userId).orElseThrow(() ->
         ApiException.unprocessable("NO_DOCUMENT", "Obchodník nemá nahrán žádný doklad k ověření."));
-    if (p.getIdDoc() == null || p.getIdDoc().length == 0)
+    if (!kyc.hasLive(userId))
       throw ApiException.unprocessable("NO_DOCUMENT", "Obchodník nemá nahrán žádný doklad k ověření.");
     // Rozhodnutí lze vydat jen nad dokladem, který dosud nikdo neposoudil.
     if (!SellerTaxProfile.STATUS_PENDING.equals(p.getVerificationStatus()))

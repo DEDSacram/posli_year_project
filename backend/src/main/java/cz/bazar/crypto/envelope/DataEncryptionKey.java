@@ -20,6 +20,7 @@ import java.time.OffsetDateTime;
 @Setter
 public class DataEncryptionKey {
   public static final String DOMAIN = "seller_profile";
+  public static final String ARCHIVE_DOMAIN = "dac7_archive";
 
   public static final String STATUS_ACTIVE = "active";
   public static final String STATUS_RETIRED = "retired";
@@ -32,8 +33,12 @@ public class DataEncryptionKey {
   @Column(nullable = false)
   private String domain = DOMAIN;
 
-  /** Zabalený DEK (Vault transit ciphertext), NIKDY plaintext. */
-  @Column(name = "wrapped_dek", nullable = false)
+  /** Prázdný řetězec pro live domény; rok (např. "2026") pro DAC7 cohort klíč. */
+  @Column(nullable = false)
+  private String cohort = "";
+
+  /** Zabalený DEK (Vault transit ciphertext), NIKDY plaintext. Po zničení NULL. */
+  @Column(name = "wrapped_dek")
   private byte[] wrappedDek;
 
   @Column(nullable = false)
@@ -45,4 +50,7 @@ public class DataEncryptionKey {
 
   @Column(name = "created_at", nullable = false)
   private OffsetDateTime createdAt = OffsetDateTime.now();
+
+  @Column(name = "destroyed_at")
+  private OffsetDateTime destroyedAt;
 }

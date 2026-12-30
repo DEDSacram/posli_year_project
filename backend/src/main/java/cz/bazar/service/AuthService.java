@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 
 @Service
 public class AuthService {
@@ -24,11 +25,13 @@ public class AuthService {
   private final LoginRateLimiter rateLimiter;
   private final ApiRateLimiter apiLimiter;
   private final RateLimitProperties limits;
+  private final EmailCryptoService emails;
 
   public AuthService(UserRepository users, PasswordEncoder passwordEncoder,
                      RefreshTokenService refreshTokens, RefreshTokenTxOps refreshTxOps,
                      TokenRevocationStore revocations, LoginRateLimiter rateLimiter,
-                     ApiRateLimiter apiLimiter, RateLimitProperties limits) {
+                     ApiRateLimiter apiLimiter, RateLimitProperties limits,
+                     EmailCryptoService emails) {
     this.users = users;
     this.passwordEncoder = passwordEncoder;
     this.refreshTokens = refreshTokens;
@@ -37,21 +40,24 @@ public class AuthService {
     this.rateLimiter = rateLimiter;
     this.apiLimiter = apiLimiter;
     this.limits = limits;
+    this.emails = emails;
   }
 
   public AuthResponse register(RegisterRequest r, String ip) {
     apiLimiter.check("register:" + ip, limits.getRegister(), "Příliš mnoho registrací. Zkuste to později.");
-    if (users.existsByEmailIgnoreCase(r.email())) {
+    var email = emails.encrypt(r.email());
+    if (users.existsByEmailBidx(email.blindIndex())) {
       throw ApiException.conflict("EMAIL_EXISTS", "E-mail je již registrován.");
     }
     User u = new User();
-    u.setEmail(r.email().toLowerCase());
+    u.setEmailEnc(email.encrypted());
+    u.setEmailBidx(email.blindIndex());
+    u.setEmailBidxKeyVersion(email.keyVersion());
     u.setPasswordHash(passwordEncoder.encode(r.password()));
     u.setDisplayName(r.displayName());
     u.setSellerType(r.sellerType());
     u.setCreatedAt(OffsetDateTime.now());
-    // Registrace nikdy nepřiděluje administrátorská práva; ta se nastavují
-    // výhradně ruční změnou users.is_admin v databázi.
+    // Registrace nikdy nepřiděluje role; ty se přidělují výhradně administrátorem.
     users.save(u);
     var issued = refreshTokens.issue(u);
     return new AuthResponse(u.getId(), issued.accessToken(), issued.refreshToken());
@@ -71,7 +77,8 @@ public class AuthService {
 
   public AuthResponse login(LoginRequest r, String ip) {
     rateLimiter.check(ip);
-    User u = users.findByEmailIgnoreCase(r.email()).orElse(null);
+    List<User> matches = users.findByEmailBidxIn(emails.blindCandidates(r.email()));
+    User u = matches.isEmpty() ? null : matches.get(0);
     // Heslo ověříme VŽDY (i pro neexistující e-mail — dummy hash), jinak by
     // odpověď prozrazovala existenci/stav účtu a časování by umožňovalo enumeraci.
     boolean passwordOk = passwordEncoder.matches(r.password(),

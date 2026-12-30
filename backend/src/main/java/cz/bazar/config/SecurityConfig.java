@@ -75,12 +75,21 @@ public class SecurityConfig {
       .authorizeHttpRequests(a -> a
         .requestMatchers("/auth/change-password").authenticated()
         .requestMatchers("/health", "/actuator/health", "/actuator/info", "/auth/**", "/error").permitAll()
+        .requestMatchers("/files/kyc").permitAll()
         .requestMatchers("/ws", "/ws/**").permitAll()
         .requestMatchers(HttpMethod.GET, "/listings/mine").authenticated()
         .requestMatchers(HttpMethod.GET, "/listings/search", "/listings/feed", "/listings/*", "/listings/*/rights-info",
             "/listings/*/images/*", "/users/*", "/users/*/badges", "/users/*/rating", "/users/*/reviews").permitAll()
         .requestMatchers(HttpMethod.GET, "/geo/**").permitAll()
         .requestMatchers(HttpMethod.GET, "/chat/interest").permitAll()
+        .requestMatchers("/admin/verifications/**").hasRole("COMPLIANCE")
+        .requestMatchers("/admin/dac7/**").hasRole("FINANCE")
+        .requestMatchers("/admin/encryption/**").hasRole("ADMIN")
+        .requestMatchers("/admin/audit/**").hasRole("COMPLIANCE")
+        .requestMatchers("/admin/users/*/roles").hasRole("ADMIN")
+        .requestMatchers("/admin/users/*/restriction").hasRole("COMPLIANCE")
+        .requestMatchers("/admin/users/**").hasAnyRole("SUPPORT", "ADMIN")
+        .requestMatchers("/admin/moderation/**", "/admin/disputes/**").hasRole("SUPPORT")
         .requestMatchers("/admin/**").hasRole("ADMIN")
         .anyRequest().authenticated())
       .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);

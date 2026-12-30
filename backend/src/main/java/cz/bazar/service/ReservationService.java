@@ -36,6 +36,7 @@ public class ReservationService {
   private final RateLimitProperties limits;
   private final ReservationProperties props;
   private final AuditService audit;
+  private final Dac7ArchiveService dac7Archive;
   private final RealtimeService realtime;
 
   /** Výsledek přiřazení rezervace prodejcem: nová/aktualizovaná rezervace + zrušené cizí. */
@@ -201,6 +202,7 @@ public class ReservationService {
     t.setCompletedAt(now);
     t.setConfirmedAt(r.getConfirmedAt() == null ? now : r.getConfirmedAt());
     SaleTransaction saved = transactions.save(t);
+    dac7Archive.archiveSale(saved, listing);
 
     r.setStatus(Reservation.COMPLETED);
     r.setClosedAt(now);

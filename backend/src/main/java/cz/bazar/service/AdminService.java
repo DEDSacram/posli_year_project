@@ -33,6 +33,7 @@ public class AdminService {
   private final AuditService audit;
   private final RefreshTokenTxOps refreshTxOps;
   private final TokenRevocationStore revocations;
+  private final EmailCryptoService emails;
 
   /**
    * Audit log — stránkovaný, volitelně filtrovaný podle akce.
@@ -68,20 +69,32 @@ public class AdminService {
   }
 
   /** Výpis uživatelů pro administraci, volitelně s fulltextovým filtrem. */
-  @Transactional(readOnly = true)
+  @Transactional
   public Map<String, Object> users(String q, Long cursor, int limit) {
     User admin = current.require();
     int n = Math.min(Math.max(limit, 1), MAX_LIMIT);
     String query = q == null ? "" : q.strip();
-    List<User> rows = cursor == null
-        ? users.searchFirst(query, PageRequest.of(0, n + 1))
-        : users.search(query, cursor, PageRequest.of(0, n + 1));
+    List<User> rows;
+    if (query.contains("@")) {
+      List<User> matches = users.findByEmailBidxIn(emails.blindCandidates(query)).stream()
+          .filter(u -> cursor == null || u.getId() < cursor)
+          .sorted((a, b) -> Long.compare(b.getId(), a.getId()))
+          .limit(n + 1L)
+          .toList();
+      rows = matches;
+    } else {
+      rows = cursor == null
+          ? users.searchFirst(query, PageRequest.of(0, n + 1))
+          : users.search(query, cursor, PageRequest.of(0, n + 1));
+    }
     String next = null;
     List<User> page = rows;
     if (rows.size() > n) {
       page = rows.subList(0, n);
       next = String.valueOf(page.get(page.size() - 1).getId());
     }
+    audit.log(admin.getId(), "ADMIN_USERS_READ", "user", null, "USER_ADMINISTRATION",
+        "email(masked),displayName,roles");
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("data", page.stream().map(this::toUserMap).toList());
     out.put("nextCursor", next);
@@ -129,13 +142,51 @@ public class AdminService {
     return toUserMap(target);
   }
 
+  /** Změna rolí uživatele (jen ADMIN); okamžitě zneplatní jeho session. */
+  @Transactional
+  public Map<String, Object> setRoles(Long userId, java.util.Set<String> newRoles) {
+    User admin = current.require();
+    java.util.Set<String> allowed = java.util.Set.of("SUPPORT", "COMPLIANCE", "FINANCE", "ADMIN");
+    java.util.Set<String> roles = new java.util.HashSet<>();
+    if (newRoles != null) for (String r : newRoles) {
+      if (!allowed.contains(r)) throw ApiException.badRequest("INVALID_ROLE", "Neznámá role: " + r);
+      roles.add(r);
+    }
+    User target = users.findByIdForUpdate(userId)
+        .orElseThrow(() -> ApiException.notFound("USER_NOT_FOUND", "Uživatel nenalezen."));
+    if (target.getId().equals(admin.getId()) && !roles.contains("ADMIN")) {
+      throw ApiException.badRequest("CANNOT_DEMOTE_SELF", "Nemůžete odebrat ADMIN sám sobě.");
+    }
+    if (!roles.contains("ADMIN") && anotherAdmins(users, target) == 0) {
+      throw ApiException.badRequest("LAST_ADMIN", "Nelze odebrat poslední ADMIN roli.");
+    }
+    long nextVersion = target.getAuthVersion() + 1;
+    target.setRoles(roles);
+    target.setAuthVersion(nextVersion);
+    users.save(target);
+    refreshTxOps.revokeAllForUserInTx(target);
+    revocations.setAuthVersion(target.getId(), nextVersion);
+    audit.log(admin.getId(), "USER_ROLES_UPDATED", "user", target.getId(), "ACCESS_CONTROL",
+        "roles=" + String.join(",", roles));
+    return toUserMap(target);
+  }
+
+  private static long anotherAdmins(cz.bazar.repository.UserRepository users, User target) {
+    return users.findAll().stream()
+        .filter(u -> !u.getId().equals(target.getId()) && u.getDeletedAt() == null && u.hasRole("ADMIN"))
+        .count();
+  }
+
   private Map<String, Object> toMap(AuditLog a) {
     Map<String, Object> m = new LinkedHashMap<>();
     m.put("id", a.getId());
     m.put("actorId", a.getActorId());
+    m.put("actorRole", a.getActorRole());
     m.put("action", a.getAction());
     m.put("targetType", a.getTargetType());
     m.put("targetId", a.getTargetId());
+    m.put("purpose", a.getPurpose());
+    m.put("fields", a.getFields());
     m.put("createdAt", a.getCreatedAt());
     return m;
   }
@@ -143,14 +194,24 @@ public class AdminService {
   private Map<String, Object> toUserMap(User u) {
     Map<String, Object> m = new LinkedHashMap<>();
     m.put("id", u.getId());
-    m.put("email", u.getEmail());
+    String decrypted = u.getEmailEnc() == null ? null : emails.decrypt(u);
+    m.put("email", maskEmail(decrypted));
     m.put("displayName", u.getDisplayName());
     m.put("sellerType", u.getSellerType());
-    m.put("isAdmin", u.isAdmin());
+    m.put("isAdmin", u.hasRole("ADMIN"));
+    m.put("roles", new java.util.TreeSet<>(u.getRoles()));
     m.put("blocked", u.isBlocked());
     m.put("blockReason", u.getBlockReason());
     m.put("deleted", u.getDeletedAt() != null);
+    m.put("processingRestricted", u.getProcessingRestrictedAt() != null);
     m.put("createdAt", u.getCreatedAt());
     return m;
+  }
+
+  static String maskEmail(String email) {
+    if (email == null || email.isBlank()) return null;
+    int at = email.indexOf('@');
+    if (at <= 0) return "***";
+    return email.charAt(0) + "***@" + email.substring(at + 1);
   }
 }

@@ -4,6 +4,8 @@ import cz.bazar.crypto.envelope.KeyRegistryService;
 import cz.bazar.dto.Dtos.BlockRequest;
 import cz.bazar.dto.Dtos.DisputeResolve;
 import cz.bazar.dto.Dtos.VerificationDecision;
+import cz.bazar.dto.Dtos.RolesUpdate;
+import cz.bazar.dto.Dtos.RestrictionUpdate;
 import cz.bazar.service.AdminService;
 import cz.bazar.service.AuditService;
 import cz.bazar.service.CurrentUserService;
@@ -31,13 +33,15 @@ public class AdminController {
   private final AuditService audit;
   private final CurrentUserService current;
   private final KeyRegistryService keyRegistry;
+  private final cz.bazar.service.GdprService gdpr;
 
   public AdminController(ModerationService moderation, Dac7Service dac7, DisputeService disputes,
                          SellerService sellers, AdminService admin, AuditService audit,
-                         CurrentUserService current, KeyRegistryService keyRegistry) {
+                         CurrentUserService current, KeyRegistryService keyRegistry,
+                         cz.bazar.service.GdprService gdpr) {
     this.moderation = moderation; this.dac7 = dac7; this.disputes = disputes;
     this.sellers = sellers; this.admin = admin; this.audit = audit; this.current = current;
-    this.keyRegistry = keyRegistry;
+    this.keyRegistry = keyRegistry; this.gdpr = gdpr;
   }
 
   // ---------- moderace ----------
@@ -97,6 +101,12 @@ public class AdminController {
     return sellers.decideVerification(userId, false, r == null ? null : r.note());
   }
 
+  /** Krátkodobě podepsané URL pro bezpečné zobrazení dokladu (COMPLIANCE). */
+  @GetMapping("/verifications/{userId}/document-url")
+  public Map<String, Object> verificationDocumentUrl(@PathVariable Long userId) {
+    return sellers.documentSignedUrl(userId);
+  }
+
   /** Obsah dokladu obchodníka pro rozhodnutí administrátora (auditováno, no-store). */
   @GetMapping("/verifications/{userId}/document")
   public ResponseEntity<byte[]> verificationDocument(@PathVariable Long userId) {
@@ -129,6 +139,16 @@ public class AdminController {
   public Map<String, Object> users(@RequestParam(defaultValue = "") String q,
       @RequestParam(required = false) Long cursor, @RequestParam(defaultValue = "50") int limit) {
     return admin.users(q, cursor, limit);
+  }
+
+  @PutMapping("/users/{id}/roles")
+  public Map<String, Object> setRoles(@PathVariable Long id, @jakarta.validation.Valid @RequestBody RolesUpdate r) {
+    return admin.setRoles(id, r.roles());
+  }
+
+  @PutMapping("/users/{id}/restriction")
+  public Map<String, Object> setRestriction(@PathVariable Long id, @jakarta.validation.Valid @RequestBody RestrictionUpdate r) {
+    return gdpr.setProcessingRestriction(id, r.restricted());
   }
 
   @PostMapping("/users/{id}/block")

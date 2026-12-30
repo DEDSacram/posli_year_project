@@ -46,7 +46,7 @@ class TransactionServiceTest {
     current = mock(CurrentUserService.class);
     service = new TransactionService(transactions, reservations, listings, reviews, users,
         mock(ConversationRepository.class), mock(ChatMessageRepository.class),
-        current, mock(AuditService.class), mock(RealtimeService.class));
+        current, mock(AuditService.class), mock(RealtimeService.class), mock(Dac7ArchiveService.class));
     when(current.currentUserId()).thenReturn(1L);
     when(users.findById(anyLong())).thenReturn(Optional.empty());
     when(transactions.save(any(SaleTransaction.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -55,7 +55,6 @@ class TransactionServiceTest {
   private static User user(Long id) {
     User u = new User();
     u.setId(id);
-    u.setEmail("u" + id + "@test.cz");
     u.setDisplayName("U" + id);
     u.setSellerType("private");
     return u;

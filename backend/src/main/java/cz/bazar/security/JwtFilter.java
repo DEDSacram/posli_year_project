@@ -76,9 +76,11 @@ public class JwtFilter extends OncePerRequestFilter {
       String subject = claims.getSubject();
       String sid = claims.get(JwtService.CLAIM_SID, String.class);
       Long ver = JwtService.longClaim(claims, JwtService.CLAIM_VERSION);
-      Boolean admin = claims.get(JwtService.CLAIM_ADMIN, Boolean.class);
-      if (subject == null || sid == null || sid.isBlank() || ver == null || admin == null) return null;
-      return new AuthPrincipal(Long.parseLong(subject), sid, ver, admin);
+      Object rawRoles = claims.get(JwtService.CLAIM_ROLES);
+      if (subject == null || sid == null || sid.isBlank() || ver == null || !(rawRoles instanceof java.util.Collection<?> rc)) return null;
+      java.util.Set<String> roles = new java.util.HashSet<>();
+      for (Object o : rc) if (o instanceof String rs && !rs.isBlank()) roles.add(rs);
+      return new AuthPrincipal(Long.parseLong(subject), sid, ver, java.util.Set.copyOf(roles));
     } catch (Exception e) {
       SecurityContextHolder.clearContext();
       return null;
@@ -88,7 +90,9 @@ public class JwtFilter extends OncePerRequestFilter {
   private void authenticate(AuthPrincipal principal) {
     List<SimpleGrantedAuthority> authorities = new ArrayList<>();
     authorities.add(new SimpleGrantedAuthority("ROLE_USER"));
-    if (principal.admin()) authorities.add(new SimpleGrantedAuthority("ROLE_ADMIN"));
+    for (String role : principal.roles()) {
+      authorities.add(new SimpleGrantedAuthority("ROLE_" + role));
+    }
     SecurityContextHolder.getContext().setAuthentication(
         new UsernamePasswordAuthenticationToken(principal, null, authorities));
   }

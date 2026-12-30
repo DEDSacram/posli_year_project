@@ -44,7 +44,7 @@ class RefreshTokenServiceTest {
 
   @Test
   void pristupovy_token_jako_refresh_neprojde() {
-    String access = jwt.accessToken(5L, "sid-1", 0L, false);
+    String access = jwt.accessToken(5L, "sid-1", 0L, java.util.Set.of());
     assertThatThrownBy(() -> service.rotate(access))
         .isInstanceOfSatisfying(ApiException.class,
             e -> assertThat(e.getCode()).isEqualTo("INVALID_TOKEN"));

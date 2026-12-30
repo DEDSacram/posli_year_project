@@ -40,7 +40,6 @@ class UserServiceTest {
   private User user(Long id, String sellerType) {
     User u = new User();
     u.setId(id);
-    u.setEmail("u" + id + "@test.cz");
     u.setDisplayName("Uživatel");
     u.setSellerType(sellerType);
     return u;

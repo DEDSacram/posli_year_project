@@ -1,115 +1,55 @@
 package cz.bazar.service;
 
-import cz.bazar.crypto.envelope.EnvelopeCryptoService;
-import cz.bazar.domain.Listing;
-import cz.bazar.domain.SaleTransaction;
-import cz.bazar.domain.SellerTaxProfile;
-import cz.bazar.domain.User;
-import cz.bazar.repository.ListingRepository;
-import cz.bazar.repository.SaleTransactionRepository;
-import cz.bazar.repository.SellerTaxProfileRepository;
-import cz.bazar.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.time.OffsetDateTime;
-import java.time.format.DateTimeFormatter;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
- * Daňový výkaz pro platformu (DAC7 — směrnice 2011/16/EU, implementovaná v ČR
- * zákonným opatřením a vyhláškou k DZ). Výkaz obsahuje za každého prodejce
- * identifikační údaje (jméno, DIČ/IČO), počet a hodnotu prodejů a příznak,
- * zda prodejce překročil reportingový práh.
+ * Daňový výkaz DAC7 (směrnice 2011/16/EU). Všechna data čte výhradně z
+ * šifrovaného DAC7 archivu — díky tomu výkaz funguje i po výmazu živého účtu.
  */
 @Service
 @RequiredArgsConstructor
 public class Dac7Service {
-  private static final DateTimeFormatter TS = DateTimeFormatter.ISO_OFFSET_DATE_TIME;
+  private final Dac7ArchiveService archive;
 
-  private final SaleTransactionRepository transactions;
-  private final UserRepository users;
-  private final SellerTaxProfileRepository profiles;
-  private final ListingRepository listings;
-  private final EnvelopeCryptoService crypto;
-
-  /** Řádek výkazu — jedna obchodující osoba. */
   public record Row(Long userId, String email, String fullName, String taxId, String ico,
                     String iban, long salesCount, BigDecimal totalAmountCzk, boolean reportable) {}
 
-  /** Detail jednoho prodeje pro rozšířený výkaz (`?detail=true`). */
   public record SaleLine(Long transactionId, Long sellerId, String sellerEmail, Long listingId,
                          String listingTitle, BigDecimal priceCzk, String completedAt, String sellerType) {}
 
   public List<Row> collect(int year) {
-    List<Object[]> agg = transactions.aggregateBySellerAndYear(year);
-    List<Row> out = new ArrayList<>();
-    for (Object[] a : agg) {
-      Long sellerId = ((Number) a[0]).longValue();
-      long count = ((Number) a[1]).longValue();
-      BigDecimal total = amount(a[2]);
-      boolean reportable = count >= SellerService.DAC7_COUNT_THRESHOLD
-          || total.compareTo(BigDecimal.valueOf(SellerService.DAC7_AMOUNT_THRESHOLD_CZK)) >= 0;
-      if (!reportable) continue; // jen prodejci nad prahem
-      out.add(rowFor(sellerId, count, total, true));
-    }
-    return out;
+    return mapRows(archive.collect(year, false));
   }
 
-  /** Všichni prodejci daného roku včetně těch pod prahem (pro kontrolní souhrn). */
   public List<Row> collectAll(int year) {
-    List<Object[]> agg = transactions.aggregateBySellerAndYear(year);
+    return mapRows(archive.collect(year, true));
+  }
+
+  private List<Row> mapRows(List<Dac7ArchiveService.SellerRow> rows) {
     List<Row> out = new ArrayList<>();
-    for (Object[] a : agg) {
-      Long sellerId = ((Number) a[0]).longValue();
-      long count = ((Number) a[1]).longValue();
-      BigDecimal total = amount(a[2]);
-      boolean reportable = count >= SellerService.DAC7_COUNT_THRESHOLD
-          || total.compareTo(BigDecimal.valueOf(SellerService.DAC7_AMOUNT_THRESHOLD_CZK)) >= 0;
-      out.add(rowFor(sellerId, count, total, reportable));
+    for (var r : rows) {
+      out.add(new Row(r.userId(), r.email(), r.fullName(), r.taxId(), r.ico(), r.iban(),
+          r.salesCount(), r.totalAmountCzk(), r.reportable()));
     }
     return out;
   }
 
-  private static BigDecimal amount(Object value) {
-    if (value == null) return BigDecimal.ZERO.setScale(PriceRules.SCALE);
-    BigDecimal b = value instanceof BigDecimal v ? v : new BigDecimal(value.toString());
-    return b.setScale(PriceRules.SCALE);
-  }
-
-  private Row rowFor(Long sellerId, long count, BigDecimal total, boolean reportable) {
-    User u = users.findById(sellerId).orElse(null);
-    String email = u == null ? "" : u.getEmail();
-    String name = "", taxId = "", ico = "", iban = "";
-    SellerTaxProfile p = profiles.findById(sellerId).orElse(null);
-    if (p != null) {
-      name = dec(p.getFullName());
-      taxId = dec(p.getTaxId());
-      ico = dec(p.getIco());
-      iban = dec(p.getIban());
-    }
-    return new Row(sellerId, email, name, taxId, ico, iban, count, total, reportable);
-  }
-
-  /** Rozšířený výkaz: agregace po prodejcích i jednotlivé prodeje. */
-  @Transactional(readOnly = true)
   public List<SaleLine> saleLines(int year) {
     List<SaleLine> out = new ArrayList<>();
-    for (SaleTransaction t : transactions.findAllCompletedByYear(year)) {
-      String email = users.findById(t.getSellerId()).map(User::getEmail).orElse("");
-      String title = listings.findById(t.getListingId()).map(Listing::getTitle).orElse("");
-      out.add(new SaleLine(t.getId(), t.getSellerId(), email, t.getListingId(), title,
-          t.getPriceCzk() == null ? null : t.getPriceCzk().setScale(PriceRules.SCALE),
-          t.getCompletedAt() == null ? null : TS.format(t.getCompletedAt()),
-          t.getSellerTypeSnapshot()));
+    for (var s : archive.saleLines(year)) {
+      out.add(new SaleLine(s.transactionId(), s.sellerId(), s.sellerEmail(), s.listingId(),
+          s.listingTitle(), s.priceCzk(), s.completedAt(), s.sellerType()));
     }
     return out;
   }
 
-  /** Souhrn pro dashboard administrace (JSON, bez exportu do souboru). */
-  @Transactional(readOnly = true)
   public Map<String, Object> summary(int year) {
     List<Row> all = collectAll(year);
     long reportable = all.stream().filter(Row::reportable).count();
@@ -134,7 +74,6 @@ public class Dac7Service {
     return w.toString();
   }
 
-  /** Streamující zápis CSV — výkaz se neskládá celý v paměti. */
   public void writeCsv(int year, Appendable out) throws java.io.IOException {
     out.append("user_id;email;full_name;tax_id;ico;iban;sales_count;total_amount_czk;reportable\n");
     for (Row r : collect(year)) {
@@ -205,22 +144,6 @@ public class Dac7Service {
     out.append("</dac7-sales>\n");
   }
 
-  /**
-   * Dešifrování pole výkazu. SELHÁNÍ DEŠIFROVÁNÍ = VÝjimka a pád celého exportu —
-   * dřív se chyba polykala a do výkazu se tichem zkopírovala prázdná hodnota,
-   * což je regulátorské riziko (DAC7 výkaz nesmí obsahovat nesmysly).
-   */
-  private String dec(byte[] v) {
-    if (v == null || v.length == 0) return "";
-    String s = crypto.decrypt(v);
-    return s == null ? "" : s;
-  }
-
-  /**
-   * CSV buňka: řádky se sploští, hodnota začínající `= + - @` se neutralizuje
-   * apostrofem (proti formula injection v tabulkovém procesoru) a hodnoty
-   * obsahující oddělovač/uvozovky se citují dle RFC 4180 (zdvojení uvozovek).
-   */
   private String esc(String s) {
     if (s == null) return "";
     String v = s.replace("\r", " ").replace("\n", " ");

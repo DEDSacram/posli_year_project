@@ -13,7 +13,7 @@ import static org.assertj.core.api.Assertions.*;
 class AdminGovernanceIT extends AbstractIntegrationTest {
 
   @Test
-  void adminRoleCanOnlyBeGrantedByManualDatabaseChange() {
+  void adminRoleCanOnlyBeGrantedByManualDatabaseChangeOrAdminApi() {
     String email = "manual-admin@t.cz";
     Account account = registerAccount(email, "private");
 
@@ -21,9 +21,9 @@ class AdminGovernanceIT extends AbstractIntegrationTest {
     ResponseEntity<String> before = exchange(HttpMethod.GET, "/admin/users", null, account.token());
     assertThat(before.getStatusCode().value()).isEqualTo(403);
 
-    jdbc.update("UPDATE users SET is_admin = TRUE WHERE id = ?", account.id());
+    jdbc.update("INSERT INTO user_roles(user_id, role) VALUES (?, 'ADMIN')", account.id());
 
-    // Již vydaný token admin claim nemá, nové přihlášení už ano.
+    // Již vydaný token role claim nemá, nové přihlášení už ano.
     ResponseEntity<String> oldToken = exchange(HttpMethod.GET, "/admin/users", null, account.token());
     assertThat(oldToken.getStatusCode().value()).isEqualTo(403);
     ResponseEntity<String> after = exchange(HttpMethod.GET, "/admin/users", null, loginAccount(email).token());
@@ -78,10 +78,11 @@ class AdminGovernanceIT extends AbstractIntegrationTest {
     String admin = adminAccount().token();
     registerUser("hledany-clovek@t.cz", "private");
 
-    JsonNode found = get("/admin/users?q=hledany", admin);
-    assertThat(found.get("data")).isNotEmpty();
-    assertThat(found.get("data").get(0).get("email").asText()).isEqualTo("hledany-clovek@t.cz");
-    assertThat(found.get("nextCursor")).isNotNull();
+    // Přesný e-mail funguje přes HMAC blind index; částečný e-mail se záměrně nehledá.
+    JsonNode found = get("/admin/users?q=hledany-clovek@t.cz", admin);
+    assertThat(found.get("data")).hasSize(1);
+    assertThat(found.get("data").get(0).get("email").asText()).isEqualTo("h***@t.cz");
+    assertThat(found.has("nextCursor")).isTrue();
   }
 
   @Test

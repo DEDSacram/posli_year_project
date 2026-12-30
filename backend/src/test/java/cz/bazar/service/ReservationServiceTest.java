@@ -46,7 +46,7 @@ class ReservationServiceTest {
     service = new ReservationService(reservations, listings, transactions, users,
         mock(ConversationRepository.class), mock(ChatMessageRepository.class), current,
         mock(ApiRateLimiter.class), new RateLimitProperties(), new ReservationProperties(),
-        mock(AuditService.class), mock(RealtimeService.class));
+        mock(AuditService.class), mock(Dac7ArchiveService.class), mock(RealtimeService.class));
     when(reservations.save(any(Reservation.class))).thenAnswer(inv -> inv.getArgument(0));
     when(transactions.save(any(SaleTransaction.class))).thenAnswer(inv -> inv.getArgument(0));
     when(users.findById(anyLong())).thenReturn(Optional.empty());

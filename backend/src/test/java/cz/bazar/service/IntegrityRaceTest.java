@@ -35,7 +35,6 @@ class IntegrityRaceTest {
     current = mock(CurrentUserService.class);
     me = new User();
     me.setId(1L);
-    me.setEmail("ja@t.cz");
     when(current.require()).thenReturn(me);
   }
 

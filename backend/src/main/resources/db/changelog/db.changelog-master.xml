@@ -69,4 +69,7 @@
   <changeSet id="V22__reservations" author="bazar">
     <sqlFile path="db/changelog/V22__reservations.sql" relativeToChangelogFile="false" splitStatements="true" stripComments="true"/>
   </changeSet>
+  <changeSet id="V23__gdpr_dac7_hardening" author="bazar">
+    <sqlFile path="db/changelog/V23__gdpr_dac7_hardening.sql" relativeToChangelogFile="false" splitStatements="true" stripComments="true"/>
+  </changeSet>
 </databaseChangeLog>

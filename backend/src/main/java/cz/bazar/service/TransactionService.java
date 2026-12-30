@@ -39,6 +39,7 @@ public class TransactionService {
   private final CurrentUserService current;
   private final AuditService audit;
   private final RealtimeService realtime;
+  private final Dac7ArchiveService dac7Archive;
 
   /**
    * Odstoupení spotřebitele od smlouvy (§ 1829 OZ). Smí ho učinit jen kupující,
@@ -64,6 +65,7 @@ public class TransactionService {
     t.setWithdrawnAt(OffsetDateTime.now());
     t.setWithdrawalReason(reason);
     SaleTransaction saved = transactions.save(t);
+    dac7Archive.updateSaleStatus(saved);
     // Odstoupení znamená, že k prodeji nedošlo: inzerát se vrátí do nabídky,
     // pokud kvůli němu neběží jiné dokončené obchody.
     if (!transactions.existsByListingIdAndStatus(t.getListingId(), "completed")) {

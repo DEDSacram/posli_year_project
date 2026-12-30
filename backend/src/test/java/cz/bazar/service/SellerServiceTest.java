@@ -31,6 +31,9 @@ class SellerServiceTest {
   private ListingRepository listingRepo;
   private SellerService service;
   private cz.bazar.crypto.envelope.EnvelopeCryptoService crypto;
+  private KycService kyc;
+  private cz.bazar.security.SignedUrlService signedUrls;
+  private Dac7ArchiveService dac7Archive;
 
   @BeforeEach
   void setUp() {
@@ -40,15 +43,18 @@ class SellerServiceTest {
     audit = mock(AuditService.class);
     listingRepo = mock(ListingRepository.class);
     crypto = TestSupport.newEnvelopeCrypto();
+    kyc = mock(KycService.class);
+    signedUrls = mock(cz.bazar.security.SignedUrlService.class);
+    dac7Archive = mock(Dac7ArchiveService.class);
+    lenient().when(kyc.hasLive(5L)).thenReturn(true);
     stubYear(0, BigDecimal.ZERO);
     service = new SellerService(profiles, users, mock(SaleTransactionRepository.class),
-        listingRepo, crypto, current, audit);
+        listingRepo, crypto, current, audit, kyc, dac7Archive, signedUrls);
   }
 
   private User trader(Long id) {
     User u = new User();
     u.setId(id);
-    u.setEmail("trader@test.cz");
     u.setDisplayName("Obchodník");
     u.setSellerType("trader");
     return u;
@@ -62,7 +68,6 @@ class SellerServiceTest {
     p.setIban("iban".getBytes(StandardCharsets.UTF_8));
     p.setIco("12345678".getBytes(StandardCharsets.UTF_8));
     p.setSelfCert(true);
-    p.setIdDoc("doklad".getBytes(StandardCharsets.UTF_8));
     p.applyVerificationStatus(SellerTaxProfile.STATUS_PENDING);
     return p;
   }
@@ -117,6 +122,7 @@ class SellerServiceTest {
     SellerTaxProfile p = new SellerTaxProfile();
     p.setUserId(5L);
     when(profiles.findById(5L)).thenReturn(Optional.of(p));
+    when(kyc.hasLive(5L)).thenReturn(false);
 
     assertThatThrownBy(() -> service.decideVerification(5L, true, null))
         .isInstanceOf(ApiException.class)
@@ -183,13 +189,18 @@ class SellerServiceTest {
     when(current.require()).thenReturn(admin);
     when(users.findById(5L)).thenReturn(Optional.of(trader(5L)));
     SellerTaxProfile p = pendingProfile(5L);
-    p.setIdDoc(crypto.encryptBytes(png));
     when(profiles.findById(5L)).thenReturn(Optional.of(p));
+    cz.bazar.domain.KycDocument doc = new cz.bazar.domain.KycDocument();
+    doc.setId(99L);
+    doc.setUserId(5L);
+    when(kyc.findLive(5L)).thenReturn(doc);
+    when(kyc.readDecrypted(doc)).thenReturn(png);
 
     byte[] viewed = service.documentForAdmin(5L);
 
     assertThat(viewed).isEqualTo(png);
-    verify(audit).log(eq(1L), eq("TRADER_DOCUMENT_VIEWED"), eq("user"), eq(5L));
+    verify(audit).log(eq(1L), eq("TRADER_DOCUMENT_VIEWED"), eq("user"), eq(5L),
+        eq("KYC_VERIFICATION"), eq("kyc_document"));
   }
 
   @Test
@@ -221,9 +232,10 @@ class SellerServiceTest {
     p.setIban("x".getBytes());
     when(profiles.findById(5L)).thenReturn(Optional.of(p));
 
-    service.uploadIdDocument(new MockMultipartFile("file", "doc.pdf", "application/pdf", "%PDF".getBytes()));
+    byte[] pdf = "%PDF".getBytes();
+    service.uploadIdDocument(new MockMultipartFile("file", "doc.pdf", "application/pdf", pdf));
 
-    assertThat(p.getIdDoc()).isNotNull();
+    verify(kyc).uploadLive(5L, pdf, "application/pdf");
     verify(profiles).save(p);
   }
 
@@ -253,7 +265,6 @@ class SellerServiceTest {
         org.mockito.ArgumentCaptor.forClass(SellerTaxProfile.class);
     verify(profiles).save(captor.capture());
     SellerTaxProfile saved = captor.getValue();
-    assertThat(saved.getIdDoc()).isNotNull();
     assertThat(saved.getFullName()).isNull();
     assertThat(saved.getDateOfBirth()).isNull();
     assertThat(saved.getStreet()).isNull();
@@ -451,6 +462,7 @@ class SellerServiceTest {
   void verificationStatusWithoutProfileIsPending() {
     when(current.require()).thenReturn(trader(5L));
     when(profiles.findById(5L)).thenReturn(Optional.empty());
+    when(kyc.hasLive(5L)).thenReturn(false);
 
     assertThat(service.myVerification()).containsEntry("status", SellerTaxProfile.STATUS_PENDING)
         .containsEntry("hasDocument", false);

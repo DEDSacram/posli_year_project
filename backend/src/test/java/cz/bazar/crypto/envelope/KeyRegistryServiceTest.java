@@ -104,4 +104,22 @@ class KeyRegistryServiceTest {
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("neexistuje");
   }
+
+  @Test
+  void archiveCohortKeyIsSeparateAndCanBeDestroyed() {
+    registry.bootstrap();
+    KeyRegistryService.ActiveKey archiveKey = registry.getOrCreateArchiveKey(2026);
+    assertThat(archiveKey.id()).isNotEqualTo(registry.getActiveKey().id());
+    assertThat(archiveKey.dek()).hasSize(32);
+    assertThat(registry.getOrCreateArchiveKey(2026).id()).isEqualTo(archiveKey.id()); // stejný cohort
+
+    registry.destroyKey(archiveKey.id());
+
+    assertThatThrownBy(() -> registry.getKey(archiveKey.id()))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("zničen");
+    assertThat(registry.keyExists(archiveKey.id())).isFalse();
+    // live klíč zůstal nedotčený
+    assertThat(registry.getActiveKey().dek()).hasSize(32);
+  }
 }

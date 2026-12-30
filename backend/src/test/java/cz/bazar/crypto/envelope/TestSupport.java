@@ -39,14 +39,24 @@ public final class TestSupport {
       store.add(k);
       return k;
     });
-    when(repo.countByDomainAndStatus(anyString(), anyString())).thenAnswer(inv ->
+    when(repo.countByDomainAndCohortAndStatus(anyString(), anyString(), anyString())).thenAnswer(inv ->
         store.stream()
-            .filter(k -> k.getDomain().equals(inv.getArgument(0)) && k.getStatus().equals(inv.getArgument(1)))
+            .filter(k -> k.getDomain().equals(inv.getArgument(0))
+                && k.getCohort().equals(inv.getArgument(1))
+                && k.getStatus().equals(inv.getArgument(2)))
             .count());
-    when(repo.findFirstByDomainAndStatusOrderByIdDesc(anyString(), anyString())).thenAnswer(inv ->
+    when(repo.findFirstByDomainAndCohortAndStatusOrderByIdDesc(anyString(), anyString(), anyString())).thenAnswer(inv ->
         store.stream()
-            .filter(k -> k.getDomain().equals(inv.getArgument(0)) && k.getStatus().equals(inv.getArgument(1)))
+            .filter(k -> k.getDomain().equals(inv.getArgument(0))
+                && k.getCohort().equals(inv.getArgument(1))
+                && k.getStatus().equals(inv.getArgument(2)))
             .max(Comparator.comparing(DataEncryptionKey::getId)));
+    when(repo.findByDomainAndCohort(anyString(), anyString())).thenAnswer(inv ->
+        store.stream()
+            .filter(k -> k.getDomain().equals(inv.getArgument(0)) && k.getCohort().equals(inv.getArgument(1)))
+            .toList());
+    when(repo.findByStatus(anyString())).thenAnswer(inv ->
+        store.stream().filter(k -> k.getStatus().equals(inv.getArgument(0))).toList());
     when(repo.findById(anyLong())).thenAnswer(inv ->
         store.stream().filter(k -> k.getId().equals(inv.<Long>getArgument(0))).findFirst());
     when(repo.existsById(anyLong())).thenAnswer(inv ->

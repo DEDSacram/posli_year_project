@@ -13,14 +13,14 @@ class JwtServiceTest {
   @Test
   void access_token_obsahuje_jen_pouzivane_claimy() {
     JwtService jwt = new JwtService(GOOD, 15, 30);
-    String token = jwt.accessToken(7L, "session-1", 3L, true);
+    String token = jwt.accessToken(7L, "session-1", 3L, java.util.Set.of("ADMIN"));
     var claims = jwt.parse(token);
 
     assertThat(claims.getSubject()).isEqualTo("7");
     assertThat(claims.get("typ", String.class)).isEqualTo("access");
     assertThat(claims.get("sid", String.class)).isEqualTo("session-1");
     assertThat(JwtService.longClaim(claims, "ver")).isEqualTo(3L);
-    assertThat(claims.get("admin", Boolean.class)).isTrue();
+    assertThat(claims.get("roles", java.util.List.class)).containsExactly("ADMIN");
     assertThat(claims.get("email")).isNull();
     assertThat(claims.getId()).isNull();
     assertThat(claims.getIssuedAt()).isNull();
@@ -37,7 +37,7 @@ class JwtServiceTest {
     assertThat(claims.get("typ", String.class)).isEqualTo("refresh");
     assertThat(JwtService.longClaim(claims, "ver")).isEqualTo(4L);
     assertThat(claims.get("sid")).isNull();
-    assertThat(claims.get("admin")).isNull();
+    assertThat(claims.get("roles")).isNull();
     assertThat(claims.get("email")).isNull();
   }
 

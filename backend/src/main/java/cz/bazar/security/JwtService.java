@@ -15,7 +15,7 @@ public class JwtService {
   public static final String CLAIM_TYPE = "typ";
   public static final String CLAIM_SID = "sid";
   public static final String CLAIM_VERSION = "ver";
-  public static final String CLAIM_ADMIN = "admin";
+  public static final String CLAIM_ROLES = "roles";
   public static final String TYPE_ACCESS = "access";
   public static final String TYPE_REFRESH = "refresh";
 
@@ -48,17 +48,18 @@ public class JwtService {
 
   /**
    * Access token nese jen to, co filtr skutečně ověřuje: stabilní ID uživatele,
-   * session (rodinu refresh tokenu), verzi oprávnění a admin příznak. E-mail ani
-   * jti se nepoužívají, proto v tokenu nejsou.
+   * session (rodinu refresh tokenu), verzi oprávnění a role. E-mail ani jti se
+   * nepoužívají, proto v tokenu nejsou.
    */
-  public String accessToken(Long userId, String sid, long authVersion, boolean admin) {
+  public String accessToken(Long userId, String sid, long authVersion,
+                             java.util.Collection<String> roles) {
     long now = System.currentTimeMillis();
     return Jwts.builder()
         .subject(String.valueOf(userId))
         .claim(CLAIM_TYPE, TYPE_ACCESS)
         .claim(CLAIM_SID, sid)
         .claim(CLAIM_VERSION, authVersion)
-        .claim(CLAIM_ADMIN, admin)
+        .claim(CLAIM_ROLES, roles == null ? java.util.List.of() : java.util.List.copyOf(roles))
         .expiration(new Date(now + accessMs))
         .signWith(key)
         .compact();

@@ -40,7 +40,6 @@ class ListingServiceTest {
     CurrentUserService current = mock(CurrentUserService.class);
     User seller = new User();
     seller.setId(2L);
-    seller.setEmail("s@t.cz");
     when(current.require()).thenReturn(seller);
     Listing l = new Listing();
     l.setId(7L);

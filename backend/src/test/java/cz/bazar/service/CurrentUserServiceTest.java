@@ -31,7 +31,7 @@ class CurrentUserServiceTest {
     users = mock(UserRepository.class);
     current = new CurrentUserService(users);
     SecurityContextHolder.getContext().setAuthentication(
-        new UsernamePasswordAuthenticationToken(new AuthPrincipal(3L, "sid-1", 0L, false), null));
+        new UsernamePasswordAuthenticationToken(new AuthPrincipal(3L, "sid-1", 0L, java.util.Set.of()), null));
   }
 
   @AfterEach
@@ -42,7 +42,6 @@ class CurrentUserServiceTest {
   private User user() {
     User u = new User();
     u.setId(3L);
-    u.setEmail("a@b.cz");
     return u;
   }
 
@@ -52,7 +51,7 @@ class CurrentUserServiceTest {
     assertThat(current.currentUserId()).isEqualTo(3L);
     assertThat(current.optionalId()).isEqualTo(3L);
     verify(users, never()).findById(org.mockito.ArgumentMatchers.any());
-    verify(users, never()).findByEmailIgnoreCase(org.mockito.ArgumentMatchers.any());
+    verify(users, never()).findByEmailBidxIn(org.mockito.ArgumentMatchers.any());
   }
 
   @Test

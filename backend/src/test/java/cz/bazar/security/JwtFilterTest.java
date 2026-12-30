@@ -47,7 +47,7 @@ class JwtFilterTest {
 
   @Test
   void admin_z_podepsaneho_tokenu_dostane_role_admin() throws Exception {
-    bearer(jwt.accessToken(5L, "sid-1", 2L, true));
+    bearer(jwt.accessToken(5L, "sid-1", 2L, java.util.Set.of("ADMIN")));
 
     filter.doFilter(req, res, chain);
 
@@ -61,7 +61,7 @@ class JwtFilterTest {
 
   @Test
   void bezny_uzivatel_nema_admina() throws Exception {
-    bearer(jwt.accessToken(5L, "sid-1", 2L, false));
+    bearer(jwt.accessToken(5L, "sid-1", 2L, java.util.Set.of()));
 
     filter.doFilter(req, res, chain);
 
@@ -72,7 +72,7 @@ class JwtFilterTest {
   @Test
   void blokovany_uzivatel_je_odmítnut_403() throws Exception {
     when(store.checkAccess(5L, "sid-1", 2L)).thenReturn(AccessCheck.BLOCKED);
-    bearer(jwt.accessToken(5L, "sid-1", 2L, false));
+    bearer(jwt.accessToken(5L, "sid-1", 2L, java.util.Set.of()));
 
     filter.doFilter(req, res, chain);
 
@@ -84,7 +84,7 @@ class JwtFilterTest {
   @Test
   void smazany_uzivatel_je_odmítnut_401() throws Exception {
     when(store.checkAccess(5L, "sid-1", 2L)).thenReturn(AccessCheck.DELETED);
-    bearer(jwt.accessToken(5L, "sid-1", 2L, false));
+    bearer(jwt.accessToken(5L, "sid-1", 2L, java.util.Set.of()));
 
     filter.doFilter(req, res, chain);
 
@@ -96,7 +96,7 @@ class JwtFilterTest {
   @Test
   void odhlášená_session_je_odmítnuta_401() throws Exception {
     when(store.checkAccess(5L, "sid-1", 2L)).thenReturn(AccessCheck.SESSION_REVOKED);
-    bearer(jwt.accessToken(5L, "sid-1", 2L, false));
+    bearer(jwt.accessToken(5L, "sid-1", 2L, java.util.Set.of()));
 
     filter.doFilter(req, res, chain);
 
@@ -108,7 +108,7 @@ class JwtFilterTest {
   @Test
   void stará_verze_po_změně_hesla_je_odmítnuta_401() throws Exception {
     when(store.checkAccess(5L, "sid-1", 2L)).thenReturn(AccessCheck.VERSION_MISMATCH);
-    bearer(jwt.accessToken(5L, "sid-1", 2L, false));
+    bearer(jwt.accessToken(5L, "sid-1", 2L, java.util.Set.of()));
 
     filter.doFilter(req, res, chain);
 
@@ -120,7 +120,7 @@ class JwtFilterTest {
   @Test
   void nedostupný_redis_zpusobí_503_ni_ne_anonyma() throws Exception {
     when(store.checkAccess(5L, "sid-1", 2L)).thenThrow(new RuntimeException("redis down"));
-    bearer(jwt.accessToken(5L, "sid-1", 2L, false));
+    bearer(jwt.accessToken(5L, "sid-1", 2L, java.util.Set.of()));
 
     filter.doFilter(req, res, chain);
 

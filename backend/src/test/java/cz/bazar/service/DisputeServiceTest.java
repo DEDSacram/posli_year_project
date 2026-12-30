@@ -40,7 +40,6 @@ class DisputeServiceTest {
   private static User user(Long id) {
     User u = new User();
     u.setId(id);
-    u.setEmail("u" + id + "@test.cz");
     u.setDisplayName("U" + id);
     u.setSellerType("private");
     return u;

@@ -143,7 +143,9 @@ public class ListingService {
       r.setClosedAt(now);
       reservations.save(r);
     }
-    l.setStatus("deleted"); // soft-delete, transakce zustavaji
+    // Fotky jsou osobní obsah bez DAC7 hodnoty — při smazání inzerátu mizí hned.
+    images.deleteAll(images.findByListingIdOrderBySortOrderAscIdAsc(id));
+    l.setStatus("deleted"); // soft-delete řádku kvůli vazbám, transakce zustavaji
     listings.save(l);
   }
 

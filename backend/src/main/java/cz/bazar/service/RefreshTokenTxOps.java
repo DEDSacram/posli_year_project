@@ -135,7 +135,7 @@ public class RefreshTokenTxOps {
     row.setExpiresAt(OffsetDateTime.now().plusDays(refreshDays));
     row.setCreatedAt(OffsetDateTime.now());
     tokens.save(row);
-    String access = jwt.accessToken(user.getId(), familyId, user.getAuthVersion(), user.isAdmin());
+    String access = jwt.accessToken(user.getId(), familyId, user.getAuthVersion(), user.getRoles());
     return new Issued(row, new IssuedTokens(access, refresh));
   }
 

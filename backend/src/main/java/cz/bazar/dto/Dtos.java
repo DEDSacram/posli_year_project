@@ -88,5 +88,12 @@ public class Dtos {
   /** Blokace účtu administrátorem. */
   public record BlockRequest(@Size(max = 500) String reason) {}
 
+  public record RestrictionUpdate(boolean restricted) {}
+
+  /** Přidělení rolí uživateli (jen ADMIN). Prázdná množina = běžný uživatel. */
+  public record RolesUpdate(
+      @NotNull @Size(max = 4) java.util.Set<
+          @Pattern(regexp = "SUPPORT|COMPLIANCE|FINANCE|ADMIN") String> roles) {}
+
   public record Page<T>(List<T> data, String nextCursor) {}
 }

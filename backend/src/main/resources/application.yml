@@ -63,6 +63,25 @@ app:
     kek-local-file: ${KEK_LOCAL_FILE:}
     # TTL cache DEKů v paměti (SEC) — D8: 5 minut.
     dek-cache-ttl-seconds: ${DEK_CACHE_TTL_SECONDS:300}
+    # Roční automatická rotace live DEK (1. ledna 03:00).
+    live-rotation-cron: "${ENCRYPTION_LIVE_ROTATION_CRON:0 0 3 1 1 *}"
+  # HMAC-SHA256 klíče pro blind index e-mailu: "1:base64_32B[,2:base64_32B]".
+  email:
+    blind-index-keys: ${EMAIL_BLIND_INDEX_KEYS:}
+  # Retence: DAC7 5–10 let, fotky/chaty 30–180 dní po prodeji.
+  retention:
+    dac7-years: ${RETENTION_DAC7_YEARS:10}
+    sale-content-days: ${RETENTION_SALE_CONTENT_DAYS:90}
+    cron: "${RETENTION_CRON:0 30 2 * * *}"
+  # KYC objektové úložiště (MinIO/S3). Prázdný endpoint = lokální adresář (dev/test).
+  storage:
+    endpoint: ${MINIO_ENDPOINT:}
+    access-key: ${MINIO_ACCESS_KEY:}
+    secret-key: ${MINIO_SECRET_KEY:}
+    bucket: ${MINIO_BUCKET:kyc}
+    local-dir: ${STORAGE_LOCAL_DIR:}
+  files:
+    signing-secret: ${FILE_SIGNING_SECRET:}
   cors-origins: ${CORS_ORIGINS:http://localhost:3000}
   # Limity na zapisove endpointy (ochrana proti spamu); v testech se vypnou.
   rate-limit:
