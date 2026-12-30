@@ -2017,6 +2017,13 @@ curl -H "Authorization: Bearer $TOKEN" http://localhost:8081/admin/encryption/st
 Očekávejte `"kekProvider": "vault-transit(seller-profile-kek)"` a aktivní DEK
 (`activeKeyId`).
 
+> **Auto-rotace KEK na existujícím Vaultu:** nová instalace si
+> `auto_rotate_period=8760h` nastaví sama při bootstrapu. U staršího Vaultu,
+> kde byl root token po bootstrapu odvolán, je potřeba jednorázově získat root
+> token (`vault operator generate-root`) a nastavit
+> `vault write transit/keys/seller-profile-kek/config auto_rotate_period=8760h`.
+> Roční rotace live DEK v aplikaci a nová role `bazar_app` proběhnou samy.
+
 #### Na co si dát pozor
 
 - **Nikdy nespouštějte `docker compose down -v`** před upgradem — smazalo by
