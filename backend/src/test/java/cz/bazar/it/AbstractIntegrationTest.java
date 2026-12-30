@@ -11,6 +11,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;
@@ -85,7 +86,6 @@ public abstract class AbstractIntegrationTest {
     r.add("spring.data.redis.host", REDIS::getHost);
     r.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
     r.add("app.jwt.secret", () -> "it-secret-key-min-32-bytes-long-0123456789");
-    r.add("app.admin-email", () -> "admin@bazar.cz");
     // Testy zakládají desítky účtů za sekundu — limity by je zastavily.
     // Jejich chování je pokryto samostatnými testy, ne náhodnou neshodou pořadí.
     r.add("app.rate-limit.enabled", () -> "false");
@@ -99,6 +99,9 @@ public abstract class AbstractIntegrationTest {
 
   @Autowired
   TestRestTemplate rest;
+
+  @Autowired
+  JdbcTemplate jdbc;
 
   protected final ObjectMapper mapper = new ObjectMapper();
 
@@ -138,7 +141,7 @@ public abstract class AbstractIntegrationTest {
   /** Založený účet: ID uživatele a přihlašovací token. */
   public record Account(long id, String token) {}
 
-  private static final String ADMIN_EMAIL = "admin@bazar.cz";
+  private static final String TEST_ADMIN_EMAIL = "admin@bazar.cz";
   private static final String PASSWORD = "heslo12345";
 
   protected Account registerAccount(String email, String sellerType) {
@@ -168,16 +171,20 @@ public abstract class AbstractIntegrationTest {
   }
 
   /**
-   * Administrátor je podle e-mailu z app.admin-email (viz CustomUserDetailsService).
-   * Všechny IT třídy sdílejí jednu databázi, proto je volání idempotentní:
-   * když účet existuje, přihlásí se.
+   * Testovací administrátor: účet nejdřív zaregistruje jako běžného uživatele,
+   * pak mu ručně nastaví is_admin v DB a znovu se přihlásí, aby nový access
+   * token nesl admin claim. Všechny IT třídy sdílejí jednu databázi, proto je
+   * volání idempotentní.
    */
   protected synchronized Account adminAccount() {
     if (admin == null) {
       ResponseEntity<String> res = exchange(HttpMethod.POST, "/auth/register",
-          Map.of("email", ADMIN_EMAIL, "password", PASSWORD, "displayName", "Administrátor",
+          Map.of("email", TEST_ADMIN_EMAIL, "password", PASSWORD, "displayName", "Administrátor",
               "sellerType", "private"), null);
-      admin = res.getStatusCode().is2xxSuccessful() ? accountOf(body(res)) : loginAccount(ADMIN_EMAIL);
+      Account account = res.getStatusCode().is2xxSuccessful()
+          ? accountOf(body(res)) : loginAccount(TEST_ADMIN_EMAIL);
+      jdbc.update("UPDATE users SET is_admin = TRUE WHERE id = ?", account.id());
+      admin = loginAccount(TEST_ADMIN_EMAIL);
     }
     return admin;
   }

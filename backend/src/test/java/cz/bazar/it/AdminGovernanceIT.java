@@ -13,6 +13,24 @@ import static org.assertj.core.api.Assertions.*;
 class AdminGovernanceIT extends AbstractIntegrationTest {
 
   @Test
+  void adminRoleCanOnlyBeGrantedByManualDatabaseChange() {
+    String email = "manual-admin@t.cz";
+    Account account = registerAccount(email, "private");
+
+    // Registrace vždy vytvoří běžného uživatele.
+    ResponseEntity<String> before = exchange(HttpMethod.GET, "/admin/users", null, account.token());
+    assertThat(before.getStatusCode().value()).isEqualTo(403);
+
+    jdbc.update("UPDATE users SET is_admin = TRUE WHERE id = ?", account.id());
+
+    // Již vydaný token admin claim nemá, nové přihlášení už ano.
+    ResponseEntity<String> oldToken = exchange(HttpMethod.GET, "/admin/users", null, account.token());
+    assertThat(oldToken.getStatusCode().value()).isEqualTo(403);
+    ResponseEntity<String> after = exchange(HttpMethod.GET, "/admin/users", null, loginAccount(email).token());
+    assertThat(after.getStatusCode().is2xxSuccessful()).isTrue();
+  }
+
+  @Test
   void auditTrailIsReadableAndLogsItself() {
     String admin = adminAccount().token();
 

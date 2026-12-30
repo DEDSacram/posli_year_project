@@ -7,7 +7,6 @@ import cz.bazar.dto.Dtos.RegisterRequest;
 import cz.bazar.exception.ApiException;
 import cz.bazar.repository.UserRepository;
 import cz.bazar.security.ApiRateLimiter;
-import cz.bazar.security.CustomUserDetailsService;
 import cz.bazar.security.LoginRateLimiter;
 import cz.bazar.security.RateLimitProperties;
 import cz.bazar.security.TokenRevocationStore;
@@ -36,7 +35,6 @@ class AuthServiceTest {
   private RefreshTokenService refreshTokens;
   private RefreshTokenTxOps txOps;
   private TokenRevocationStore revocations;
-  private CustomUserDetailsService userDetails;
   private AuthService auth;
 
   @BeforeEach
@@ -46,9 +44,8 @@ class AuthServiceTest {
     refreshTokens = mock(RefreshTokenService.class);
     txOps = mock(RefreshTokenTxOps.class);
     revocations = mock(TokenRevocationStore.class);
-    userDetails = mock(CustomUserDetailsService.class);
     auth = new AuthService(users, encoder, refreshTokens, txOps, revocations,
-        mock(LoginRateLimiter.class), mock(ApiRateLimiter.class), new RateLimitProperties(), userDetails, "");
+        mock(LoginRateLimiter.class), mock(ApiRateLimiter.class), new RateLimitProperties());
     when(users.existsByEmailIgnoreCase(any())).thenReturn(false);
     when(encoder.encode(any())).thenReturn("hash");
     when(refreshTokens.issue(any())).thenAnswer(i -> {
@@ -64,54 +61,20 @@ class AuthServiceTest {
   }
 
   @Test
-  void prvni_registrace_admin_emailu_v_systemu_bez_admina_privilegium_da() {
-    when(userDetails.isAdminEmail("admin@bazar.cz")).thenReturn(true);
-    when(users.existsByAdminTrue()).thenReturn(false);
+  void registrace_byvaleho_admin_emailu_roli_neprideli() {
     when(users.save(any())).thenAnswer(i -> i.getArgument(0));
 
-    var res = auth.register(new RegisterRequest("admin@bazar.cz", "heslo-1234", "Admin", "private", null), "1.2.3.4");
-
-    assertThat(savedUser().isAdmin()).isTrue();
-    assertThat(res.token()).isEqualTo("admin-token");
-  }
-
-  @Test
-  void registrace_admin_emailu_kdyzuz_admin_existuje_privilegium_neda() {
-    when(userDetails.isAdminEmail("admin@bazar.cz")).thenReturn(true);
-    when(users.existsByAdminTrue()).thenReturn(true);
-    when(users.save(any())).thenAnswer(i -> i.getArgument(0));
-
-    var res = auth.register(new RegisterRequest("admin@bazar.cz", "heslo-1234", "Admin", "private", null), "1.2.3.4");
+    var res = auth.register(new RegisterRequest("admin@bazar.cz", "heslo-1234", "Admin", "private"), "1.2.3.4");
 
     assertThat(savedUser().isAdmin()).isFalse();
     assertThat(res.token()).isEqualTo("user-token");
   }
 
   @Test
-  void bootstrap_sekret_vynucuje_tajnost_prvni_registrace() {
-    AuthService guarded = new AuthService(users, encoder, refreshTokens, txOps, revocations,
-        mock(LoginRateLimiter.class), mock(ApiRateLimiter.class), new RateLimitProperties(), userDetails, "tajny-bootstrap");
-    when(userDetails.isAdminEmail("admin@bazar.cz")).thenReturn(true);
-    when(users.existsByAdminTrue()).thenReturn(false);
+  void bezny_uzivatel_adminem_neni() {
     when(users.save(any())).thenAnswer(i -> i.getArgument(0));
 
-    // chybějící i špatný sekret → účet vznikne, ale bez admin role
-    guarded.register(new RegisterRequest("admin@bazar.cz", "heslo-1234", "Admin", "private", null), "1.2.3.4");
-    assertThat(savedUser().isAdmin()).isFalse();
-
-    // správný sekret → první administrátor
-    var res = guarded.register(new RegisterRequest("admin@bazar.cz", "heslo-1234", "Admin", "private",
-        "tajny-bootstrap"), "1.2.3.4");
-    assertThat(savedUser().isAdmin()).isTrue();
-    assertThat(res.token()).isEqualTo("admin-token");
-  }
-
-  @Test
-  void bezny_uzivatel_adminem_neni_ani_kdyz_admin_v_systemu_neexistuje() {
-    when(userDetails.isAdminEmail("jan@x.cz")).thenReturn(false);
-    when(users.save(any())).thenAnswer(i -> i.getArgument(0));
-
-    auth.register(new RegisterRequest("jan@x.cz", "heslo-1234", "Jan", "private", null), "1.2.3.4");
+    auth.register(new RegisterRequest("jan@x.cz", "heslo-1234", "Jan", "private"), "1.2.3.4");
 
     assertThat(savedUser().isAdmin()).isFalse();
   }

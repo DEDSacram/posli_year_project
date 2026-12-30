@@ -145,8 +145,6 @@ services:
       SPRING_DATA_REDIS_TIMEOUT: 2s
       SPRING_DATA_REDIS_CONNECT_TIMEOUT: 2s
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required (set it in .env, at least 32 bytes)}
-      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@bazar.cz}
-      ADMIN_BOOTSTRAP_SECRET: ${ADMIN_BOOTSTRAP_SECRET:-}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
       # Envelope šifrování DEK/KEK:
       VAULT_ENABLED: ${VAULT_ENABLED:-true}

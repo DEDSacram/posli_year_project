@@ -18,7 +18,6 @@ public interface UserRepository extends JpaRepository<User, Long> {
   @Query("select u from User u where u.id = :id")
   Optional<User> findByIdForUpdate(@Param("id") Long id);
   boolean existsByEmailIgnoreCase(String email);
-  boolean existsByAdminTrue();
 
   /** Výpis uživatelů pro administraci — filtrování podle e-mailu či jména. */
   @Query("select u from User u where (:q = '' or lower(u.email) like lower(concat('%', :q, '%')) "

@@ -10,9 +10,7 @@ public class Dtos {
       @Email @NotBlank @Size(max = 254) String email,
       @Size(min = 8, max = 128) @NotBlank String password,
       @Size(min = 1, max = 100) @NotBlank String displayName,
-      @Pattern(regexp = "private|trader") @NotBlank String sellerType,
-      /** Volitelný bootstrap sekret pro prvního administrátora (ADMIN_BOOTSTRAP_SECRET). */
-      @Size(max = 256) String bootstrapSecret) {}
+      @Pattern(regexp = "private|trader") @NotBlank String sellerType) {}
 
   public record LoginRequest(@Email @NotBlank String email, @NotBlank String password) {}
   public record AuthResponse(Long id, String token, String refreshToken) {}

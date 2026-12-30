@@ -59,7 +59,6 @@ Doporučené produkční hodnoty v `.env`:
 
 ```bash
 #   JWT_SECRET            – nejméně 32 bajtů (např. openssl rand -hex 32)
-#   ADMIN_EMAIL           – e-mail, který má roli administrátora
 ```
 
 Web běží na <http://localhost:3000>, API na <http://localhost:8081>.
@@ -186,7 +185,7 @@ scheduler/   roční výpočet DAC7
 | Hash hesel | bcrypt, 12 kol (`SecurityConfig.passwordEncoder`) |
 | Přihlášení | JWT access 15 min + refresh 30 dní (`JwtService`) |
 | Citlivé údaje | AES-GCM 256 v `seller_tax_profile` — envelope šifrování: DEK v DB jen zabalený, KEK ve Vault Transit |
-| Role | `ROLE_USER` + `ROLE_ADMIN` (rozhoduje `users.is_admin`; e-mail z `ADMIN_EMAIL` udělí roli jen při registraci úplně prvního administrátora) |
+| Role | `ROLE_USER` + `ROLE_ADMIN` (rozhoduje výhradně `users.is_admin`; registrace nikdy nepřiděluje admin práva) |
 | Blokace účtu | `users.blocked_at` — okamžité odmítnutí i s platným access tokenem (oprávnění se při každém požadavku ověřuje proti DB, ne podle claimu v tokenu) |
 | Ochrana API | rate limiting na zápisy, `HttpStatusEntryPoint` (401 bez tokenu) |
 | Hlavičky | CSP, `Referrer-Policy: no-referrer`, `X-Content-Type-Options` |
@@ -989,7 +988,7 @@ zvedne PostgreSQL.
 | `UserServiceTest` | Prahové podmínky odznaků (3 a 5 hodnocení, 10 prodejů); moderací odstraněná recenze stojí čistý záznam, vyhraný spor ne |
 | `Dac7ServiceTest` | Práh reportovatelnosti (30 prodejů / 50 000 Kč), agregace, oddělení CSV a XML, citování/formula-injection, kontrolní znaky XML, nezalomený výkaz při nečitelném profilu |
 | `SellerServiceTest` | Ověření dokladu: schválení, zamítnutí, podmínky (neobchodník, bez dokladu, druhé rozhodnutí), nahrání vrátí „čeká“, magická hlavička dokladu, placeholder profil nepublikatelný, IBAN/DOB validace |
-| `AuthServiceTest` | Role administrátora jen z DB flagu (bootstrap + volitelný sekret), login bez enumerace účtů |
+| `AuthServiceTest` | Registrace vždy vytvoří běžného uživatele, role administrátora jen z DB flagu, login bez enumerace účtů |
 | `RefreshTokenServiceTest` | Rotace refresh tokenu, reuse zabije rodinu, odpadkový/access token 401 |
 | `JwtServiceTest` | Slabý a výchozí JWT sekret odmítnut při startu |
 | `JwtFilterTest` + `CurrentUserServiceTest` | Blokovaný/smazaný účet a odebraný admin neprojdou s platným tokenem |
@@ -1872,7 +1871,6 @@ Všechno se nastavuje přes `.env` (šablona v `.env.example`):
 | `FRONTEND_PORT` | `3000` | Hostitelský port webu |
 | `VITE_API_URL` | `/api` | Relativní adresa API **zkompilovaná do buildu webu** (nginx proxy na backend); absolutní hodnotu volte jen pro provoz mimo tuto proxy |
 | `JWT_SECRET` | výchozí jen pro vývoj | ≥ 32 bajtů, používá se k podpisu tokenů |
-| `ADMIN_EMAIL` | `admin@bazar.cz` | E-mail s rolí administrátora |
 | `CORS_ORIGINS` | `http://localhost:3000` | Povolené originy (oddělené čárkou) |
 | `VAULT_ENABLED` | `true` | `false` + `KEK_LOCAL_FILE` = dočasný lokální KEK (jen dev/test, hlásí DEGRADED) |
 | `VAULT_ROLE_ID` / `VAULT_SECRET_ID` | prázdné | AppRole — volitelné; nová instalace je vygeneruje Vault sám a backend je načte z `vault-secrets/approle.env` |
@@ -1971,28 +1969,20 @@ docker compose exec db psql -U bazar -d bazar -c "select id from databasechangel
 
 ### Administrátor
 
-První administrátor vznikne při registraci e-mailu z `ADMIN_EMAIL` — ale jen
-když v systému ještě žádný administrátor není. Po vytvoření prvního
-administrátora e-mail sám o sobě žádná práva nedává; o roli rozhoduje výhradně
-`users.is_admin`. **Registraci administrátora proto proveďte dřív, než API
-zpřístupníte ostatním.** Okno lze zcela uzavřít nastavením
-`ADMIN_BOOTSTRAP_SECRET` v `.env` — první registrace pak musí v těle nést
-`"bootstrapSecret": "<hodnota>"`, jinak účet vznikne bez role administrátora:
-
-```bash
-curl -X POST http://localhost:8081/auth/register \
-  -H 'Content-Type: application/json' \
-  -d '{"email":"admin@bazar.cz","password":"silne-heslo-123","displayName":"Administrátor","sellerType":"private"}'
-```
-
-Pak se přihlaste a otevřete `http://localhost:3000/admin`.
-
-Administrátora lze kdykoli povýšit (a odebrat mu roli dalším administrátorem)
-přímo v databázi:
+Registrace vždy vytvoří běžného uživatele; žádný e-mail ani pole v registračním
+požadavku admin práva nepřiděluje. Administrátorem se účet stane výhradně ruční
+změnou příznaku `users.is_admin` v databázi. Nejprve se zaregistrujte běžným
+způsobem a poté účet povyšte:
 
 ```sql
 UPDATE users SET is_admin = TRUE WHERE email = 'vas@email.cz';
 ```
+
+Po změně v DB se znovu přihlaste (nebo si nechte obnovit token), aby nový access
+token obsahoval admin claim. Teprve pak otevřete `http://localhost:3000/admin`.
+Stejně lze roli odebrat pomocí `is_admin = FALSE`; již vydaný access token si
+však admin claim ponechá až do své expirace, takže se změna projeví nejpozději
+po vypršení přístupového tokenu nebo po novém přihlášení.
 
 ### Vývoj
 

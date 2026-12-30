@@ -2,7 +2,6 @@ package cz.bazar.security;
 
 import cz.bazar.domain.User;
 import cz.bazar.repository.UserRepository;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.*;
 import org.springframework.security.authentication.DisabledException;
@@ -14,11 +13,9 @@ import java.util.List;
 @Service
 public class CustomUserDetailsService implements UserDetailsService {
   private final UserRepository users;
-  private final String adminEmail;
 
-  public CustomUserDetailsService(UserRepository users, @Value("${app.admin-email:admin@bazar.cz}") String adminEmail) {
+  public CustomUserDetailsService(UserRepository users) {
     this.users = users;
-    this.adminEmail = adminEmail;
   }
 
   @Override
@@ -33,9 +30,5 @@ public class CustomUserDetailsService implements UserDetailsService {
       auth.add(new SimpleGrantedAuthority("ROLE_ADMIN"));
     }
     return new org.springframework.security.core.userdetails.User(u.getEmail(), u.getPasswordHash(), auth);
-  }
-
-  public boolean isAdminEmail(String email) {
-    return email != null && email.equalsIgnoreCase(adminEmail);
   }
 }
