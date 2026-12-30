@@ -20,7 +20,7 @@ import cz.bazar.repository.SaleTransactionRepository;
 
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
+
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.*;
@@ -212,7 +212,7 @@ public class ListingService {
     img.setSortOrder(existing.size());
     img.setWidth(s.width());
     img.setHeight(s.height());
-    // Odvozené velikosti z tentého dekódování; jejich selhání nesmí zvrhat upload
+    // Odvozené velikosti z téhož dekódování; jejich selhání nesmí zvrhat upload
     // (chybějící varianta řeší při čtení fallback na full — viz getImage).
     img.setThumbData(tryVariant(() -> ImageVariants.thumb(s.image())));
     img.setMediumData(tryVariant(() -> ImageVariants.medium(s.image())));
@@ -247,11 +247,17 @@ public class ListingService {
   }
 
   /**
-   * EXIF/GPS strip: přečte rozměry z hlavičky (bez plného dekódování), pak
-   * dekóduje pixely a znovu zakóduje bez metadat. WebP dekóduje plugin
-   * (imageio-webp, pouze čtení) a ukládá se jako PNG. Selhání překódování =
-   * chyba, nikdy neuložíme originál. Dekódované pixely vrací i dál — z них
-   * volající odvodí thumb/medium bez druhého dekódování.
+   * Kanonická normalizace uploadu: ověří rozměry, dekóduje pixely a full
+   * fotku ukládá jako JPEG bez metadat, max {@link ImageVariants#FULL_MAX_SIDE}
+   * px, s bílým pozadím místo alfy — S VELKOU VÝJIMKOU: „čistý" JPEG (žádné
+   * APP1/APP13 segmenty, tedy ani EXIF/GPS) v limitu rozměrů se uloží bez
+   * překódování, protože klient ho už komprimuje a druhý ztrátový průchod
+   * by jen ublížil kvalitě. PNG/WebP a JPEG s metadaty nebo nad limitem se
+   * vždy překódují. EXIF orientaci (JPEG APP1, PNG eXIf, WebP EXIF — čte
+   * metadata-extractor) aplikuje {@link ImageVariants#orient} u všech
+   * formátů. Selhání dekódování = chyba, nikdy neuložíme neznámý obsah.
+   * Dekódované pixely se vrací dál, aby šly bez druhého dekódování odvodit
+   * thumb/medium.
    */
   static Stripped stripMetadata(byte[] bytes, String mime) {
     String format = mime.endsWith("png") ? "png" : mime.endsWith("webp") ? "webp" : "jpeg";
@@ -269,12 +275,21 @@ public class ListingService {
         }
         BufferedImage img = reader.read(0);
         if (img == null) throw ApiException.badRequest("INVALID_IMAGE", "Soubor není platný obrázek.");
-        ByteArrayOutputStream out = new ByteArrayOutputStream(bytes.length);
-        String writeFormat = "webp".equals(format) ? "png" : format;
-        if (!ImageIO.write(img, writeFormat, out)) {
+        // Čistý JPEG v limitu: bez metadat ani škálování → uložit bajty jako jsou.
+        if ("jpeg".equals(format) && !ImageOrientation.hasMetadata(bytes)
+            && ImageVariants.fitsIn(img.getWidth(), img.getHeight(), ImageVariants.FULL_MAX_SIDE)) {
+          return new Stripped(bytes, "image/jpeg", img, width, height);
+        }
+        int orientation = ImageOrientation.orientation(bytes);
+        if (orientation > 1) {
+          img = ImageVariants.orient(img, orientation);
+        }
+        byte[] data = ImageVariants.full(img);
+        if (data.length == 0) {
           throw ApiException.badRequest("INVALID_IMAGE", "Obrázek se nepodařilo převést do bezpečného formátu.");
         }
-        return new Stripped(out.toByteArray(), mimeToMime(writeFormat), img, width, height);
+        int[] dims = ImageVariants.fitDimensions(img.getWidth(), img.getHeight(), ImageVariants.FULL_MAX_SIDE);
+        return new Stripped(data, "image/jpeg", img, dims[0], dims[1]);
       } finally {
         reader.dispose();
       }
@@ -282,13 +297,6 @@ public class ListingService {
     catch (Exception e) {
       throw ApiException.badRequest("INVALID_IMAGE", "Soubor není platný obrázek.");
     }
-  }
-
-  private static String mimeToMime(String format) {
-    return switch (format) {
-      case "png" -> "image/png";
-      default -> "image/jpeg";
-    };
   }
 
   @Transactional

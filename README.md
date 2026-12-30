@@ -107,7 +107,7 @@ odstoupení od smlouvy.
 ### Testy — stručně
 
 ```bash
-./backend/mvnw.sh test     # 216 unit testů (JUnit 5 + Mockito)
+./backend/mvnw.sh test     # 225 unit testů (JUnit 5 + Mockito)
 ./backend/mvnw.sh verify   # + 98 integračních testů (Testcontainers/PostgreSQL)
 cd frontend && npm test && npm run build   # Vitest jednotkové testy + kontrola typů + produkční build
 cd android && ./gradlew :app:testDebugUnitTest   # 127 unit testů
@@ -477,7 +477,7 @@ odvozuje z historie obchodů:
 | GET | `/listings/{id}` | Detail inzerátu |
 | PUT | `/listings/{id}` | Úprava vlastního inzerátu |
 | DELETE | `/listings/{id}` | Soft-delete |
-| POST | `/listings/{id}/images` | multipart `file` — JPEG/PNG/WebP, max 5 MB a 10 fotek na inzerát; obsah se ověřuje podle hlavičky (rozměry max 8000 px / 40 Mpx), EXIF se odstraňuje překódováním (WebP se ukládá jako PNG) |
+| POST | `/listings/{id}/images` | multipart `file` — JPEG/PNG/WebP, max 5 MB a 10 fotek na inzerát; server obsah ověří podle hlavičky (rozměry vstupu max 8000 px / 40 Mpx) a full fotku normalizuje na JPEG max 2048 px bez metadat — „čistý" JPEG (bez EXIF/XMP/IPTC) v limitu se však ukládá bez překódování |
 | DELETE | `/listings/{id}/images/{imgId}` | Smazání fotografie |
 | GET | `/listings/{id}/images/{imgId}` | Binární data fotografie |
 | GET | `/listings/{id}/rights-info` | Spotřebitelská práva k inzerátu |
@@ -860,11 +860,20 @@ Indexy: BM25 přes `id, title, description, category, condition, city`
 
 #### `listing_images`
 
-`id`, `listing_id` (ON DELETE CASCADE), `data` BYTEA, `mime`, `sort_order`.
-První fotografie (`sort_order = 0`) je hlavní. Při nahrání se EXIF metadata
-odstraňují překódováním přes ImageIO (WebP se dekóduje pluginem TwelveMonkeys
-a ukládá jako PNG); neplatný obsah, rozměry nad 8000 px / 40 Mpx či více než
-10 fotek se odmítne.
+`id`, `listing_id` (ON DELETE CASCADE), `data` BYTEA, `mime`, `sort_order`,
+`thumb_data`, `medium_data`, `width`, `height`.
+První fotografie (`sort_order = 0`) je hlavní. Při nahrání server obsah
+dekóduje (kvůli variantám) a full fotku ukládá jako JPEG s delší stranou
+nejvýše 2048 px; z téhož dekódování vzniknou thumb (320 px) a medium
+(1280 px). JPEG bez segmentů s metadaty (APP1/Exif, XMP, APP13/IPTC) a v
+limitu rozměrů se však ukládá bez překódování — klient ho už komprimuje a
+druhý ztrátový průchod by jen ublížil kvalitě. PNG/WebP a JPEG s metadaty
+nebo nad limitem se vždy překódují. EXIF orientaci (JPEG APP1, PNG `eXIf`,
+WebP EXIF — čte ji `metadata-extractor`) aplikuje server u všech formátů.
+Nové řádky mají proto vždy `mime = image/jpeg`. Neplatný obsah, rozměry
+vstupu nad 8000 px / 40 Mpx či více než 10 fotek se odmítnou.
+Starší řádky před migrací V17 mohou obsahovat původní PNG/WebP; plná fotka se
+tehdy vrací bez změny, chybějící varianty se doplní lazy při prvním požadavku.
 
 #### `reservations`
 
@@ -992,7 +1001,7 @@ odvozené z obchodního pravidla, ne ze struktur kódu.
 ### Backend
 
 ```bash
-./backend/mvnw.sh test      # 216 unit testů (rychlé, bez kontejnerů)
+./backend/mvnw.sh test      # 225 unit testů (rychlé, bez kontejnerů)
 ./backend/mvnw.sh verify    #  + 98 integračních testů (Testcontainers)
 ```
 
@@ -1005,7 +1014,7 @@ zvedne PostgreSQL.
 | `test` | `**/*Test.java` — unit testy (JUnit 5, Mockito, AssertJ) |
 | `verify` | navíc `**/*IT.java` — integrační testy přes HTTP |
 
-#### Unit testy (212)
+#### Unit testy (225)
 
 | Třída | Co ověřuje |
 |---|---|
@@ -1029,7 +1038,7 @@ zvedne PostgreSQL.
 | `GeoServiceTest` | Parsování a cache geokódování proti mock Nominatim, chyby 4xx/5xx |
 | `GlobalExceptionHandlerTest` | Klientské chyby jako 400 VALIDATION_ERROR / FILE_TOO_LARGE |
 | `ApiRateLimiterTest` + `LoginRateLimiterTest` | Limity, expirace okna, zametání klíčů proti růstu paměti |
-| `ListingServiceTest` | Fotky: magické hlavičky, limit 10, rozměry z hlavičky, WebP→PNG strip |
+| `ListingServiceTest` | Fotky: magické hlavičky, limit 10, rozměry z hlavičky, kanonický JPEG, čistý JPEG bez překódování, EXIF orientace (JPEG i PNG `eXIf`) a cap full velikosti |
 | `IntegrityRaceTest` | Závody unikátních indexů: favorita/recenze/konverzace bez generických 409 |
 
 #### Integrační testy (97)
@@ -1311,7 +1320,8 @@ daňový profil vždy.
    přesnou polohu zveřejňujte jen tehdy, když vám to vyhovuje.
 6. **Fotky** — až 10, JPEG/PNG/WebP, do 5 MB. První je hlavní; pořadí měníte
    šipkami. Fotky můžete i přetáhnout nebo vložit ze schránky (`Ctrl+V`).
-   Server z fotek automaticky odstraňuje metadata EXIF.
+   Prohlížeč je předem zmenší na 2048 px a zahodí EXIF/GPS; server fotku navíc
+   zkontroluje, případně překóduje a odvodí náhledy.
 7. **Pokračovat na náhled** — uvidíte přesně to, co uvidí ostatní.
 8. **Publikovat**.
 

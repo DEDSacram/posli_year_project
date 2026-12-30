@@ -71,9 +71,19 @@ class ImageVariantsTest {
   }
 
   @Test
+  void fitsInChecksLongestSide() {
+    assertThat(ImageVariants.fitsIn(2048, 1024, 2048)).isTrue();
+    assertThat(ImageVariants.fitsIn(1024, 2048, 2048)).isTrue();
+    assertThat(ImageVariants.fitsIn(2049, 10, 2048)).isFalse();
+    assertThat(ImageVariants.fitsIn(0, 10, 2048)).isFalse();
+  }
+
+  @Test
   void constantsMatchTheSpec() {
     assertThat(ImageVariants.THUMB_MAX_SIDE).isEqualTo(320);
     assertThat(ImageVariants.MEDIUM_MAX_SIDE).isEqualTo(1280);
+    assertThat(ImageVariants.FULL_MAX_SIDE).isEqualTo(2048);
     assertThat(ImageVariants.THUMB_QUALITY).isLessThan(ImageVariants.MEDIUM_QUALITY);
+    assertThat(ImageVariants.MEDIUM_QUALITY).isLessThan(ImageVariants.FULL_QUALITY);
   }
 }

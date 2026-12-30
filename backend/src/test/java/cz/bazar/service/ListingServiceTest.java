@@ -26,7 +26,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/** Nahrávání fotek inzerátu: obsahová validace, limity, EXIF strip. */
+/** Nahrávání fotek inzerátu: obsahová validace, limity, kanonická normalizace. */
 class ListingServiceTest {
 
   private ListingRepository listings;
@@ -100,22 +100,98 @@ class ListingServiceTest {
   }
 
   @Test
-  void validPngIsStrippedAndSaved() throws Exception {
+  void validPngIsConvertedToCanonicalJpeg() throws Exception {
     ListingImage saved = service.addImage(7L, file("image/png", imageBytes("png", 3, 2)));
-    assertThat(saved.getMime()).isEqualTo("image/png");
+    assertThat(saved.getMime()).isEqualTo("image/jpeg");
     assertThat(saved.getSortOrder()).isEqualTo(0);
-    assertThat(saved.getData()[0]).isEqualTo((byte) 0x89);
+    assertThat(saved.getData()[0] & 0xFF).isEqualTo(0xFF);
+    assertThat(saved.getData()[1] & 0xFF).isEqualTo(0xD8);
+    assertThat(saved.getWidth()).isEqualTo(3);
+    assertThat(saved.getHeight()).isEqualTo(2);
   }
 
   @Test
-  void validWebpIsAcceptedAndStoredAsPng() throws Exception {
-    // WebP plugin (TwelveMonkeys) umí jen číst — pixely přepisujeme jako PNG bez EXIFu.
+  void validWebpIsAcceptedAndStoredAsJpeg() throws Exception {
     // 1x1 transparentní WebP (bez writeru pluginu nelze vygenerovat za běhu).
     byte[] webp = java.util.Base64.getDecoder().decode(
         "UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA");
     ListingImage saved = service.addImage(7L, file("image/webp", webp));
-    assertThat(saved.getMime()).isEqualTo("image/png");
-    assertThat(saved.getData()[0]).isEqualTo((byte) 0x89);
+    assertThat(saved.getMime()).isEqualTo("image/jpeg");
+    assertThat(saved.getData()[0] & 0xFF).isEqualTo(0xFF);
+    assertThat(saved.getData()[1] & 0xFF).isEqualTo(0xD8);
+  }
+
+  @Test
+  void cleanJpegWithoutMetadataIsStoredAsIs() throws Exception {
+    // „Čistý" JPEG (žádné APP1/APP13) v limitu rozměrů → žádné překódování,
+    // bajty klienta uložené doslova (žádný druhý ztrátový průchod).
+    byte[] input = imageBytes("jpeg", 100, 80);
+    assertThat(ImageOrientation.hasMetadata(input)).isFalse();
+    ListingImage saved = service.addImage(7L, file("image/jpeg", input));
+    assertThat(saved.getData()).isEqualTo(input);
+    assertThat(saved.getMime()).isEqualTo("image/jpeg");
+    assertThat(saved.getWidth()).isEqualTo(100);
+    assertThat(saved.getHeight()).isEqualTo(80);
+    // Varianty i tak vznikají — z dekódování, které server stejně musí udělat.
+    assertThat(saved.getThumbData()).isNotNull();
+    assertThat(saved.getMediumData()).isNotNull();
+  }
+
+  @Test
+  void pngExifOrientationIsApplied() throws Exception {
+    // PNG eXIf chunk (orientace 6 = otočení o 90° CW) — 4×2 → uložené 2×4.
+    byte[] png = ImageOrientationTest.pngWithExif(4, 2, ImageOrientationTest.orientationTiff(true, 6));
+    ListingImage saved = service.addImage(7L, file("image/png", png));
+    assertThat(saved.getWidth()).isEqualTo(2);
+    assertThat(saved.getHeight()).isEqualTo(4);
+    assertThat(saved.getMime()).isEqualTo("image/jpeg");
+    BufferedImage full = ImageIO.read(new java.io.ByteArrayInputStream(saved.getData()));
+    assertThat(full.getWidth()).isEqualTo(2);
+    assertThat(full.getHeight()).isEqualTo(4);
+  }
+
+  @Test
+  void oversizedPhotoIsCappedToFullMaxSide() throws Exception {
+    ListingImage saved = service.addImage(7L, file("image/jpeg", imageBytes("jpeg", 3000, 1500)));
+    assertThat(saved.getWidth()).isEqualTo(2048);
+    assertThat(saved.getHeight()).isEqualTo(1024);
+    BufferedImage full = ImageIO.read(new java.io.ByteArrayInputStream(saved.getData()));
+    assertThat(full.getWidth()).isEqualTo(2048);
+    assertThat(full.getHeight()).isEqualTo(1024);
+  }
+
+  @Test
+  void exifOrientationIsAppliedAndMetadataStripped() throws Exception {
+    byte[] withExif = withExifOrientation(imageBytes("jpeg", 4, 2), 6);
+    ListingImage saved = service.addImage(7L, file("image/jpeg", withExif));
+    // Orientace 6 (otočení o 90° CW) prohodí rozměry.
+    assertThat(saved.getWidth()).isEqualTo(2);
+    assertThat(saved.getHeight()).isEqualTo(4);
+    BufferedImage full = ImageIO.read(new java.io.ByteArrayInputStream(saved.getData()));
+    assertThat(full.getWidth()).isEqualTo(2);
+    assertThat(full.getHeight()).isEqualTo(4);
+    assertThat(new String(saved.getData(), java.nio.charset.StandardCharsets.ISO_8859_1))
+        .doesNotContain("Exif");
+  }
+
+  private static byte[] withExifOrientation(byte[] jpeg, int orientation) throws Exception {
+    byte[] tiff = {
+        'I', 'I', 42, 0, 8, 0, 0, 0,
+        1, 0,
+        0x12, 0x01, 3, 0, 1, 0, 0, 0, (byte) orientation, 0, 0, 0,
+        0, 0, 0, 0
+    };
+    int app1Len = 2 + 6 + tiff.length;
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    out.write(jpeg, 0, 2);
+    out.write(0xFF);
+    out.write(0xE1);
+    out.write((app1Len >> 8) & 0xFF);
+    out.write(app1Len & 0xFF);
+    out.writeBytes("Exif\0\0".getBytes(java.nio.charset.StandardCharsets.ISO_8859_1));
+    out.writeBytes(tiff);
+    out.write(jpeg, 2, jpeg.length - 2);
+    return out.toByteArray();
   }
 
   @Test

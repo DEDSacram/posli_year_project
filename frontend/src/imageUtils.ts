@@ -1,10 +1,12 @@
 /**
  * Automatické zmenšování fotek před nahráním na backend.
  *
- * Backend akceptuje JPEG/PNG/WebP do 5 MB a ukládá bajty v původním rozlišení,
- * takže fotky z foťáků (12+ Mpx, často 5+ MB) buď upload selže, nebo zabírají
- * zbytečně místo. Tato utilita obrázek v prohlížeči dekóduje, zmenší na
- * MAX_DIMENSION px a překóduje na JPEG — výsledek bývá řádově stovek kB.
+ * Backend akceptuje JPEG/PNG/WebP do 5 MB, takže fotky z foťáků (12+ Mpx,
+ * často 5+ MB) buď upload selže, nebo zbytečně zabírají přenos i místo.
+ * Tato utilita obrázek v prohlížeči dekóduje, zmenší na MAX_DIMENSION px a
+ * překóduje na JPEG — výsledek bývá řádově stovek kB. Server upload navíc
+ * zkontroluje; „čistý" JPEG bez metadat v limitu 2048 px uloží bez
+ * překódování, zbytek (PNG/WebP, EXIF, oversized) normalizuje.
  *
  * Bonus: createImageBitmap + canvas překódování zahodí EXIF/GPS metadata
  * ještě před odesláním a správně zohlední orientaci fotky.

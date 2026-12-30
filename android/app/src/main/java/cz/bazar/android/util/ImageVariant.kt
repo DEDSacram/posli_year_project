@@ -6,7 +6,7 @@ package cz.bazar.android.util
  *
  * - [THUMB]  — karty v katalogu, miniatury v detailu a v úpravě (server: delší strana ≤ 320 px),
  * - [MEDIUM] — hlavní fotka v detailu, rychlý náhled, Google Lens (≤ 1280 px),
- * - [FULL]   — galerie na celou obrazovku se zoomem (originál).
+ * - [FULL]   — galerie na celou obrazovku se zoomem (serverový kanonický JPEG, ≤ 2048 px).
  *
  * Starší fotky bez vygenerovaných variant server doplní nebo vrátí větší velikost,
  * takže aplikace nemusí nic rozlišovat.

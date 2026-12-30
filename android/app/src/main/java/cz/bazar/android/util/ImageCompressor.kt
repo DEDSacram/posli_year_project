@@ -17,13 +17,13 @@ import kotlin.math.roundToInt
 /**
  * Automatické zmenšování fotek před nahráním na backend — android obdoba
  * `frontend/src/imageUtils.ts` (stejná specifikace): backend akceptuje JPEG/PNG/WebP
- * do 5 MB a ukládá bajty v původním rozlišení, takže fotky z foťáků (12+ Mpx,
- * často 5+ MB) buď upload selže, nebo zabírají zbytečně místo. Fotka se zde
- * dekóduje, zmenší na [MAX_DIMENSION] px a překóduje na JPEG — výsledek bývá
- * řádově stovek kB.
+ * do 5 MB, takže fotky z foťáků (12+ Mpx, často 5+ MB) buď upload selže, nebo
+ * zbytečně zabírají přenos i místo. Fotka se zde dekóduje, zmenší na
+ * [MAX_DIMENSION] px a překóduje na JPEG — výsledek bývá řádově stovek kB.
  *
  * Bonus: překódování zahodí EXIF/GPS metadata ještě před odesláním a orientaci
- * fotky vpraví do pixelů (backend orientaci ze značek sendiri neaplikuje).
+ * fotky vpraví do pixelů. Server „čistý" JPEG (bez EXIF, ≤ 2048 px) uloží bez
+ * překódování; PNG/WebP a soubory s metadaty nebo nad limitem normalizuje.
  */
 object ImageCompressor {
 
