@@ -247,7 +247,7 @@ export default function Chat(): ReactElement | null {
     }
     setOfferBusy(true);
     try {
-      const text = `💰 Nabízím ${fmtPrice(price)} za „${listingTitle}“. Platí?`;
+      const text = `Nabízím ${fmtPrice(price)} za „${listingTitle}“. Platí?`;
       const m = await api.sendOffer(convId, price, text);
       appendMessage(m);
       markConversationSeen(convId, m.id);
@@ -486,7 +486,7 @@ export default function Chat(): ReactElement | null {
                   className="border border-gray-300 text-gray-600 rounded px-2.5 py-1 text-xs font-semibold hover:border-brand hover:text-brand"
                   title="Nahlásit konverzaci administrátorovi"
                 >
-                  🚩 Nahlásit
+                  Nahlásit
                 </button>
               </div>
             </div>
@@ -535,7 +535,7 @@ export default function Chat(): ReactElement | null {
             {tx?.status !== "completed" && activeReservation && !reservationConfirmed && (
               <div className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 flex flex-wrap items-center justify-between gap-2">
                 <span>
-                  ⏳ Rezervace za <strong>{fmtPrice(activeReservation.priceCzk)}</strong>{" "}
+                  Rezervace za <strong>{fmtPrice(activeReservation.priceCzk)}</strong>{" "}
                   {pendingForThisBuyer
                     ? (isSeller ? `pro ${otherName} čeká na potvrzení.` : "čeká na potvrzení prodejcem.")
                     : "(aktivní rezervace jiného kupce čeká na potvrzení)."}
@@ -565,7 +565,7 @@ export default function Chat(): ReactElement | null {
             {tx?.status !== "completed" && activeReservation && reservationConfirmed && (
               <div className="mb-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-navydeep flex flex-wrap items-center justify-between gap-2">
                 <span>
-                  🔒 Rezervováno za <strong>{fmtPrice(activeReservation.priceCzk)}</strong>
+                  Rezervováno za <strong>{fmtPrice(activeReservation.priceCzk)}</strong>
                   {reservedForThisBuyer
                     ? (isSeller ? ` pro ${otherName}` : " pro vás")
                     : ` (aktivní rezervace jiného kupce)`}
@@ -656,7 +656,7 @@ export default function Chat(): ReactElement | null {
                     >
                       <div className="flex items-center justify-between gap-3 flex-wrap">
                         <span className="text-xs font-semibold text-amber-900">
-                          💰 Cenová nabídka {mine ? "(vaše)" : ""}
+                          Cenová nabídka {mine ? "(vaše)" : ""}
                         </span>
                         <span className={`text-[11px] font-semibold border rounded px-1.5 py-0.5 ${statusCls}`}>
                           {OFFER_STATUS_LABEL[status] ?? status}

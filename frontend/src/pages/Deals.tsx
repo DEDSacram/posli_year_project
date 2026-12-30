@@ -327,7 +327,7 @@ export default function Deals(): ReactElement {
                       onClick={() => setReviewFor(reviewFor === t.id ? null : t.id)}
                       className="border border-navy text-navy rounded px-3 py-1.5 text-sm font-semibold hover:bg-navy hover:text-white"
                     >
-                      {t.role === "buyer" ? "⭐ Ohodnotit prodejce" : "⭐ Ohodnotit kupujícího"}
+                      {t.role === "buyer" ? "Ohodnotit prodejce" : "Ohodnotit kupujícího"}
                     </button>
                   )}
 

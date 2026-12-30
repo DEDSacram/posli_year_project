@@ -191,15 +191,15 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_contact"
                 style="@style/Bazar.Button.OutlineGray"
-                android:layout_width="38dp"
+                android:layout_width="wrap_content"
                 android:layout_height="36dp"
                 android:layout_marginStart="4dp"
                 android:minWidth="0dp"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
-                android:paddingStart="0dp"
-                android:paddingEnd="0dp"
-                android:text="💬"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="@string/write_seller_short"
                 android:textSize="13sp"
                 android:contentDescription="@string/write_seller" />
         </LinearLayout>

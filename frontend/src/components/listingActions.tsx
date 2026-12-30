@@ -7,11 +7,11 @@ import { bustInterest } from "./interest";
 import { toastError } from "./toast";
 
 export const reserveMessage = (item: Listing, txId: number): string =>
-  `✅ Rezervuji „${item.title}“ za ${fmtPrice(item.priceCzk)} ` +
+  `Rezervuji „${item.title}“ za ${fmtPrice(item.priceCzk)} ` +
   `(rezervace #${txId}). Domluvme si předání.`;
 
 export const offerMessage = (item: Listing, price: number): string =>
-  `💰 Nabízím ${fmtPrice(price)} za „${item.title}“. Platí?`;
+  `Nabízím ${fmtPrice(price)} za „${item.title}“. Platí?`;
 
 /**
  * „Koupit nyní“ — nově rezervuje inzerát a pošle úvodní zprávu. Když už

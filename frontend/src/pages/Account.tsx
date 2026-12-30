@@ -251,7 +251,7 @@ export default function Account(): ReactElement | null {
             to="/obchody"
             className="bg-navy hover:bg-navydeep text-white rounded px-4 py-2 text-sm font-semibold"
           >
-            📦 Zobrazit moje obchody a hodnocení
+            Zobrazit moje obchody a hodnocení
           </Link>
           {status && (
             <p className="text-sm text-gray-700">

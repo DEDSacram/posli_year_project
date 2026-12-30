@@ -317,7 +317,7 @@ export default function ListingDetail(): ReactElement {
               )}
               {isActive && item.reserved && (
                 <span className="inline-flex items-center gap-1 text-xs font-semibold text-navydeep bg-blue-50 border border-blue-300 rounded-full px-2.5 py-0.5">
-                  🔒 {isOwner
+                  {isOwner
                     ? `Rezervováno pro ${item.reservedBuyerName || "kupce"}`
                     : item.reservedForMe
                       ? "Rezervováno pro vás"
@@ -391,7 +391,7 @@ export default function ListingDetail(): ReactElement {
                     onClick={() => void share()}
                     className="border border-gray-300 rounded px-3 py-1.5 hover:border-navy hover:text-navy"
                   >
-                    {copied ? "✓ Odkaz zkopírován" : "🔗 Sdílet odkaz"}
+                    {copied ? "✓ Odkaz zkopírován" : "Sdílet odkaz"}
                   </button>
                   <a
                     href={whatsappShareUrl(
@@ -576,7 +576,7 @@ export default function ListingDetail(): ReactElement {
                         onClick={() => setDisputeFor(disputeFor === r.id ? null : r.id)}
                         className="text-xs text-gray-500 hover:text-brand font-medium"
                       >
-                        ⚖️ Ohradit se proti tomuto hodnocení
+                        Ohradit se proti tomuto hodnocení
                       </button>
                       {disputeFor === r.id && (
                         <div className="mt-2 border border-gray-200 rounded-lg p-3 bg-gray-50 flex flex-col gap-2">

@@ -47,7 +47,7 @@ export function InterestBadge({ count }: { count: number | null }): React.ReactE
   if (count == null || count < 1) return null;
   return (
     <span className="inline-flex items-center gap-1 text-xs font-semibold text-navy bg-blue-50 border border-blue-200 rounded-full px-2.5 py-0.5">
-      🔥 {count}× má zájem
+      {count}× má zájem
     </span>
   );
 }

@@ -102,7 +102,7 @@ function ProfileMenu(): ReactElement {
                 className="w-full text-left px-4 py-2.5 hover:bg-cream border-b border-gray-50"
               >
                 <p className="text-sm font-semibold">
-                  {a.kind === "chat" ? "💬" : "🏷️"} {a.title}
+                  {a.title}
                 </p>
                 {a.subtitle && <p className="text-xs text-gray-600 truncate">{a.subtitle}</p>}
               </button>
@@ -111,21 +111,21 @@ function ProfileMenu(): ReactElement {
 
           <div className="border-t border-gray-100 text-sm">
             <button onClick={() => go("/ucet")} className="block w-full text-left px-4 py-2 hover:bg-cream">
-              👤 Můj účet
+              Můj účet
             </button>
             <button onClick={() => go("/chat")} className="block w-full text-left px-4 py-2 hover:bg-cream">
-              ✉️ Zprávy
+              Zprávy
               {chatCount > 0 && <span className="ml-1 text-xs font-bold text-brand">({chatCount} nové)</span>}
             </button>
             <button onClick={() => go("/obchody")} className="block w-full text-left px-4 py-2 hover:bg-cream">
-              📦 Moje obchody
+              Moje obchody
             </button>
             <button onClick={() => go("/oblibene")} className="block w-full text-left px-4 py-2 hover:bg-cream">
               ♡ Oblíbené
             </button>
             {isAdmin && (
               <button onClick={() => go("/admin")} className="block w-full text-left px-4 py-2 hover:bg-cream">
-                🛡️ Administrace
+                Administrace
               </button>
             )}
             <button
@@ -255,10 +255,10 @@ export default function Layout({ children }: { children: ReactNode }): ReactElem
             {user ? (
               <>
                 <Link to="/ucet" onClick={() => setMobileOpen(false)} className="py-2 border-b border-gray-100 hover:text-navy">
-                  👤 Můj účet
+                  Můj účet
                 </Link>
                 <Link to="/chat" onClick={() => setMobileOpen(false)} className="py-2 border-b border-gray-100 hover:text-navy">
-                  ✉️ Zprávy
+                  Zprávy
                 </Link>
                 {isAdmin && (
                   <Link to="/admin" onClick={() => setMobileOpen(false)} className="py-2 hover:text-navy">

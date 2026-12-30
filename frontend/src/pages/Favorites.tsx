@@ -100,7 +100,7 @@ export default function Favorites(): ReactElement {
 
       {!!items.some((i) => i.priceDrop && i.priceDrop > 0) && (
         <div className="bg-green-50 border border-green-200 rounded-lg px-4 py-3 mb-6 text-sm text-green-800">
-          🏷️ U {items.filter((i) => (i.priceDrop ?? 0) > 0).length} uložených inzerátů klesla cena od
+          U {items.filter((i) => (i.priceDrop ?? 0) > 0).length} uložených inzerátů klesla cena od
           uložení. Upozornění najdete také v menu profilu.
         </div>
       )}

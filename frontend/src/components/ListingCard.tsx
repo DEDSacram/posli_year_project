@@ -78,7 +78,7 @@ export default function ListingCard({
           />
           {isActive && item.reserved && (
             <span className="absolute bottom-1 left-1 z-10 max-w-[calc(100%-8px)] truncate rounded bg-navydeep/95 text-white text-[10px] font-semibold px-1.5 py-0.5 shadow">
-              🔒 {item.reservedForMe
+              {item.reservedForMe
                 ? "Rezervováno pro vás"
                 : isOwner && item.reservedBuyerName
                   ? `Rezervováno pro ${item.reservedBuyerName}`
@@ -168,7 +168,7 @@ export default function ListingCard({
               aria-label={`Napsat prodejci: ${item.title}`}
               className="shrink-0 inline-flex items-center justify-center px-2 min-h-8 bg-white border border-gray-300 hover:border-navy hover:text-navy rounded text-xs font-semibold transition-colors shadow-sm"
             >
-              💬
+              Napsat
             </button>
           )}
         </div>

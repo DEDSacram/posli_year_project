@@ -275,7 +275,7 @@ class MoreFragment : Fragment() {
                 isClickable = true
                 setBackgroundResource(android.R.drawable.list_selector_background)
             }
-            item.addView(Widgets.tv(requireContext(), "${if (row.kind == "chat") "💬" else "🏷️"} ${row.title}", 14f, R.color.text_primary, true))
+            item.addView(Widgets.tv(requireContext(), row.title, 14f, R.color.text_primary, true))
             if (row.subtitle.isNotEmpty()) {
                 item.addView(Widgets.tv(requireContext(), row.subtitle, 12f, R.color.text_muted).apply {
                     maxLines = 1

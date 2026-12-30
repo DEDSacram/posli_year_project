@@ -214,7 +214,7 @@ export default function LocationPicker({
               disabled={geoBusy}
               className="h-9 inline-flex items-center border border-navy text-navy rounded px-3 text-sm font-semibold hover:bg-navy hover:text-white disabled:opacity-50"
           >
-            {geoBusy ? "Zjišťuji…" : "📍 Moje poloha"}
+            {geoBusy ? "Zjišťuji…" : "Moje poloha"}
           </button>
           {hasPos && (
               <button
@@ -263,7 +263,7 @@ export default function LocationPicker({
                     : place
                         ? `Poloha: ${place} — kliknutím do mapy ji změníte, město se doplní samo.`
                         : "Poloha nastavena — kliknutím do mapy ji změníte."
-                : "Klikněte do mapy, použijte 📍 Moje poloha, nebo zadejte PSČ. Bez polohy se ukáže jen lokalita (město)."}
+                : "Klikněte do mapy, použijte tlačítko Moje poloha, nebo zadejte PSČ. Bez polohy se ukáže jen lokalita (město)."}
           </p>
         </div>
       </div>

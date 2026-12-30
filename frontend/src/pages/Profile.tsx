@@ -100,7 +100,7 @@ export default function Profile(): ReactElement {
             onClick={() => setDisputeFor(disputeFor === r.id ? null : r.id)}
             className="text-xs text-gray-500 hover:text-brand font-medium"
           >
-            ⚖️ Ohradit se proti tomuto hodnocení
+            Ohradit se proti tomuto hodnocení
           </button>
           {disputeFor === r.id && (
             <div className="mt-2 border border-gray-200 rounded-lg p-3 bg-gray-50 flex flex-col gap-2">
