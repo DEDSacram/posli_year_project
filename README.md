@@ -65,9 +65,9 @@ Doporučené produkční hodnoty v `.env`:
 #   POSTGRES_PASSWORD / APP_DB_PASSWORD / MINIO_ROOT_PASSWORD – silná hesla
 ```
 
-Databáze, MinIO, backend ani Redis nejsou publikované do sítě; veřejně je
+Databáze, S3-compatible úložiště (RustFS), backend ani Redis nejsou publikované do sítě; veřejně je
 dostupný jen frontend přes TLS 1.3 tunel (`cloudflared`). Data PostgreSQL,
-MinIO a Vaultu musí být na šifrovaném disku/volume (LUKS nebo cloudové
+S3-compatible úložiště (RustFS) a Vaultu musí být na šifrovaném disku/volume (LUKS nebo cloudové
 šifrování disku) – viz kapitola Nasazení.
 
 Web běží na <http://localhost:3000>, API na <http://localhost:8081>.
@@ -193,7 +193,7 @@ scheduler/   roční výpočet DAC7
 |---|---|
 | Hash hesel | bcrypt, 12 kol (`SecurityConfig.passwordEncoder`) |
 | Přihlášení | JWT access 15 min + refresh 30 dní (`JwtService`) |
-| Citlivé údaje | AES-GCM 256 v `seller_tax_profile`; KYC dokumenty jen šifrovaně v privátním objektovém úložišti (MinIO), v DB jen metadata; e-maily šifrované + HMAC-SHA256 blind index |
+| Citlivé údaje | AES-GCM 256 v `seller_tax_profile`; KYC dokumenty jen šifrovaně v privátním objektovém úložišti (S3-compatible úložiště (RustFS)), v DB jen metadata; e-maily šifrované + HMAC-SHA256 blind index |
 | Role | `SUPPORT`, `COMPLIANCE`, `FINANCE`, `ADMIN` (`user_roles`); každá role vidí jen své sekce, změna role okamžitě zneplatní tokeny |
 | Audit | `audit_log` je append-only; každé čtení/stažení citlivých dat a export se audituje (aktér, role, účel, pole) |
 | Retence | Denní job maže fotky/chat 90 dní po prodeji; DAC7 archiv + KYC se po 10 letech kryptograficky zničí (destroy DEK) |
@@ -852,7 +852,7 @@ Nesifrované: `user_id` (PK, FK), `self_cert` (čestné prohlášení),
 `verified` a `verification_status` (odkud a kdy potvrdil administrátor),
 `verified_by`, `verified_at`, `verification_note`, `updated_at`.
 
-KYC doklad už není v DB: je v privátním MinIO (`kyc_documents` obsahuje jen
+KYC doklad už není v DB: je v privátním S3-compatible úložišti (RustFS) (`kyc_documents` obsahuje jen
 `object_key`, SHA-256, MIME, velikost, `key_id`, stav a retenční čas).
 `id_doc_bytea` je legacy sloupec, po migraci vždy NULL.
 
@@ -1954,7 +1954,7 @@ Všechno se nastavuje přes `.env` (šablona v `.env.example`):
 | `APP_DB_PASSWORD` | — | Heslo runtime role `bazar_app` (bez DDL práv; migrace běží jako `POSTGRES_USER`) |
 | `EMAIL_BLIND_INDEX_KEYS` | — | `1:<base64 32B>[,2:...]` HMAC klíče pro e-mailový blind index |
 | `FILE_SIGNING_SECRET` | `JWT_SECRET` | Volitelný podpisový klíč pro signed KYC URL |
-| `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD` | — | Přihlášení k privátnímu MinIO (KYC) |
+| `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD` | — | Přihlášení k privátnímu S3-compatible úložiště (RustFS) (KYC) |
 | `RETENTION_DAC7_YEARS` | `10` | Retence DAC7 archivu (5–10 let) |
 | `RETENTION_SALE_CONTENT_DAYS` | `90` | Smazání fotek/chatů po prodeji (30–180 dní) |
 
@@ -1966,7 +1966,7 @@ printf '1:'; openssl rand -base64 32    # → EMAIL_BLIND_INDEX_KEYS
 ```
 
 Data se šifrují DEK-em z Vaultu (viz „Vault — první nastavení").
-KYC dokumenty jsou v MinIO, DB, MinIO, Redis ani Vault nepublikují port
+KYC dokumenty jsou v S3-compatible úložiště (RustFS), DB, S3-compatible úložiště (RustFS), Redis ani Vault nepublikují port
 do sítě. Veřejný přístup jde pouze přes TLS 1.3 Cloudflare tunel; přímé
 porty frontendu/backend jsou jen na `127.0.0.1`. Volume `pgdata` a
 `minio-data` musí být na šifrovaném disku (LUKS nebo cloudové šifrování).
@@ -2248,7 +2248,7 @@ Postup v systému:
 1. **Prodej deklaruje typ** (`users.seller_type`) — soukromník / obchodník.
 2. **Obchodník poskytne údaje**: IČO (do `seller_tax_profile.ico`, šifrovaně),
    adresu, prohlášení, že nejde o spotřební zboží (`self_cert`), a **kopii
-   dokladu totožnosti** (nově šifrovaně v MinIO, v DB jen metadata).
+   dokladu totožnosti** (nově šifrovaně v S3-compatible úložiště (RustFS), v DB jen metadata).
 3. **Administrátor rozhodne**: `POST /admin/verifications/{userId}/approve|reject`.
 4. **Rozhodnutí je evidováno** (`verification_status`, `verified_by`,
    `verified_at`, `verification_note`) a zobrazuje se jako odznak
@@ -2344,7 +2344,7 @@ je evidováno.
 - **Fotky a chaty.** Po dokončeném prodeji se fotky inzerátu a konverzace
   mažou po 90 dnech (konfigurovatelné 30–180); otevřená hlášení/spory mají
   legal hold. Transakce zůstávají jako DAC7 důkaz.
-- **KYC mimo DB.** Dokumenty jsou v privátním MinIO, šifrované před uploadem;
+- **KYC mimo DB.** Dokumenty jsou v privátním S3-compatible úložišti (RustFS), šifrované před uploadem;
   admin je zobrazí jen přes krátkodobě podepsanou URL (`/files/kyc`) a každé
   vydání/stažení se audituje.
 - **Souhlasy se evidují.** Každé rozhodnutí o souhlasu je zapsáno do

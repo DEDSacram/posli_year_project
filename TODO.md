@@ -482,7 +482,7 @@ The scattered docs (`README.md` + `docs/01–07` + `frontend/android/README.md`
 ## GDPR/DAC7 hardening (2026-12-30) — implemented
 
 - Email stored encrypted (`email_enc`) with HMAC-SHA256 blind index (`email_bidx`, versioned keys); legacy plaintext column cleared by startup migration.
-- KYC documents moved from `seller_tax_profile.id_doc_bytea` to encrypted object storage (`kyc_documents` metadata + private MinIO), served only via short-lived signed URL with audit.
+- KYC documents moved from `seller_tax_profile.id_doc_bytea` to encrypted object storage (`kyc_documents` metadata + private S3-compatible storage (RustFS)), served only via short-lived signed URL with audit.
 - Roles `SUPPORT`/`COMPLIANCE`/`FINANCE`/`ADMIN` in `user_roles`; JWT carries roles; role changes bump `auth_version`; endpoint + UI separation.
 - `audit_log` append-only, enriched metadata, and sensitive reads/decrypts/export/KYC access logged.
 - DAC7 archive (`archive.dac7_sellers`, `archive.dac7_sales`) encrypted with per-tax-year cohort keys; `Dac7Service` reads only archive; deletion archives then purges all non-DAC7 data; retention destroys cohort keys after 10 years (configurable).
