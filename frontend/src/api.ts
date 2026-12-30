@@ -379,6 +379,14 @@ export const api = {
     request<AdminUser>(`/admin/users/${id}/block`, { method: "POST", body: { reason }, auth: true }),
   adminUnblockUser: (id: Id) =>
     request<AdminUser>(`/admin/users/${id}/unblock`, { method: "POST", auth: true }),
+  adminSetRoles: (id: Id, roles: string[]) =>
+    request<AdminUser>(`/admin/users/${id}/roles`, { method: "PUT", body: { roles }, auth: true }),
+  adminSetRestriction: (id: Id, restricted: boolean) =>
+    request<{ userId: number; restricted: boolean }>(`/admin/users/${id}/restriction`,
+      { method: "PUT", body: { restricted }, auth: true }),
+  adminVerificationDocumentUrl: (userId: Id) =>
+    request<{ url: string; expiresInSeconds: number }>(`/admin/verifications/${userId}/document-url`,
+      { auth: true }),
   adminDac7Summary: (year: number) => request<Dac7Summary>(`/admin/dac7/summary?year=${year}`, { auth: true }),
 };
 

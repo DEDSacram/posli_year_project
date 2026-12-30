@@ -11,8 +11,10 @@ const USER_KEY = "bazar-user";
 interface AuthValue {
   user: Session | null;
   loggedIn: boolean;
-  /** Role administrátora z podepsaného access tokenu (UI podle ní skrývá administraci). */
+  /** Nějaká administrační role z podepsaného access tokenu (řídí viditelnost administrace). */
   isAdmin: boolean;
+  /** Konkrétní role (SUPPORT, COMPLIANCE, FINANCE, ADMIN) pro řízení sekcí. */
+  roles: string[];
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, password: string, displayName: string, sellerType: string) => Promise<void>;
   logout: () => void;
@@ -30,19 +32,23 @@ function readSession(): Session | null {
   }
 }
 
-/** Přečte claim `admin` z access JWT (bez ověřování podpisu — jen pro zobrazení UI; API si role hlídá samo). */
-export function isAdminToken(token: string | null | undefined): boolean {
-  if (!token) return false;
+/** Přečte role z access JWT (bez ověřování podpisu — jen pro zobrazení UI; API si role hlídá samo). */
+export function rolesFromToken(token: string | null | undefined): string[] {
+  if (!token) return [];
   try {
     const part = token.split(".")[1];
-    if (!part) return false;
+    if (!part) return [];
     const b64 = part.replace(/-/g, "+").replace(/_/g, "/");
     const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
-    const payload = JSON.parse(atob(padded)) as { admin?: unknown };
-    return payload.admin === true;
+    const payload = JSON.parse(atob(padded)) as { roles?: unknown };
+    return Array.isArray(payload.roles) ? payload.roles.filter((r): r is string => typeof r === "string") : [];
   } catch {
-    return false;
+    return [];
   }
+}
+
+export function isAdminToken(token: string | null | undefined): boolean {
+  return rolesFromToken(token).length > 0;
 }
 
 /** Doplní do relace veřejné zobrazované jméno (avatar, jméno prodejce). */
@@ -91,7 +97,7 @@ export function AuthProvider({ children }: { children: ReactNode }): React.React
         if (t) {
           const displayName = await loadDisplayName(t.id);
           if (!live) return;
-          setUser({ id: t.id, displayName, isAdmin: isAdminToken(t.token) });
+          setUser({ id: t.id, displayName, isAdmin: isAdminToken(t.token), roles: rolesFromToken(t.token) });
         } else {
           setUser(null);
         }
@@ -121,7 +127,7 @@ export function AuthProvider({ children }: { children: ReactNode }): React.React
   const establishSession = useCallback(async (id: number, token: string, refreshToken: string) => {
     saveTokens({ token, refreshToken });
     window.dispatchEvent(new Event(AUTH_EVT));
-    setUser({ id, displayName: await loadDisplayName(id), isAdmin: isAdminToken(token) });
+    setUser({ id, displayName: await loadDisplayName(id), isAdmin: isAdminToken(token), roles: rolesFromToken(token) });
   }, []);
 
   const login = useCallback(
@@ -147,10 +153,12 @@ export function AuthProvider({ children }: { children: ReactNode }): React.React
     window.dispatchEvent(new Event(AUTH_EVT));
   }, []);
 
+  const roleList = user?.roles ?? [];
   const value: AuthValue = {
     user,
     loggedIn: !!user,
-    isAdmin: !!user?.isAdmin,
+    isAdmin: !!user?.isAdmin || roleList.length > 0,
+    roles: roleList,
     login,
     register,
     logout,

@@ -123,7 +123,18 @@ function ReviewTargetDetail({ target }: { target: ModerationReviewTarget }): Rea
 
 /** Administrace: moderace, námitky, ověření obchodníků, uživatelé, audit a daňové výkazy. */
 export default function Admin({ section }: { section?: Section }): ReactElement {
-  const { user, isAdmin } = useAuth();
+  const { user, isAdmin, roles } = useAuth();
+  const canSupport = roles.includes("SUPPORT");
+  const canCompliance = roles.includes("COMPLIANCE");
+  const canFinance = roles.includes("FINANCE");
+  const canAdmin = roles.includes("ADMIN");
+  const canUsers = canSupport || canAdmin;
+  const visibleSections = SECTIONS.filter(([key]) =>
+    key === "moderation" || key === "disputes" ? canSupport
+      : key === "verifications" || key === "audit" ? canCompliance
+      : key === "users" ? canUsers
+      : key === "dac7" ? canFinance
+      : false);
   const [queue, setQueue] = useState<ModerationReport[]>([]);
   const [disputes, setDisputes] = useState<Dispute[]>([]);
   const [disputeNotes, setDisputeNotes] = useState<Record<number, string>>({});
@@ -162,17 +173,22 @@ export default function Admin({ section }: { section?: Section }): ReactElement 
     const yearText = overrides?.year ?? filtersRef.current.year;
     try {
       const [q, d, v, u, a, s] = await Promise.all([
-        api.adminQueue(50).catch(() => ({ data: [] as ModerationReport[] })),
-        api.adminDisputes(50).catch(() => ({ data: [] as Dispute[], openCount: 0 })),
-        api.adminVerifications().catch(() => ({ data: [] as PendingVerification[] })),
-        api.adminUsers(new URLSearchParams({ q: qText, limit: "50" })).catch(() => ({
+        canSupport ? api.adminQueue(50).catch(() => ({ data: [] as ModerationReport[] }))
+          : Promise.resolve({ data: [] as ModerationReport[] }),
+        canSupport ? api.adminDisputes(50).catch(() => ({ data: [] as Dispute[], openCount: 0 }))
+          : Promise.resolve({ data: [] as Dispute[], openCount: 0 }),
+        canCompliance ? api.adminVerifications().catch(() => ({ data: [] as PendingVerification[] }))
+          : Promise.resolve({ data: [] as PendingVerification[] }),
+        canUsers ? api.adminUsers(new URLSearchParams({ q: qText, limit: "50" })).catch(() => ({
           data: [] as AdminUser[],
           nextCursor: null,
-        })),
-        api
-          .adminAudit(new URLSearchParams({ limit: "50", ...(actionText ? { action: actionText } : {}) }))
-          .catch(() => ({ data: [] as AuditEntry[], nextCursor: null })),
-        api.adminDac7Summary(Number(yearText) || new Date().getFullYear()).catch(() => null),
+        })) : Promise.resolve({ data: [] as AdminUser[], nextCursor: null }),
+        canCompliance
+          ? api.adminAudit(new URLSearchParams({ limit: "50", ...(actionText ? { action: actionText } : {}) }))
+            .catch(() => ({ data: [] as AuditEntry[], nextCursor: null }))
+          : Promise.resolve({ data: [] as AuditEntry[], nextCursor: null }),
+        canFinance ? api.adminDac7Summary(Number(yearText) || new Date().getFullYear()).catch(() => null)
+          : Promise.resolve(null),
       ]);
       setQueue(q.data ?? []);
       setDisputes(d.data ?? []);
@@ -183,7 +199,7 @@ export default function Admin({ section }: { section?: Section }): ReactElement 
     } catch (e) {
       setError((e as ApiError).message);
     }
-  }, []);
+  }, [canSupport, canCompliance, canFinance, canUsers]);
 
   useEffect(() => {
     if (user && isAdmin) void loadAll();
@@ -256,6 +272,16 @@ export default function Admin({ section }: { section?: Section }): ReactElement 
     }
   };
 
+  const openDocument = async (userId: number) => {
+    setError("");
+    try {
+      const res = await api.adminVerificationDocumentUrl(userId);
+      window.open(res.url, "_blank", "noopener,noreferrer");
+    } catch (e) {
+      setError((e as ApiError).message);
+    }
+  };
+
   if (!user) {
     return (
       <div className="container mx-auto px-4 py-10">
@@ -273,7 +299,7 @@ export default function Admin({ section }: { section?: Section }): ReactElement 
     return (
       <div className="container mx-auto px-4 py-10">
         <p className="text-gray-700">
-          Administrace je dostupná jen administrátorům.{" "}
+          Administrace je dostupná jen uživatelům s administrační rolí.{" "}
           <Link to="/" className="text-brand font-semibold">
             Zpět na úvod
           </Link>
@@ -287,7 +313,7 @@ export default function Admin({ section }: { section?: Section }): ReactElement 
       <h1 className="text-3xl font-bold text-navydeep">Administrace</h1>
 
       <nav className="flex flex-wrap gap-2 text-sm">
-        {SECTIONS.map(([key, label, slug]) => (
+        {visibleSections.map(([key, label, slug]) => (
           <Link
             key={key}
             to={`/admin/${slug}`}
@@ -300,7 +326,7 @@ export default function Admin({ section }: { section?: Section }): ReactElement 
 
       {error && <p className="text-brand text-sm">{error}</p>}
 
-      <Panel title="Moderační fronta" innerRef={moderationRef}>
+      {canSupport && (<><Panel title="Moderační fronta" innerRef={moderationRef}>
         {!queue.length && <Empty>Fronta je prázdná.</Empty>}
         {queue.map((r) => (
           <div key={r.id} className="py-2 border-b border-gray-100 text-sm">
@@ -398,9 +424,9 @@ export default function Admin({ section }: { section?: Section }): ReactElement 
             </p>
           </div>
         ))}
-      </Panel>
+      </Panel></>)}
 
-      <Panel title="Ověření obchodníků" innerRef={verificationsRef}>
+      {canCompliance && (<Panel title="Ověření obchodníků" innerRef={verificationsRef}>
         {!verifications.length && (
           <Empty>Žádný obchodník nečeká na posouzení dokladu.</Empty>
         )}
@@ -414,6 +440,12 @@ export default function Admin({ section }: { section?: Section }): ReactElement 
                 {fmtDate(v.submittedAt)}
               </span>
               <span className="flex flex-wrap gap-2 shrink-0">
+                <button
+                  onClick={() => void openDocument(v.userId)}
+                  className="border border-navy text-navy rounded px-3 py-1 text-sm"
+                >
+                  Zobrazit doklad
+                </button>
                 <button
                   onClick={() => void decideVerification(v.userId, true)}
                   className="bg-navy text-white rounded px-3 py-1 text-sm"
@@ -437,18 +469,18 @@ export default function Admin({ section }: { section?: Section }): ReactElement 
           </div>
         ))}
         <p className="text-xs text-gray-500 mt-2">
-          Po potvrzení se u prodejce objeví odznak „Ověřený obchodník“. Obsah dokladu se nikdy
-          nezobrazuje — ukládá se šifrovaně a je dostupný jen pro rozhodnutí.
+          Po potvrzení se u prodejce objeví odznak „Ověřený obchodník“. Obsah dokladu se
+          zobrazuje jen přes krátkodobě podepsaný odkaz a každé zobrazení se audituje.
         </p>
-      </Panel>
+      </Panel>)}
 
-      <Panel title="Uživatelé" innerRef={usersRef}>
+      {canUsers && (<Panel title="Uživatelé" innerRef={usersRef}>
         <div className="flex gap-2 mb-3">
           <input
             value={userQuery}
             onChange={(e) => setUserQuery(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && void loadAll()}
-            placeholder="Hledat podle e-mailu nebo jména…"
+            placeholder="Hledat podle přesného e-mailu nebo jména…"
             className="flex-1 border border-gray-300 rounded px-3 py-1.5 text-sm"
           />
           <button
@@ -465,8 +497,8 @@ export default function Admin({ section }: { section?: Section }): ReactElement 
             className="flex flex-wrap items-center justify-between gap-2 py-2 border-b border-gray-100 text-sm"
           >
             <span className="min-w-0 [overflow-wrap:anywhere]">
-              <strong>{u.displayName}</strong> · {u.email} · {u.sellerType}
-              {u.isAdmin && " · admin"}
+              <strong>{u.displayName}</strong> · {u.email ?? "—"} · {u.sellerType}
+              {u.roles?.length ? ` · ${u.roles.join(", ")}` : ""}
               {u.deleted && " · smazaný účet"}
               {u.blocked && (
                 <span className="text-brand font-semibold">
@@ -475,6 +507,28 @@ export default function Admin({ section }: { section?: Section }): ReactElement 
                 </span>
               )}
             </span>
+            {canAdmin && (
+              <span className="flex flex-wrap gap-1">
+                {["SUPPORT", "COMPLIANCE", "FINANCE", "ADMIN"].map((role) => {
+                  const active = u.roles?.includes(role) ?? false;
+                  return (
+                    <button
+                      key={role}
+                      onClick={() => {
+                        const next = new Set(u.roles ?? []);
+                        if (active) next.delete(role); else next.add(role);
+                        void guard(() => api.adminSetRoles(u.id, [...next]));
+                      }}
+                      className={`rounded px-2 py-0.5 text-xs border ${
+                        active ? "bg-navy text-white border-navy" : "border-gray-300 text-gray-600"
+                      }`}
+                    >
+                      {role}
+                    </button>
+                  );
+                })}
+              </span>
+            )}
             {!u.isAdmin &&
               (u.blocked ? (
                 <button
@@ -493,9 +547,9 @@ export default function Admin({ section }: { section?: Section }): ReactElement 
               ))}
           </div>
         ))}
-      </Panel>
+      </Panel>)}
 
-      <Panel title="Audit log" innerRef={auditRef}>
+      {canCompliance && (<Panel title="Audit log" innerRef={auditRef}>
         <div className="flex flex-wrap gap-2 mb-3">
           <input
             value={auditAction}
@@ -524,9 +578,9 @@ export default function Admin({ section }: { section?: Section }): ReactElement 
             <span className="text-gray-400">aktor #{a.actorId ?? "—"}</span>
           </div>
         ))}
-      </Panel>
+      </Panel>)}
 
-      <Panel title="Daňové výkazy (DAC7)" innerRef={dac7Ref}>
+      {canFinance && (<Panel title="Daňové výkazy (DAC7)" innerRef={dac7Ref}>
         {summary && (
           <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mb-4 text-sm">
             <div>
@@ -589,7 +643,7 @@ export default function Admin({ section }: { section?: Section }): ReactElement 
           {fmtPrice(summary?.amountThresholdCzk ?? 50_000)} obratu ročně. Výkaz se generuje
           automaticky každý 5. ledna a jeho vyhotovení je v auditu.
         </p>
-      </Panel>
+      </Panel>)}
 
       <ConfirmDialog
         open={blockTarget !== null}

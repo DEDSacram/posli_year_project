@@ -282,8 +282,10 @@ export interface UserProfile {
 export interface Session {
   id: number;
   displayName?: string;
-  /** Role z podepsaného access tokenu (claim `admin`) — jen pro zobrazení administrace. */
+  /** Příznak, že token nese některou administrační roli — jen pro zobrazení administrace. */
   isAdmin?: boolean;
+  /** Role z podepsaného access tokenu (claim `roles`) — SUPPORT | COMPLIANCE | FINANCE | ADMIN. */
+  roles?: string[];
 }
 
 export interface Notification {
@@ -440,13 +442,15 @@ export interface AuditEntry {
 
 export interface AdminUser {
   id: number;
-  email: string;
+  email: string | null;
   displayName: string;
   sellerType: SellerType;
   isAdmin: boolean;
+  roles?: string[];
   blocked: boolean;
   blockReason: string | null;
   deleted: boolean;
+  processingRestricted?: boolean;
   createdAt: string;
 }
 
