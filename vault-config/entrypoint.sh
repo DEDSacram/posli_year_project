@@ -148,6 +148,8 @@ if ! is_sealed && [ -n "$ROOT" ]; then
   # transit engine + KEK (příkazy idempotentní — existující se přeskočí)
   vault secrets enable transit >/dev/null 2>&1 || true
   vault write -f "transit/keys/$KEY_NAME" type=aes256-gcm96 >/dev/null 2>&1 || true
+  # Roční automatická rotace KEK ve Vaultu (staré verze dál dešifrují staré wrapped DEK).
+  vault write "transit/keys/$KEY_NAME/config" auto_rotate_period=8760h >/dev/null 2>&1 || true
 
   # policy omezená jen na šifrování/decrypt/rewrap (app nesmí spravovat klíče)
   vault policy write app-transit - <<POLICY >/dev/null 2>&1 || true

@@ -1,0 +1,18 @@
+-- Idempotent: vytvoří/aktualizuje runtime roli bazar_app bez DDL práv.
+-- Spouští se jako owner (POSTGRES_USER) vždy při startu přes db-role-init;
+-- na čerstvé DB i z docker-entrypoint-initdb.d.
+SELECT format('CREATE ROLE bazar_app LOGIN PASSWORD %L', :'app_pw')
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'bazar_app')
+\gexec
+ALTER ROLE bazar_app WITH LOGIN PASSWORD :'app_pw';
+-- Žádné SUPERUSER/CREATEDB/CREATEROLE/CREATEROLE; bazar_app nesmí DDL.
+CREATE SCHEMA IF NOT EXISTS archive;
+GRANT USAGE ON SCHEMA public, archive TO bazar_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO bazar_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO bazar_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA archive TO bazar_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA archive TO bazar_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO bazar_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO bazar_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA archive GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO bazar_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA archive GRANT USAGE, SELECT ON SEQUENCES TO bazar_app;
