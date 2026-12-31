@@ -42,6 +42,21 @@ internal fun validateServerUrl(raw: String?, allowCleartext: Boolean): String? {
     }
 }
 
+/** Přečte seznam neprázdných řetězců z pole v payloadu JWT (bez ověření podpisu). */
+internal fun jwtStringListClaim(token: String?, claim: String): List<String> {
+    val payload = token?.split('.')?.getOrNull(1) ?: return emptyList()
+    return try {
+        val json = String(java.util.Base64.getUrlDecoder().decode(payload), Charsets.UTF_8)
+        val value = JsonParser.parseString(json).asJsonObject.get(claim)
+        if (value == null || !value.isJsonArray) return emptyList()
+        value.asJsonArray.mapNotNull { el ->
+            if (el.isJsonPrimitive && el.asJsonPrimitive.isString) el.asString.takeIf { it.isNotBlank() } else null
+        }
+    } catch (e: Exception) {
+        emptyList()
+    }
+}
+
 /**
  * Přečte booleovský claim z payloadu JWT (bez ověření podpisu).
  * Slouží jen k rozhodnutí, co zobrazit v UI — oprávnění vždy ověřuje server.
@@ -64,8 +79,8 @@ internal class TokenStore(private val prefs: SharedPreferences) {
     fun refreshToken(): String? = prefs.getString(KEY_REFRESH, null)
     fun userId(): Long? = prefs.getLong(KEY_USER_ID, -1).takeIf { it >= 0 }
     fun isLoggedIn(): Boolean = !token().isNullOrBlank()
-    /** Claim `admin` z access tokenu; po obnově tokenu se aktualizuje sám. */
-    fun isAdmin(): Boolean = jwtBooleanClaim(token(), "admin")
+    /** Role z access tokenu (`roles` pole); backend už `admin` boolean claim neposílá. */
+    fun isAdmin(): Boolean = jwtStringListClaim(token(), "roles").isNotEmpty()
 
     fun saveAuth(userId: Long, token: String, refreshToken: String) {
         prefs.edit()

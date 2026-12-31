@@ -1,5 +1,6 @@
 package cz.bazar.android.api
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -23,6 +24,20 @@ class JwtClaimTest {
     fun adminClaimFalseOrMissing() {
         assertFalse(jwtBooleanClaim(jwt("""{"sub":"1","admin":false}"""), "admin"))
         assertFalse(jwtBooleanClaim(jwt("""{"sub":"1"}"""), "admin"))
+    }
+
+    @Test
+    fun rolesClaimParsesOnlyNonEmptyStrings() {
+        assertEquals(
+            listOf("ADMIN", "SUPPORT"),
+            jwtStringListClaim(jwt("""{"sub":"1","roles":["ADMIN","SUPPORT"]}"""), "roles"),
+        )
+        assertEquals(emptyList<String>(), jwtStringListClaim(jwt("""{"sub":"1","roles":[]}"""), "roles"))
+        assertEquals(emptyList<String>(), jwtStringListClaim(jwt("""{"sub":"1","roles":"ADMIN"}"""), "roles"))
+        assertEquals(emptyList<String>(), jwtStringListClaim(jwt("""{"sub":"1","roles":[1,""]}"""), "roles"))
+        assertEquals(emptyList<String>(), jwtStringListClaim(jwt("""{"sub":"1"}"""), "roles"))
+        assertEquals(emptyList<String>(), jwtStringListClaim(null, "roles"))
+        assertEquals(emptyList<String>(), jwtStringListClaim("not-a-jwt", "roles"))
     }
 
     @Test
