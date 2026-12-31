@@ -2,7 +2,8 @@ package cz.bazar.service;
 
 import cz.bazar.config.ReservationProperties;
 import cz.bazar.domain.*;
-import cz.bazar.dto.Dtos.*;
+import cz.bazar.dto.ChatDtos.ReservationResponse;
+import cz.bazar.dto.ChatDtos.ReservationSummaryResponse;
 import cz.bazar.exception.ApiException;
 import cz.bazar.repository.*;
 import cz.bazar.security.ApiRateLimiter;
@@ -238,7 +239,7 @@ public class ReservationService {
   }
 
   @Transactional(readOnly = true)
-  public List<Map<String, Object>> mine(String role) {
+  public List<ReservationResponse> mine(String role) {
     User me = current.require();
     String r = role == null ? "all" : role.toLowerCase();
     if (!Set.of("all", "buyer", "seller").contains(r))
@@ -251,46 +252,29 @@ public class ReservationService {
     Map<Long, String> titles = new HashMap<>();
     listings.findAllById(all.stream().map(Reservation::getListingId).distinct().toList())
         .forEach(l -> titles.put(l.getId(), l.getTitle()));
-    return all.stream().map(res -> toMapInternal(res, titles.get(res.getListingId()))).toList();
+    return all.stream().map(res -> toResponseInternal(res, titles.get(res.getListingId()))).toList();
   }
 
-  public Map<String, Object> toMap(Reservation res) {
-    return toMapInternal(res, listings.findById(res.getListingId()).map(Listing::getTitle).orElse(null));
+  public ReservationResponse toResponse(Reservation res) {
+    return toResponseInternal(res, listings.findById(res.getListingId()).map(Listing::getTitle).orElse(null));
   }
 
-  public Map<String, Object> toMapInternal(Reservation res, String listingTitle) {
-    Map<String, Object> m = new LinkedHashMap<>();
-    m.put("id", res.getId());
-    m.put("listingId", res.getListingId());
-    m.put("listingTitle", listingTitle);
-    m.put("buyerId", res.getBuyerId());
-    m.put("sellerId", res.getSellerId());
-    m.put("priceCzk", res.getPriceCzk() == null ? null : res.getPriceCzk().setScale(PriceRules.SCALE));
-    m.put("status", res.getStatus());
-    m.put("sellerType", res.getSellerTypeSnapshot());
-    m.put("createdAt", res.getCreatedAt());
-    m.put("confirmed", res.getConfirmedAt() != null);
-    m.put("confirmedAt", res.getConfirmedAt());
-    m.put("expiresAt", res.getExpiresAt());
-    m.put("closedAt", res.getClosedAt());
-    m.put("role", roleOf(res));
-    return m;
+  public ReservationResponse toResponseInternal(Reservation res, String listingTitle) {
+    return new ReservationResponse(res.getId(), res.getListingId(), listingTitle,
+        res.getBuyerId(), res.getSellerId(),
+        res.getPriceCzk() == null ? null : res.getPriceCzk().setScale(PriceRules.SCALE),
+        res.getStatus(), res.getSellerTypeSnapshot(), res.getCreatedAt(),
+        res.getConfirmedAt() != null, res.getConfirmedAt(), res.getExpiresAt(), res.getClosedAt(),
+        roleOf(res), null);
   }
 
   /** Kompaktní souhrn rezervace pro chat (stejný tvar polí jako dřív activeReservation). */
-  public Map<String, Object> summary(Reservation res) {
-    Map<String, Object> m = new LinkedHashMap<>();
-    m.put("id", res.getId());
-    m.put("listingId", res.getListingId());
-    m.put("buyerId", res.getBuyerId());
-    m.put("sellerId", res.getSellerId());
-    m.put("priceCzk", res.getPriceCzk() == null ? null : res.getPriceCzk().setScale(PriceRules.SCALE));
-    m.put("status", res.getStatus());
-    m.put("createdAt", res.getCreatedAt());
-    m.put("confirmed", res.getConfirmedAt() != null);
-    m.put("confirmedAt", res.getConfirmedAt());
-    m.put("expiresAt", res.getExpiresAt());
-    return m;
+  public ReservationSummaryResponse summary(Reservation res) {
+    return new ReservationSummaryResponse(res.getId(), res.getListingId(), res.getBuyerId(),
+        res.getSellerId(),
+        res.getPriceCzk() == null ? null : res.getPriceCzk().setScale(PriceRules.SCALE),
+        res.getStatus(), res.getCreatedAt(),
+        res.getConfirmedAt() != null, res.getConfirmedAt(), res.getExpiresAt());
   }
 
   private void appendSystemMessage(Reservation r, Long senderId, String body) {
@@ -307,7 +291,7 @@ public class ReservationService {
     ChatMessage saved = messages.save(m);
     List<Long> participants = List.of(c.getBuyerId(), c.getSellerId());
     realtime.sendToUsersAfterCommit(participants, "chat_message",
-        Map.of("message", ChatService.messageToMap(saved)));
+        Map.of("message", ChatService.messageResponse(saved)));
     realtime.sendToUsersAfterCommit(participants, "conversation_changed",
         Map.of("conversationId", c.getId()));
   }

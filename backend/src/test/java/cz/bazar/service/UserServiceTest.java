@@ -58,10 +58,14 @@ class UserServiceTest {
 
     var b = service.badges(1L);
 
-    assertThat(b).containsEntry("privateSeller", true).containsEntry("trader", false)
-        .containsEntry("trustedSeller", false).containsEntry("experienced", false)
-        .containsEntry("highlyRated", false).containsEntry("cleanRecord", true)
-        .containsEntry("ratingCount", 0L).containsEntry("completedSales", 0L);
+    assertThat(b.privateSeller()).isTrue();
+    assertThat(b.trader()).isFalse();
+    assertThat(b.trustedSeller()).isFalse();
+    assertThat(b.experienced()).isFalse();
+    assertThat(b.highlyRated()).isFalse();
+    assertThat(b.cleanRecord()).isTrue();
+    assertThat(b.ratingCount()).isZero();
+    assertThat(b.completedSales()).isZero();
   }
 
   @Test
@@ -69,7 +73,7 @@ class UserServiceTest {
     when(users.findById(1L)).thenReturn(java.util.Optional.of(user(1L, "private")));
     stats(4.5, 3);
 
-    assertThat(service.badges(1L)).containsEntry("trustedSeller", true);
+    assertThat(service.badges(1L).trustedSeller()).isTrue();
   }
 
   @Test
@@ -77,7 +81,7 @@ class UserServiceTest {
     when(users.findById(1L)).thenReturn(java.util.Optional.of(user(1L, "private")));
     stats(4.5, 2); // málo recenzí
 
-    assertThat(service.badges(1L)).containsEntry("trustedSeller", false);
+    assertThat(service.badges(1L).trustedSeller()).isFalse();
   }
 
   @Test
@@ -85,7 +89,9 @@ class UserServiceTest {
     when(users.findById(1L)).thenReturn(java.util.Optional.of(user(1L, "private")));
     stats(5.0, 2);
 
-    assertThat(service.badges(1L)).containsEntry("trustedSeller", false).containsEntry("highlyRated", false);
+    var b = service.badges(1L);
+    assertThat(b.trustedSeller()).isFalse();
+    assertThat(b.highlyRated()).isFalse();
   }
 
   @Test
@@ -93,7 +99,7 @@ class UserServiceTest {
     when(users.findById(1L)).thenReturn(java.util.Optional.of(user(1L, "private")));
     stats(4.8, 5);
 
-    assertThat(service.badges(1L)).containsEntry("highlyRated", true);
+    assertThat(service.badges(1L).highlyRated()).isTrue();
   }
 
   @Test
@@ -101,7 +107,7 @@ class UserServiceTest {
     when(users.findById(1L)).thenReturn(java.util.Optional.of(user(1L, "private")));
     when(transactions.countCompletedBySeller(1L)).thenReturn(10L);
 
-    assertThat(service.badges(1L)).containsEntry("experienced", true);
+    assertThat(service.badges(1L).experienced()).isTrue();
   }
 
   @Test
@@ -114,8 +120,9 @@ class UserServiceTest {
 
     // důvěra je z hodnocení (odstraněná recenze se do průměru už nepočítá);
     // čistý záznam ztrácí jen na moderací odstraněných recenzích bez vyhraného sporu
-    assertThat(b).containsEntry("trustedSeller", true).containsEntry("cleanRecord", false)
-        .containsEntry("highlyRated", true);
+    assertThat(b.trustedSeller()).isTrue();
+    assertThat(b.cleanRecord()).isFalse();
+    assertThat(b.highlyRated()).isTrue();
   }
 
   @Test
@@ -126,7 +133,8 @@ class UserServiceTest {
 
     var b = service.badges(1L);
 
-    assertThat(b).containsEntry("trustedSeller", true).containsEntry("cleanRecord", true);
+    assertThat(b.trustedSeller()).isTrue();
+    assertThat(b.cleanRecord()).isTrue();
   }
 
   @Test
@@ -137,8 +145,10 @@ class UserServiceTest {
     p.applyVerificationStatus(SellerTaxProfile.STATUS_VERIFIED);
     when(profiles.findById(1L)).thenReturn(java.util.Optional.of(p));
 
-    assertThat(service.badges(1L)).containsEntry("verifiedTrader", true)
-        .containsEntry("hasDac7Profile", true).containsEntry("trader", true);
+    var b = service.badges(1L);
+    assertThat(b.verifiedTrader()).isTrue();
+    assertThat(b.hasDac7Profile()).isTrue();
+    assertThat(b.trader()).isTrue();
   }
 
   @Test
@@ -149,7 +159,9 @@ class UserServiceTest {
     p.applyVerificationStatus(SellerTaxProfile.STATUS_PENDING);
     when(profiles.findById(1L)).thenReturn(java.util.Optional.of(p));
 
-    assertThat(service.badges(1L)).containsEntry("verifiedTrader", false).containsEntry("trader", true);
+    var b = service.badges(1L);
+    assertThat(b.verifiedTrader()).isFalse();
+    assertThat(b.trader()).isTrue();
   }
 
   @Test
@@ -157,9 +169,13 @@ class UserServiceTest {
     when(users.existsById(1L)).thenReturn(true);
     stats(4.3333, 3);
 
-    assertThat(service.rating(1L)).containsEntry("average", 4.3).containsEntry("count", 3L)
-        .containsEntry("sellerAverage", 4.3).containsEntry("sellerCount", 3L)
-        .containsEntry("buyerAverage", 0.0).containsEntry("buyerCount", 0L);
+    var r = service.rating(1L);
+    assertThat(r.average()).isEqualTo(4.3);
+    assertThat(r.count()).isEqualTo(3L);
+    assertThat(r.sellerAverage()).isEqualTo(4.3);
+    assertThat(r.sellerCount()).isEqualTo(3L);
+    assertThat(r.buyerAverage()).isZero();
+    assertThat(r.buyerCount()).isZero();
   }
 
   @Test
@@ -187,6 +203,9 @@ class UserServiceTest {
 
     var p = service.publicProfile(1L);
 
-    assertThat(p).containsOnlyKeys("id", "displayName", "sellerType", "createdAt");
+    // Rekord má pevnou strukturu — daňové údaje do něj prostě nemohou uniknout.
+    assertThat(p.id()).isEqualTo(1L);
+    assertThat(p.displayName()).isEqualTo("Uživatel");
+    assertThat(p.sellerType()).isEqualTo("trader");
   }
 }

@@ -1,6 +1,6 @@
 package cz.bazar.controller;
 
-import cz.bazar.dto.Dtos.*;
+import cz.bazar.dto.AuthDtos.*;
 import cz.bazar.service.AuthService;
 import cz.bazar.service.CurrentUserService;
 import jakarta.validation.Valid;

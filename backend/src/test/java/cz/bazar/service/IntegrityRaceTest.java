@@ -1,7 +1,7 @@
 package cz.bazar.service;
 
 import cz.bazar.domain.*;
-import cz.bazar.dto.Dtos.ReviewCreate;
+import cz.bazar.dto.UserDtos.ReviewCreateRequest;
 import cz.bazar.exception.ApiException;
 import cz.bazar.repository.*;
 import cz.bazar.security.ApiRateLimiter;
@@ -54,7 +54,7 @@ class IntegrityRaceTest {
 
     var out = service.add(7L);
 
-    assertThat(out).containsEntry("favorited", true);
+    assertThat(out.favorited()).isTrue();
   }
 
   @Test
@@ -72,7 +72,7 @@ class IntegrityRaceTest {
     when(reviews.existsByTransactionIdAndReviewerId(50L, 1L)).thenReturn(false);
     when(txOps.insertReview(any())).thenThrow(new DataIntegrityViolationException("dup"));
 
-    assertThatThrownBy(() -> service.create(50L, new ReviewCreate((short) 5, "super")))
+    assertThatThrownBy(() -> service.create(50L, new ReviewCreateRequest((short) 5, "super")))
         .isInstanceOfSatisfying(ApiException.class,
             e -> assertThat(e.getCode()).isEqualTo("REVIEW_EXISTS"));
   }

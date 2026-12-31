@@ -1,11 +1,23 @@
 package cz.bazar.controller;
 
 import cz.bazar.crypto.envelope.KeyRegistryService;
-import cz.bazar.dto.Dtos.BlockRequest;
-import cz.bazar.dto.Dtos.DisputeResolve;
-import cz.bazar.dto.Dtos.VerificationDecision;
-import cz.bazar.dto.Dtos.RolesUpdate;
-import cz.bazar.dto.Dtos.RestrictionUpdate;
+import cz.bazar.dto.CommonDtos.Page;
+import cz.bazar.dto.ModerationDtos.AdminUserResponse;
+import cz.bazar.dto.ModerationDtos.AdminUsersPageResponse;
+import cz.bazar.dto.ModerationDtos.AuditResponse;
+import cz.bazar.dto.ModerationDtos.BlockRequest;
+import cz.bazar.dto.ModerationDtos.DisputeQueueResponse;
+import cz.bazar.dto.ModerationDtos.DisputeResolveRequest;
+import cz.bazar.dto.ModerationDtos.ReportDetailResponse;
+import cz.bazar.dto.ModerationDtos.ReportResponse;
+import cz.bazar.dto.ModerationDtos.RestrictionUpdateRequest;
+import cz.bazar.dto.ModerationDtos.RotateDekResponse;
+import cz.bazar.dto.ModerationDtos.RolesUpdateRequest;
+import cz.bazar.dto.ModerationDtos.VerificationDecisionRequest;
+import cz.bazar.dto.UserDtos.Dac7SummaryResponse;
+import cz.bazar.dto.UserDtos.DisputeResponse;
+import cz.bazar.dto.UserDtos.ProcessingRestrictionResponse;
+import cz.bazar.dto.UserDtos.VerificationDecisionResponse;
 import cz.bazar.service.AdminService;
 import cz.bazar.service.AuditService;
 import cz.bazar.service.CurrentUserService;
@@ -55,31 +67,31 @@ public class AdminController {
 
   /** Detail nahlášeného obsahu pro administrátora (u chatu přepis zpráv, i skrytých). */
   @GetMapping("/moderation/reports/{id}")
-  public Map<String, Object> reportDetail(@PathVariable Long id) {
+  public ReportDetailResponse reportDetail(@PathVariable Long id) {
     return moderation.reportDetail(id);
   }
 
   @PostMapping("/moderation/{id}/approve")
-  public Map<String, Object> approve(@PathVariable Long id) {
-    return moderation.toMap(moderation.decide(id, "approve"));
+  public ReportResponse approve(@PathVariable Long id) {
+    return moderation.toResponse(moderation.decide(id, "approve"));
   }
 
   @PostMapping("/moderation/{id}/remove")
-  public Map<String, Object> remove(@PathVariable Long id) {
-    return moderation.toMap(moderation.decide(id, "remove"));
+  public ReportResponse remove(@PathVariable Long id) {
+    return moderation.toResponse(moderation.decide(id, "remove"));
   }
 
   // ---------- námitky proti hodnocení ----------
 
   @GetMapping("/disputes")
-  public Map<String, Object> disputeQueue(@RequestParam(defaultValue = "20") int limit) {
-    return Map.of("data", disputes.queue(limit), "openCount", disputes.openCount());
+  public DisputeQueueResponse disputeQueue(@RequestParam(defaultValue = "20") int limit) {
+    return new DisputeQueueResponse(disputes.queue(limit), disputes.openCount());
   }
 
   @PostMapping("/disputes/{id}/resolve")
-  public Map<String, Object> resolveDispute(@PathVariable Long id, @RequestBody DisputeResolve r) {
+  public DisputeResponse resolveDispute(@PathVariable Long id, @RequestBody DisputeResolveRequest r) {
     boolean uphold = "uphold".equals(r.decision());
-    return disputes.toMap(disputes.resolve(id, uphold, r.note()));
+    return disputes.toResponse(disputes.resolve(id, uphold, r.note()));
   }
 
   // ---------- ověřování obchodníků (DSA) ----------
@@ -90,14 +102,14 @@ public class AdminController {
   }
 
   @PostMapping("/verifications/{userId}/approve")
-  public Map<String, Object> approveVerification(@PathVariable Long userId,
-      @RequestBody(required = false) VerificationDecision r) {
+  public VerificationDecisionResponse approveVerification(@PathVariable Long userId,
+      @RequestBody(required = false) VerificationDecisionRequest r) {
     return sellers.decideVerification(userId, true, r == null ? null : r.note());
   }
 
   @PostMapping("/verifications/{userId}/reject")
-  public Map<String, Object> rejectVerification(@PathVariable Long userId,
-      @RequestBody(required = false) VerificationDecision r) {
+  public VerificationDecisionResponse rejectVerification(@PathVariable Long userId,
+      @RequestBody(required = false) VerificationDecisionRequest r) {
     return sellers.decideVerification(userId, false, r == null ? null : r.note());
   }
 
@@ -124,34 +136,34 @@ public class AdminController {
   // ---------- dozor: audit a uživatelé ----------
 
   @GetMapping("/audit")
-  public Map<String, Object> auditTrail(@RequestParam(required = false) String action,
+  public Page<AuditResponse> auditTrail(@RequestParam(required = false) String action,
       @RequestParam(required = false) Long cursor, @RequestParam(defaultValue = "50") int limit) {
     return admin.auditTrail(action, cursor, limit);
   }
 
   @GetMapping("/users")
-  public Map<String, Object> users(@RequestParam(defaultValue = "") String q,
+  public AdminUsersPageResponse users(@RequestParam(defaultValue = "") String q,
       @RequestParam(required = false) Long cursor, @RequestParam(defaultValue = "50") int limit) {
     return admin.users(q, cursor, limit);
   }
 
   @PutMapping("/users/{id}/roles")
-  public Map<String, Object> setRoles(@PathVariable Long id, @jakarta.validation.Valid @RequestBody RolesUpdate r) {
+  public AdminUserResponse setRoles(@PathVariable Long id, @jakarta.validation.Valid @RequestBody RolesUpdateRequest r) {
     return admin.setRoles(id, r.roles());
   }
 
   @PutMapping("/users/{id}/restriction")
-  public Map<String, Object> setRestriction(@PathVariable Long id, @jakarta.validation.Valid @RequestBody RestrictionUpdate r) {
+  public ProcessingRestrictionResponse setRestriction(@PathVariable Long id, @jakarta.validation.Valid @RequestBody RestrictionUpdateRequest r) {
     return gdpr.setProcessingRestriction(id, r.restricted());
   }
 
   @PostMapping("/users/{id}/block")
-  public Map<String, Object> block(@PathVariable Long id, @RequestBody(required = false) BlockRequest r) {
+  public AdminUserResponse block(@PathVariable Long id, @RequestBody(required = false) BlockRequest r) {
     return admin.block(id, r == null ? null : r.reason());
   }
 
   @PostMapping("/users/{id}/unblock")
-  public Map<String, Object> unblock(@PathVariable Long id) {
+  public AdminUserResponse unblock(@PathVariable Long id) {
     return admin.unblock(id);
   }
 
@@ -159,7 +171,7 @@ public class AdminController {
 
   /** Souhrn za rok v JSON — pro dashboard administrace. Obsahuje daňové údaje, proto se audituje. */
   @GetMapping("/dac7/summary")
-  public Map<String, Object> dac7Summary(@RequestParam int year) {
+  public Dac7SummaryResponse dac7Summary(@RequestParam int year) {
     audit.log(current.require().getId(), "DAC7_SUMMARY_READ", "dac7", (long) year);
     return dac7.summary(year);
   }
@@ -219,10 +231,10 @@ public class AdminController {
    * jeho hlavičkou key_id). Data se nepřešifrovávají — rotace je lehká operace.
    */
   @PostMapping("/encryption/rotate-dek")
-  public Map<String, Object> rotateDek() {
+  public RotateDekResponse rotateDek() {
     Long adminId = current.require().getId();
     long newKeyId = keyRegistry.rotateDek();
     audit.log(adminId, "ENCRYPTION_ROTATE_DEK", "encryption", newKeyId);
-    return Map.of("newActiveKeyId", newKeyId);
+    return new RotateDekResponse(newKeyId);
   }
 }

@@ -1,7 +1,7 @@
 package cz.bazar.service;
 
 import cz.bazar.domain.User;
-import cz.bazar.dto.Dtos.AuthResponse;
+import cz.bazar.dto.AuthDtos.AuthResponse;
 import cz.bazar.exception.ApiException;
 import cz.bazar.security.JwtService;
 import cz.bazar.service.RefreshTokenTxOps.IssuedTokens;

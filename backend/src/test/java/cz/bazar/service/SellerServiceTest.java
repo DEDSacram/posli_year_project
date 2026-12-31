@@ -79,8 +79,8 @@ class SellerServiceTest {
 
     var out = service.decideVerification(5L, true, "doklad v pořádku");
 
-    assertThat(out).containsEntry("status", SellerTaxProfile.STATUS_VERIFIED)
-        .containsEntry("verified", true);
+    assertThat(out.status()).isEqualTo(SellerTaxProfile.STATUS_VERIFIED);
+    assertThat(out.verified()).isTrue();
     assertThat(p.isVerified()).isTrue();
     assertThat(p.getVerifiedAt()).isNotNull();
     verify(audit).log(any(), eq("TRADER_VERIFICATION_APPROVED"), eq("user"), eq(5L));
@@ -95,8 +95,8 @@ class SellerServiceTest {
 
     var out = service.decideVerification(5L, false, "nečitelné doklad");
 
-    assertThat(out).containsEntry("status", SellerTaxProfile.STATUS_REJECTED)
-        .containsEntry("verified", false);
+    assertThat(out.status()).isEqualTo(SellerTaxProfile.STATUS_REJECTED);
+    assertThat(out.verified()).isFalse();
     assertThat(p.getVerificationNote()).isEqualTo("nečitelné doklad");
     verify(audit).log(any(), eq("TRADER_VERIFICATION_REJECTED"), eq("user"), eq(5L));
   }
@@ -245,8 +245,8 @@ class SellerServiceTest {
 
     var m = service.myVerification();
 
-    assertThat(m).containsEntry("status", SellerTaxProfile.STATUS_PENDING)
-        .containsEntry("hasDocument", true);
+    assertThat(m.status()).isEqualTo(SellerTaxProfile.STATUS_PENDING);
+    assertThat(m.hasDocument()).isTrue();
   }
 
   // ---------- úplnost daňového profilu (DAC7) ----------
@@ -388,7 +388,7 @@ class SellerServiceTest {
     when(current.require()).thenReturn(u);
     when(profiles.findById(5L)).thenReturn(Optional.empty());
 
-    service.saveLocation(new cz.bazar.dto.Dtos.LocationUpdate("Praha", "110 00"));
+    service.saveLocation(new cz.bazar.dto.UserDtos.LocationUpdateRequest("Praha", "110 00"));
 
     org.mockito.ArgumentCaptor<SellerTaxProfile> captor =
         org.mockito.ArgumentCaptor.forClass(SellerTaxProfile.class);
@@ -405,7 +405,7 @@ class SellerServiceTest {
     u.setSellerType("private");
     when(current.require()).thenReturn(u);
     when(profiles.findById(5L)).thenReturn(Optional.empty());
-    var req = new cz.bazar.dto.Dtos.SellerInfoRequest("private", "Jan Novák", "1990-01-01",
+    var req = new cz.bazar.dto.UserDtos.SellerInfoRequest("private", "Jan Novák", "1990-01-01",
         null, "Praha", "110 00", "CZ", null, null, "CZ6508000000192000145399", null);
 
     assertThatThrownBy(() -> service.saveSellerInfo(req))
@@ -420,7 +420,7 @@ class SellerServiceTest {
     u.setSellerType("private");
     when(current.require()).thenReturn(u);
     when(profiles.findById(5L)).thenReturn(Optional.empty());
-    var req = new cz.bazar.dto.Dtos.SellerInfoRequest("private", "Jan Novák", "1990-05-05",
+    var req = new cz.bazar.dto.UserDtos.SellerInfoRequest("private", "Jan Novák", "1990-05-05",
         "Dlouhá 12", "Praha", "110 00", "CZ", null, null, "CZ6508000000192000145398", null);
 
     assertThatThrownBy(() -> service.saveSellerInfo(req))
@@ -434,7 +434,7 @@ class SellerServiceTest {
     u.setSellerType("private");
     when(current.require()).thenReturn(u);
     when(profiles.findById(5L)).thenReturn(Optional.empty());
-    var req = new cz.bazar.dto.Dtos.SellerInfoRequest("private", "Jan Novák", "neni-datum",
+    var req = new cz.bazar.dto.UserDtos.SellerInfoRequest("private", "Jan Novák", "neni-datum",
         "Dlouhá 12", "Praha", "110 00", "CZ", null, null, "CZ6508000000192000145399", null);
 
     assertThatThrownBy(() -> service.saveSellerInfo(req))
@@ -448,7 +448,7 @@ class SellerServiceTest {
     u.setSellerType("private");
     when(current.require()).thenReturn(u);
     when(profiles.findById(5L)).thenReturn(Optional.empty());
-    var req = new cz.bazar.dto.Dtos.SellerInfoRequest("private", "Jan Novák", "1990-05-05",
+    var req = new cz.bazar.dto.UserDtos.SellerInfoRequest("private", "Jan Novák", "1990-05-05",
         "Dlouhá 12", "Praha", "110 00", "CZ", null, null, "CZ65 0800 0000 1920 0014 5399", null);
 
     service.saveSellerInfo(req);
@@ -462,7 +462,8 @@ class SellerServiceTest {
     when(profiles.findById(5L)).thenReturn(Optional.empty());
     when(kyc.hasLive(5L)).thenReturn(false);
 
-    assertThat(service.myVerification()).containsEntry("status", SellerTaxProfile.STATUS_PENDING)
-        .containsEntry("hasDocument", false);
+    var v = service.myVerification();
+    assertThat(v.status()).isEqualTo(SellerTaxProfile.STATUS_PENDING);
+    assertThat(v.hasDocument()).isFalse();
   }
 }

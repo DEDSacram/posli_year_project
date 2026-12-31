@@ -1,5 +1,6 @@
 package cz.bazar.controller;
 
+import cz.bazar.dto.CommonDtos.HealthResponse;
 import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.ResponseEntity;
@@ -7,8 +8,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import javax.sql.DataSource;
-import java.util.LinkedHashMap;
-import java.util.Map;
 
 @RestController
 public class HealthController {
@@ -21,7 +20,7 @@ public class HealthController {
   }
 
   @GetMapping("/health")
-  public ResponseEntity<Map<String, String>> health() {
+  public ResponseEntity<HealthResponse> health() {
     boolean dbOk;
     try (var c = dataSource.getConnection()) {
       dbOk = c.isValid(2);
@@ -35,11 +34,9 @@ public class HealthController {
     } catch (Exception e) {
       redisOk = false;
     }
-    Map<String, String> body = new LinkedHashMap<>();
     boolean up = dbOk && redisOk;
-    body.put("status", up ? "UP" : "DOWN");
-    body.put("db", dbOk ? "UP" : "DOWN");
-    body.put("redis", redisOk ? "UP" : "DOWN");
+    HealthResponse body = new HealthResponse(
+        up ? "UP" : "DOWN", dbOk ? "UP" : "DOWN", redisOk ? "UP" : "DOWN");
     return up ? ResponseEntity.ok(body) : ResponseEntity.status(503).body(body);
   }
 }

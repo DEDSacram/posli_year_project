@@ -5,10 +5,14 @@ import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.Query;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import cz.bazar.dto.Dtos.Page;
+import cz.bazar.dto.CommonDtos.Page;
+import cz.bazar.dto.ListingDtos.ListingImageDto;
+import cz.bazar.dto.ListingDtos.ListingResponse;
 import cz.bazar.exception.ApiException;
 
 import java.math.BigDecimal;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.*;
 
 import cz.bazar.domain.User;
@@ -74,9 +78,9 @@ public class SearchService {
    * p_queries se vazou jako parametr, nikdy konkatenaci.
    */
   @SuppressWarnings("unchecked")
-  public Page<Map<String, Object>> search(String q, String category, BigDecimal minPrice, BigDecimal maxPrice,
-                                          Double lat, Double lon, Double radiusKm, String sort,
-                                          String cursor, int limit) {
+  public Page<ListingResponse> search(String q, String category, BigDecimal minPrice, BigDecimal maxPrice,
+                                      Double lat, Double lon, Double radiusKm, String sort,
+                                      String cursor, int limit) {
     if (q != null && q.length() > 200) throw ApiException.badRequest("QUERY_TOO_LONG", "Dotaz je delší než 200 znaků.");
     if (sort == null) sort = "relevance";
     if (!SORT_ALLOW.contains(sort)) throw ApiException.badRequest("INVALID_SORT", "Neplatné řazení.");
@@ -193,9 +197,9 @@ public class SearchService {
   }
 
   @SuppressWarnings("unchecked")
-  private Page<Map<String, Object>> fallback(String q, String category, BigDecimal minPrice, BigDecimal maxPrice,
-                                             Double lat, Double lon, Double radiusKm, String sort,
-                                             ParsedCursor parsed, int limit) {
+  private Page<ListingResponse> fallback(String q, String category, BigDecimal minPrice, BigDecimal maxPrice,
+                                         Double lat, Double lon, Double radiusKm, String sort,
+                                         ParsedCursor parsed, int limit) {
     String orderBy = switch (sort) {
       case "priceAsc" -> "l.price_czk asc, l.id desc";
       case "priceDesc" -> "l.price_czk desc, l.id desc";
@@ -252,7 +256,7 @@ public class SearchService {
     return mapRows(withScore, limit, sort);
   }
 
-  private Page<Map<String, Object>> mapRows(List<Object[]> rows, int limit, String sort) {
+  private Page<ListingResponse> mapRows(List<Object[]> rows, int limit, String sort) {
     String next = null;
     List<Object[]> page = rows;
     if (rows.size() > limit) {
@@ -265,9 +269,9 @@ public class SearchService {
         default -> Double.toString(((Number) last[13]).doubleValue()) + ":" + lastId;
       };
     }
-    List<Map<String, Object>> data = new ArrayList<>();
+    List<ListingResponse> data = new ArrayList<>();
     Map<Long, String> names = sellerNames(page);
-    Map<Long, List<Map<String, Object>>> imagesForId = imagesFor(page);
+    Map<Long, List<ListingImageDto>> imagesForId = imagesFor(page);
     List<Long> listingIds = page.stream().map(r -> ((Number) r[0]).longValue()).distinct().toList();
     Map<Long, Long> reservedByListing = new HashMap<>();
     if (!listingIds.isEmpty()) {
@@ -283,39 +287,29 @@ public class SearchService {
     }
     Long viewerId = current != null ? current.optionalId() : null;
     for (Object[] r : page) {
-      Map<String, Object> m = new LinkedHashMap<>();
-      m.put("id", ((Number) r[0]).longValue());
-      m.put("sellerId", ((Number) r[1]).longValue());
-      m.put("sellerName", names.get(((Number) r[1]).longValue()));
-      m.put("title", r[2]);
-      m.put("description", r[3]);
-      m.put("priceCzk", decimal(r[4]).setScale(PriceRules.SCALE));
-      m.put("category", r[5]);
-      m.put("condition", r[6]);
-      m.put("city", r[7] == null ? null : r[7]);
-      // pozn: pri nativnim selectu s paradedb.score je poradi: ..., city, lat, lon, snapshot...
-      // fallback i primarni dotaz maji stejne poradi do snapshotu
-      m.put("lat", r[8]);
-      m.put("lon", r[9]);
-      m.put("sellerType", r[10]);
-      m.put("status", r[11]);
-      m.put("createdAt", r[12]);
-      m.put("images", imagesForId.getOrDefault(((Number) r[0]).longValue(), List.of()));
       long listingId = ((Number) r[0]).longValue();
       long sellerId = ((Number) r[1]).longValue();
+      // Pozn: pri nativnim selectu s paradedb.score je poradi: ..., city, lat, lon, snapshot...
+      // fallback i primarni dotaz maji stejne poradi do snapshotu.
+      // (Na rozdíl od ListingService se souřadnice nezakrouhlovají — chování jako dřív.)
+      Double lat = r[8] == null ? null : ((Number) r[8]).doubleValue();
+      Double lon = r[9] == null ? null : ((Number) r[9]).doubleValue();
       Long reservedBuyerId = reservedByListing.get(listingId);
       boolean reserved = reservedBuyerId != null;
       boolean viewerIsSeller = viewerId != null && viewerId == sellerId;
       boolean viewerIsBuyer = viewerId != null && viewerId.equals(reservedBuyerId);
-      m.put("reserved", reserved);
-      m.put("reservedForMe", reserved && viewerIsBuyer);
-      if (reserved && (viewerIsSeller || viewerIsBuyer)) {
-        m.put("reservedBuyerId", reservedBuyerId);
-      }
-      if (reserved && viewerIsSeller) {
-        m.put("reservedBuyerName", reservedBuyerNames.get(reservedBuyerId));
-      }
-      data.add(m);
+      // reservedBuyerId/Name vidí jen vlastník a dotčený kupující; jinak null (NON_NULL je vynechá).
+      Long outReservedBuyerId = reserved && (viewerIsSeller || viewerIsBuyer) ? reservedBuyerId : null;
+      String outReservedBuyerName = reserved && viewerIsSeller
+          ? reservedBuyerNames.get(reservedBuyerId) : null;
+      data.add(new ListingResponse(
+          listingId, sellerId, names.get(sellerId),
+          (String) r[2], (String) r[3], decimal(r[4]).setScale(PriceRules.SCALE),
+          (String) r[5], (String) r[6], (String) r[7], lat, lon,
+          (String) r[10], (String) r[11], createdAt(r[12]),
+          imagesForId.getOrDefault(listingId, List.of()),
+          reserved, reserved && viewerIsBuyer, outReservedBuyerId, outReservedBuyerName,
+          null, null));
     }
     return new Page<>(data, next);
   }
@@ -323,6 +317,15 @@ public class SearchService {
   private static BigDecimal decimal(Object value) {
     if (value == null) return null;
     return value instanceof BigDecimal b ? b : new BigDecimal(value.toString());
+  }
+
+  /** Native dotaz vrací created_at jako java.sql.Timestamp — sjednotit na OffsetDateTime. */
+  private static OffsetDateTime createdAt(Object value) {
+    if (value == null) return null;
+    if (value instanceof OffsetDateTime odt) return odt;
+    if (value instanceof java.sql.Timestamp ts) return ts.toInstant().atOffset(ZoneOffset.UTC);
+    if (value instanceof java.time.Instant inst) return inst.atOffset(ZoneOffset.UTC);
+    throw new IllegalStateException("Neočekávaný typ created_at: " + value.getClass());
   }
 
   private Map<Long, String> sellerNames(List<Object[]> rows) {
@@ -335,10 +338,10 @@ public class SearchService {
     return out;
   }
 
-  private Map<Long, List<Map<String, Object>>> imagesFor(List<Object[]> rows) {
+  private Map<Long, List<ListingImageDto>> imagesFor(List<Object[]> rows) {
     Set<Long> ids = new HashSet<>();
     for (Object[] r : rows) ids.add(((Number) r[0]).longValue());
-    Map<Long, List<Map<String, Object>>> out = new HashMap<>();
+    Map<Long, List<ListingImageDto>> out = new HashMap<>();
     if (ids.isEmpty()) return out;
     // Jeden dávkový dotaz místo N+1 podle inzerátů stránky — jen metadata,
     // bez binárních sloupců (fotka se stahuje až přes endpoint s variantou).

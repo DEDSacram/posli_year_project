@@ -4,7 +4,8 @@ import cz.bazar.domain.Listing;
 import cz.bazar.domain.ListingImage;
 import cz.bazar.domain.Reservation;
 import cz.bazar.domain.User;
-import cz.bazar.dto.Dtos.*;
+import cz.bazar.dto.CommonDtos.Page;
+import cz.bazar.dto.ListingDtos.*;
 import cz.bazar.exception.ApiException;
 import cz.bazar.repository.ImageMeta;
 import cz.bazar.repository.ListingImageRepository;
@@ -40,7 +41,7 @@ public class ListingService {
   private final ReservationRepository reservations;
 
   @Transactional
-  public Listing create(ListingCreate r) {
+  public Listing create(ListingCreateRequest r) {
     User me = current.require();
     BigDecimal price = PriceRules.normalize(r.priceCzk());
     sellers.requirePublishableForNewListing(me, price);
@@ -66,7 +67,7 @@ public class ListingService {
   }
 
   @Transactional
-  public Listing update(Long id, ListingUpdate r) {
+  public Listing update(Long id, ListingUpdateRequest r) {
     User me = current.require();
     Listing l = listings.findById(id).orElseThrow(() -> ApiException.notFound("LISTING_NOT_FOUND", "Inzerát nenalezen."));
     if (!l.getSellerId().equals(me.getId())) throw ApiException.forbidden("NOT_OWNER", "Nejste vlastníkem inzerátu.");
@@ -364,7 +365,7 @@ public class ListingService {
 
   /** Vlastní inzeráty přihlášeného (vč. dokončených/prodaných; bez soft-smazaných). */
   @Transactional(readOnly = true)
-  public Page<Map<String, Object>> mine(Long cursor, int limit) {
+  public Page<ListingResponse> mine(Long cursor, int limit) {
     User me = current.require();
     limit = Math.min(Math.max(limit, 1), 50);
     List<Listing> rows = cursor == null
@@ -373,7 +374,7 @@ public class ListingService {
     return toPage(rows, limit);
   }
 
-  public Page<Map<String, Object>> feed(Long cursor, int limit) {
+  public Page<ListingResponse> feed(Long cursor, int limit) {
     limit = Math.min(Math.max(limit, 1), 50);
     List<Listing> rows = cursor == null
         ? listings.findByStatusOrderByIdDesc("active", PageRequest.of(0, limit + 1))
@@ -381,37 +382,31 @@ public class ListingService {
     return toPage(rows, limit);
   }
 
-  public Page<Map<String, Object>> toPage(List<Listing> rows, int limit) {
+  public Page<ListingResponse> toPage(List<Listing> rows, int limit) {
     String next = null;
     List<Listing> page = rows;
     if (rows.size() > limit) {
       page = rows.subList(0, limit);
       next = String.valueOf(page.get(page.size() - 1).getId());
     }
-    List<Map<String, Object>> data = toMaps(page);
+    List<ListingResponse> data = toResponses(page);
     return new Page<>(data, next);
   }
 
   /** Rychlé doplnění formuláře: odhad kategorie z názvu + medián ceny v kategorii. */
   @Transactional(readOnly = true)
-  public Map<String, Object> suggest(String title, String category) {
+  public SuggestResponse suggest(String title, String category) {
     String guess = guessCategory(title);
     String cat = (category != null && !category.isBlank()) ? category.strip() : guess;
-    Map<String, Object> out = new LinkedHashMap<>();
-    out.put("categoryGuess", guess);
-    out.put("category", cat);
     if (cat == null || cat.isBlank()) {
-      out.put("medianPriceCzk", null);
-      out.put("sampleSize", 0);
-      return out;
+      return new SuggestResponse(guess, cat, null, 0);
     }
     List<Listing> rows = listings.findByStatusAndCategory("active", cat,
         PageRequest.of(0, 200));
     List<BigDecimal> prices = rows.stream().map(Listing::getPriceCzk)
         .filter(Objects::nonNull).sorted().toList();
-    out.put("sampleSize", prices.size());
-    out.put("medianPriceCzk", prices.isEmpty() ? null : prices.get(prices.size() / 2));
-    return out;
+    return new SuggestResponse(guess, cat,
+        prices.isEmpty() ? null : prices.get(prices.size() / 2), prices.size());
   }
 
   private static final List<Map.Entry<String, List<String>>> CATEGORY_KEYWORDS = List.of(
@@ -456,18 +451,18 @@ public class ListingService {
     return transactions.existsByListingIdAndBuyerId(l.getId(), viewerId);
   }
 
-  public Map<String, Object> toMap(Listing l) {
-    return toMaps(List.of(l)).get(0);
+  public ListingResponse toResponse(Listing l) {
+    return toResponses(List.of(l)).get(0);
   }
 
-  /** Dávková varianta toMap — jména prodejců a obrázky se načítají jednou pro celou stránku. */
-  public List<Map<String, Object>> toMaps(List<Listing> listingsPage) {
+  /** Dávková varianta toResponse — jména prodejců a obrázky se načítají jednou pro celou stránku. */
+  public List<ListingResponse> toResponses(List<Listing> listingsPage) {
     if (listingsPage.isEmpty()) return List.of();
     List<Long> listingIds = listingsPage.stream().map(Listing::getId).distinct().toList();
     Map<Long, String> sellerNames = new HashMap<>();
     users.findAllById(listingsPage.stream().map(Listing::getSellerId).distinct().toList())
         .forEach(u -> sellerNames.put(u.getId(), u.getDisplayName()));
-    Map<Long, List<Map<String, Object>>> imagesByListing = new HashMap<>();
+    Map<Long, List<ListingImageDto>> imagesByListing = new HashMap<>();
     // Lehká projekce bez binárních sloupců — seznamové dotazy tahají jen metadata.
     for (ImageMeta img : images.findMetaByListingIdIn(listingIds)) {
       imagesByListing.computeIfAbsent(img.getListingId(), k -> new ArrayList<>())
@@ -484,39 +479,28 @@ public class ListingService {
           .forEach(u -> reservedBuyerNames.put(u.getId(), u.getDisplayName()));
     }
     Long viewerId = current.optionalId();
-    List<Map<String, Object>> out = new ArrayList<>(listingsPage.size());
+    List<ListingResponse> out = new ArrayList<>(listingsPage.size());
     for (Listing l : listingsPage) {
-      Map<String, Object> m = new LinkedHashMap<>();
-      m.put("id", l.getId());
-      m.put("sellerId", l.getSellerId());
-      m.put("sellerName", sellerNames.get(l.getSellerId()));
-      m.put("title", l.getTitle());
-      m.put("description", l.getDescription());
-      m.put("priceCzk", l.getPriceCzk().setScale(PriceRules.SCALE));
-      m.put("category", l.getCategory());
-      m.put("condition", l.getConditionValue());
-      m.put("city", l.getCity());
       boolean viewerIsSeller = viewerId != null && viewerId.equals(l.getSellerId());
       // Přesné souřadnice vidí jen vlastník inzerátu (potřebuje je pro editaci);
       // ostatní dostávají hrubou polohu ~1 km, aby adresa prodávajícího neunikla.
-      m.put("lat", viewerIsSeller ? l.getLat() : coarse(l.getLat()));
-      m.put("lon", viewerIsSeller ? l.getLon() : coarse(l.getLon()));
-      m.put("sellerType", l.getSellerTypeSnapshot());
-      m.put("status", l.getStatus());
-      m.put("createdAt", l.getCreatedAt());
-      m.put("images", imagesByListing.getOrDefault(l.getId(), List.of()));
+      Double lat = viewerIsSeller ? l.getLat() : coarse(l.getLat());
+      Double lon = viewerIsSeller ? l.getLon() : coarse(l.getLon());
       Long reservedBuyerId = reservedByListing.get(l.getId());
       boolean reserved = reservedBuyerId != null;
-      m.put("reserved", reserved);
       boolean viewerIsBuyer = viewerId != null && viewerId.equals(reservedBuyerId);
-      m.put("reservedForMe", reserved && viewerIsBuyer);
-      if (reserved && (viewerIsSeller || viewerIsBuyer)) {
-        m.put("reservedBuyerId", reservedBuyerId);
-      }
-      if (reserved && viewerIsSeller) {
-        m.put("reservedBuyerName", reservedBuyerNames.get(reservedBuyerId));
-      }
-      out.add(m);
+      // reservedBuyerId/Name vidí jen vlastník a dotčený kupující; jinak null (NON_NULL je vynechá).
+      Long outReservedBuyerId = reserved && (viewerIsSeller || viewerIsBuyer) ? reservedBuyerId : null;
+      String outReservedBuyerName = reserved && viewerIsSeller
+          ? reservedBuyerNames.get(reservedBuyerId) : null;
+      out.add(new ListingResponse(
+          l.getId(), l.getSellerId(), sellerNames.get(l.getSellerId()),
+          l.getTitle(), l.getDescription(), l.getPriceCzk().setScale(PriceRules.SCALE),
+          l.getCategory(), l.getConditionValue(), l.getCity(), lat, lon,
+          l.getSellerTypeSnapshot(), l.getStatus(), l.getCreatedAt(),
+          imagesByListing.getOrDefault(l.getId(), List.of()),
+          reserved, reserved && viewerIsBuyer, outReservedBuyerId, outReservedBuyerName,
+          null, null));
     }
     return out;
   }
@@ -531,17 +515,8 @@ public class ListingService {
   }
 
   /** Metadata obrázku pro JSON seznamů (id/mime/pořadí + dostupnost variant a rozměry). */
-  static Map<String, Object> imageMeta(ImageMeta img) {
-    Map<String, Object> m = new LinkedHashMap<>();
-    m.put("id", img.getId());
-    m.put("mime", img.getMime());
-    m.put("sortOrder", img.getSortOrder());
-    m.put("hasThumb", img.getHasThumb());
-    m.put("hasMedium", img.getHasMedium());
-    if (img.getWidth() != null) {
-      m.put("width", img.getWidth());
-      m.put("height", img.getHeight());
-    }
-    return m;
+  static ListingImageDto imageMeta(ImageMeta img) {
+    return new ListingImageDto(img.getId(), img.getMime(), img.getSortOrder(),
+        img.getHasThumb(), img.getHasMedium(), img.getWidth(), img.getHeight());
   }
 }

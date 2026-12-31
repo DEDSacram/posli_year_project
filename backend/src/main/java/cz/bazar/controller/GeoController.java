@@ -1,13 +1,13 @@
 package cz.bazar.controller;
 
+import cz.bazar.dto.CommonDtos.GeoPlaceResponse;
+import cz.bazar.dto.CommonDtos.ReverseGeoResponse;
 import cz.bazar.security.ApiRateLimiter;
 import cz.bazar.security.RateLimitProperties;
 import cz.bazar.service.GeoService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.Map;
 
 @RestController
 @RequestMapping("/geo")
@@ -24,14 +24,14 @@ public class GeoController {
   }
 
   @GetMapping("/zip")
-  public Map<String, Object> zip(@RequestParam String zip,
+  public GeoPlaceResponse zip(@RequestParam String zip,
       @RequestParam(defaultValue = "cz") String country, HttpServletRequest req) {
     checkLimit(req);
     return geo.zipToCoords(zip, country);
   }
 
   @GetMapping("/reverse")
-  public Map<String, Object> reverse(@RequestParam double lat, @RequestParam double lon,
+  public ReverseGeoResponse reverse(@RequestParam double lat, @RequestParam double lon,
       HttpServletRequest req) {
     checkLimit(req);
     return geo.reverse(lat, lon);

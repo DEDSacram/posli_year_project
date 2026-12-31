@@ -2,6 +2,10 @@ package cz.bazar.service;
 
 import cz.bazar.domain.AuditLog;
 import cz.bazar.domain.User;
+import cz.bazar.dto.CommonDtos.Page;
+import cz.bazar.dto.ModerationDtos.AdminUserResponse;
+import cz.bazar.dto.ModerationDtos.AdminUsersPageResponse;
+import cz.bazar.dto.ModerationDtos.AuditResponse;
 import cz.bazar.exception.ApiException;
 import cz.bazar.repository.AuditLogRepository;
 import cz.bazar.repository.UserRepository;
@@ -41,7 +45,7 @@ public class AdminService {
    * zapisovací (na read-only transakci PostgreSQL INSERT odmítne).
    */
   @Transactional
-  public Map<String, Object> auditTrail(String action, Long cursor, int limit) {
+  public Page<AuditResponse> auditTrail(String action, Long cursor, int limit) {
     User admin = current.require();
     int n = Math.min(Math.max(limit, 1), MAX_LIMIT);
     String filter = action == null || action.isBlank() ? null : action.strip();
@@ -62,15 +66,12 @@ public class AdminService {
       next = String.valueOf(page.get(page.size() - 1).getId());
     }
     audit.log(admin.getId(), "AUDIT_TRAIL_READ", "audit", null);
-    Map<String, Object> out = new LinkedHashMap<>();
-    out.put("data", page.stream().map(this::toMap).toList());
-    out.put("nextCursor", next);
-    return out;
+    return new Page<>(page.stream().map(this::toAuditResponse).toList(), next);
   }
 
   /** Výpis uživatelů pro administraci, volitelně s fulltextovým filtrem. */
   @Transactional
-  public Map<String, Object> users(String q, Long cursor, int limit) {
+  public AdminUsersPageResponse users(String q, Long cursor, int limit) {
     User admin = current.require();
     int n = Math.min(Math.max(limit, 1), MAX_LIMIT);
     String query = q == null ? "" : q.strip();
@@ -95,16 +96,13 @@ public class AdminService {
     }
     audit.log(admin.getId(), "ADMIN_USERS_READ", "user", null, "USER_ADMINISTRATION",
         "email(masked),displayName,roles");
-    Map<String, Object> out = new LinkedHashMap<>();
-    out.put("data", page.stream().map(this::toUserMap).toList());
-    out.put("nextCursor", next);
-    out.put("readBy", admin.getId());
-    return out;
+    return new AdminUsersPageResponse(page.stream().map(this::toUserResponse).toList(), next,
+        admin.getId());
   }
 
   /** Blokace účtu — odlišná od GDPR soft-delete, data se nemění. */
   @Transactional
-  public Map<String, Object> block(Long userId, String reason) {
+  public AdminUserResponse block(Long userId, String reason) {
     User admin = current.require();
     User target = users.findByIdForUpdate(userId)
         .orElseThrow(() -> ApiException.notFound("USER_NOT_FOUND", "Uživatel nenalezen."));
@@ -120,11 +118,11 @@ public class AdminService {
     refreshTxOps.revokeAllForUserInTx(target);
     revocations.revokeUser(userId, TokenRevocationStore.REASON_BLOCKED);
     audit.log(admin.getId(), "USER_BLOCKED", "user", userId);
-    return toUserMap(target);
+    return toUserResponse(target);
   }
 
   @Transactional
-  public Map<String, Object> unblock(Long userId) {
+  public AdminUserResponse unblock(Long userId) {
     User admin = current.require();
     User target = users.findByIdForUpdate(userId)
         .orElseThrow(() -> ApiException.notFound("USER_NOT_FOUND", "Uživatel nenalezen."));
@@ -139,12 +137,12 @@ public class AdminService {
         revocations.unrevokeUser(userId);
       }
     });
-    return toUserMap(target);
+    return toUserResponse(target);
   }
 
   /** Změna rolí uživatele (jen ADMIN); okamžitě zneplatní jeho session. */
   @Transactional
-  public Map<String, Object> setRoles(Long userId, java.util.Set<String> newRoles) {
+  public AdminUserResponse setRoles(Long userId, java.util.Set<String> newRoles) {
     User admin = current.require();
     java.util.Set<String> allowed = java.util.Set.of("SUPPORT", "COMPLIANCE", "FINANCE", "ADMIN");
     java.util.Set<String> roles = new java.util.HashSet<>();
@@ -168,7 +166,7 @@ public class AdminService {
     revocations.setAuthVersion(target.getId(), nextVersion);
     audit.log(admin.getId(), "USER_ROLES_UPDATED", "user", target.getId(), "ACCESS_CONTROL",
         "roles=" + String.join(",", roles));
-    return toUserMap(target);
+    return toUserResponse(target);
   }
 
   private static long anotherAdmins(cz.bazar.repository.UserRepository users, User target) {
@@ -177,35 +175,17 @@ public class AdminService {
         .count();
   }
 
-  private Map<String, Object> toMap(AuditLog a) {
-    Map<String, Object> m = new LinkedHashMap<>();
-    m.put("id", a.getId());
-    m.put("actorId", a.getActorId());
-    m.put("actorRole", a.getActorRole());
-    m.put("action", a.getAction());
-    m.put("targetType", a.getTargetType());
-    m.put("targetId", a.getTargetId());
-    m.put("purpose", a.getPurpose());
-    m.put("fields", a.getFields());
-    m.put("createdAt", a.getCreatedAt());
-    return m;
+  private AuditResponse toAuditResponse(AuditLog a) {
+    return new AuditResponse(a.getId(), a.getActorId(), a.getActorRole(), a.getAction(),
+        a.getTargetType(), a.getTargetId(), a.getPurpose(), a.getFields(), a.getCreatedAt());
   }
 
-  private Map<String, Object> toUserMap(User u) {
-    Map<String, Object> m = new LinkedHashMap<>();
-    m.put("id", u.getId());
+  private AdminUserResponse toUserResponse(User u) {
     String decrypted = u.getEmailEnc() == null ? null : emails.decrypt(u);
-    m.put("email", maskEmail(decrypted));
-    m.put("displayName", u.getDisplayName());
-    m.put("sellerType", u.getSellerType());
-    m.put("isAdmin", u.hasRole("ADMIN"));
-    m.put("roles", new java.util.TreeSet<>(u.getRoles()));
-    m.put("blocked", u.isBlocked());
-    m.put("blockReason", u.getBlockReason());
-    m.put("deleted", u.getDeletedAt() != null);
-    m.put("processingRestricted", u.getProcessingRestrictedAt() != null);
-    m.put("createdAt", u.getCreatedAt());
-    return m;
+    return new AdminUserResponse(u.getId(), maskEmail(decrypted), u.getDisplayName(),
+        u.getSellerType(), u.hasRole("ADMIN"), List.copyOf(new java.util.TreeSet<>(u.getRoles())),
+        u.isBlocked(), u.getBlockReason(), u.getDeletedAt() != null,
+        u.getProcessingRestrictedAt() != null, u.getCreatedAt());
   }
 
   static String maskEmail(String email) {

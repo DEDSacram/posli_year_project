@@ -81,10 +81,10 @@ class TransactionServiceTest {
     SaleTransaction t = tx("completed", "trader", OffsetDateTime.now().minusDays(3));
     when(transactions.findById(50L)).thenReturn(Optional.of(t));
 
-    var out = service.toMap(service.withdraw(50L, "vadný výrobek"));
+    var out = service.toResponse(service.withdraw(50L, "vadný výrobek"));
 
-    assertThat(out.get("status")).isEqualTo("withdrawn");
-    assertThat(out.get("withdrawnAt")).isNotNull();
+    assertThat(out.status()).isEqualTo("withdrawn");
+    assertThat(out.withdrawnAt()).isNotNull();
     assertThat(t.getWithdrawalReason()).isEqualTo("vadný výrobek");
   }
 
@@ -106,7 +106,7 @@ class TransactionServiceTest {
     SaleTransaction t = tx("completed", "trader", OffsetDateTime.now().minusDays(14).plusMinutes(5));
     when(transactions.findById(50L)).thenReturn(Optional.of(t));
 
-    assertThat(service.toMap(service.withdraw(50L, null)).get("status")).isEqualTo("withdrawn");
+    assertThat(service.toResponse(service.withdraw(50L, null)).status()).isEqualTo("withdrawn");
   }
 
   @Test
@@ -150,9 +150,10 @@ class TransactionServiceTest {
 
     var rights = service.withdrawalRights(50L);
 
-    assertThat(rights).containsEntry("applies", true).containsEntry("eligible", true)
-        .containsEntry("days", 14);
-    assertThat((OffsetDateTime) rights.get("deadline")).isAfter(OffsetDateTime.now());
+    assertThat(rights.applies()).isTrue();
+    assertThat(rights.eligible()).isTrue();
+    assertThat(rights.days()).isEqualTo(14);
+    assertThat(rights.deadline()).isAfter(OffsetDateTime.now());
   }
 
   @Test
@@ -162,8 +163,9 @@ class TransactionServiceTest {
 
     var rights = service.withdrawalRights(50L);
 
-    assertThat(rights).containsEntry("applies", false).containsEntry("eligible", false);
-    assertThat((String) rights.get("explanationCs")).contains("soukrom");
+    assertThat(rights.applies()).isFalse();
+    assertThat(rights.eligible()).isFalse();
+    assertThat(rights.explanationCs()).contains("soukrom");
   }
 
   @Test
@@ -192,14 +194,14 @@ class TransactionServiceTest {
     when(reviews.ratingStats(1L, "buyer")).thenReturn(new ArrayList<>());
 
     var out = service.overview();
-    @SuppressWarnings("unchecked")
-    var seller = (java.util.Map<String, Object>) out.get("asSeller");
+    var seller = out.asSeller();
 
-    assertThat(seller).containsEntry("completed", 4L).containsEntry("reserved", 2L)
-        .containsEntry("withdrawn", 1L)
-        .containsEntry("revenueCzk", new BigDecimal("9800.00"))
-        .containsEntry("ratingAverage", 4.8).containsEntry("ratingCount", 8L);
-    assertThat(seller).doesNotContainKey("cancelled");
+    assertThat(seller.completed()).isEqualTo(4L);
+    assertThat(seller.reserved()).isEqualTo(2L);
+    assertThat(seller.withdrawn()).isEqualTo(1L);
+    assertThat(seller.revenueCzk()).isEqualTo(new BigDecimal("9800.00"));
+    assertThat(seller.ratingAverage()).isEqualTo(4.8);
+    assertThat(seller.ratingCount()).isEqualTo(8L);
   }
 
   @Test
@@ -216,13 +218,13 @@ class TransactionServiceTest {
         Collections.singletonList(new Object[]{5.0d, 2L})));
 
     var out = service.overview();
-    @SuppressWarnings("unchecked")
-    var buyer = (java.util.Map<String, Object>) out.get("asBuyer");
+    var buyer = out.asBuyer();
 
-    assertThat(buyer).containsEntry("completed", 1L).containsEntry("reserved", 0L)
-        .containsEntry("ratingAverage", 5.0).containsEntry("ratingCount", 2L);
-    assertThat(buyer).doesNotContainKey("revenueCzk");
-    assertThat(buyer).doesNotContainKey("cancelled");
+    assertThat(buyer.completed()).isEqualTo(1L);
+    assertThat(buyer.reserved()).isZero();
+    assertThat(buyer.ratingAverage()).isEqualTo(5.0);
+    assertThat(buyer.ratingCount()).isEqualTo(2L);
+    // Strana kupujícího má vlastní typ bez tržeb — „revenueCzk“ sem nemůže uniknout.
   }
 
   @Test
@@ -248,7 +250,7 @@ class TransactionServiceTest {
     var rows = service.mine("SELLER"); // velikost písmen není důležitá
 
     assertThat(rows).hasSize(1);
-    assertThat(rows.get(0)).containsEntry("role", "seller");
+    assertThat(rows.get(0).role()).isEqualTo("seller");
     verify(transactions).findBySellerIdOrderByIdDesc(1L);
   }
 
@@ -261,19 +263,20 @@ class TransactionServiceTest {
     when(reviews.existsByTransactionId(anyLong())).thenReturn(false);
     when(reviews.findByTransactionIdIn(anyList())).thenReturn(List.of());
 
-    assertThat(service.mine("buyer").get(0)).containsEntry("role", "buyer");
+    assertThat(service.mine("buyer").get(0).role()).isEqualTo("buyer");
   }
 
   @Test
-  void toMapIncludesReviewFlag() {
+  void toResponseIncludesReviewFlag() {
     when(listings.findById(7L)).thenReturn(Optional.empty());
     when(reviews.existsByTransactionId(50L)).thenReturn(true);
     when(reviews.existsByTransactionIdAndReviewerId(50L, 1L)).thenReturn(true);
 
-    var m = service.toMap(tx("completed", "private", OffsetDateTime.now()));
+    var m = service.toResponse(tx("completed", "private", OffsetDateTime.now()));
 
-    assertThat(m).containsEntry("hasReview", true).containsEntry("hasMyReview", true)
-        .containsEntry("priceCzk", new BigDecimal("1500.00"));
+    assertThat(m.hasReview()).isTrue();
+    assertThat(m.hasMyReview()).isTrue();
+    assertThat(m.priceCzk()).isEqualTo(new BigDecimal("1500.00"));
   }
 
   @Test
@@ -300,6 +303,6 @@ class TransactionServiceTest {
     when(reviews.existsByTransactionId(anyLong())).thenReturn(false);
     when(reviews.findByTransactionIdIn(anyList())).thenReturn(List.of());
 
-    assertThat(service.toMap(tx("completed", "private", OffsetDateTime.now()))).containsEntry("role", null);
+    assertThat(service.toResponse(tx("completed", "private", OffsetDateTime.now())).role()).isNull();
   }
 }

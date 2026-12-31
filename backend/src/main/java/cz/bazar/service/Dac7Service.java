@@ -1,13 +1,12 @@
 package cz.bazar.service;
 
+import cz.bazar.dto.UserDtos.Dac7SummaryResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 /**
  * Daňový výkaz DAC7 (směrnice 2011/16/EU). Všechna data čte výhradně z
@@ -50,22 +49,14 @@ public class Dac7Service {
     return out;
   }
 
-  public Map<String, Object> summary(int year) {
+  public Dac7SummaryResponse summary(int year) {
     List<Row> all = collectAll(year);
     long reportable = all.stream().filter(Row::reportable).count();
     long totalSales = all.stream().mapToLong(Row::salesCount).sum();
     BigDecimal totalAmount = all.stream().map(Row::totalAmountCzk)
         .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(PriceRules.SCALE);
-    Map<String, Object> m = new LinkedHashMap<>();
-    m.put("year", year);
-    m.put("sellerCount", all.size());
-    m.put("reportableSellerCount", reportable);
-    m.put("totalSales", totalSales);
-    m.put("totalAmountCzk", totalAmount);
-    m.put("countThreshold", SellerService.DAC7_COUNT_THRESHOLD);
-    m.put("amountThresholdCzk", SellerService.DAC7_AMOUNT_THRESHOLD_CZK);
-    m.put("sellers", all);
-    return m;
+    return new Dac7SummaryResponse(year, all.size(), reportable, totalSales, totalAmount,
+        SellerService.DAC7_COUNT_THRESHOLD, SellerService.DAC7_AMOUNT_THRESHOLD_CZK, all);
   }
 
   public String exportCsv(int year) {

@@ -16,9 +16,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import cz.bazar.dto.ChatDtos;
+
 import java.math.BigDecimal;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.*;
@@ -71,7 +71,9 @@ class ChatServiceTest {
       if (m.getId() == null) m.setId(99L);
       return m;
     });
-    doReturn(new LinkedHashMap<>(Map.of("ok", true))).when(service).conversationDetail(33L);
+    doReturn(new ChatDtos.ConversationDetailResponse(
+        33L, 7L, 1L, 2L, null, "seller", null, null, null, null, null, null, null))
+        .when(service).conversationDetail(33L);
   }
 
   private static User user(Long id) {
@@ -107,10 +109,10 @@ class ChatServiceTest {
     ChatMessage offer = offer(ChatMessage.OFFER_PENDING);
     when(messages.findById(44L)).thenReturn(Optional.of(offer));
 
-    Map<String, Object> out = service.rejectOffer(33L, 44L);
+    ChatDtos.ConversationDetailResponse out = service.rejectOffer(33L, 44L);
 
     assertThat(offer.getOfferStatus()).isEqualTo(ChatMessage.OFFER_REJECTED);
-    assertThat(out.get("rejectedMessageId")).isEqualTo(44L);
+    assertThat(out.rejectedMessageId()).isEqualTo(44L);
     ArgumentCaptor<ChatMessage> saved = ArgumentCaptor.forClass(ChatMessage.class);
     verify(messages, times(2)).save(saved.capture());
     assertThat(saved.getAllValues()).anySatisfy(m -> {

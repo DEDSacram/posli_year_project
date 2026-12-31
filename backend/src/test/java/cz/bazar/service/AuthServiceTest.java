@@ -1,9 +1,9 @@
 package cz.bazar.service;
 
 import cz.bazar.domain.User;
-import cz.bazar.dto.Dtos.ChangePasswordRequest;
-import cz.bazar.dto.Dtos.LoginRequest;
-import cz.bazar.dto.Dtos.RegisterRequest;
+import cz.bazar.dto.AuthDtos.ChangePasswordRequest;
+import cz.bazar.dto.AuthDtos.LoginRequest;
+import cz.bazar.dto.AuthDtos.RegisterRequest;
 import cz.bazar.exception.ApiException;
 import cz.bazar.repository.UserRepository;
 import cz.bazar.security.ApiRateLimiter;
@@ -177,7 +177,7 @@ class AuthServiceTest {
     AuthService limited = new AuthService(users, encoder, refreshTokens, txOps, revocations,
         mock(LoginRateLimiter.class), new ApiRateLimiter(props), props, emails);
     when(refreshTokens.rotate("token-x"))
-        .thenReturn(new cz.bazar.dto.Dtos.AuthResponse(1L, "access", "refresh"));
+        .thenReturn(new cz.bazar.dto.AuthDtos.AuthResponse(1L, "access", "refresh"));
 
     limited.refresh("token-x", "9.9.9.9");
     limited.refresh("token-x", "9.9.9.9");

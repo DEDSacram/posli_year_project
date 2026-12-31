@@ -1,12 +1,11 @@
 package cz.bazar.controller;
 
-import cz.bazar.dto.Dtos.*;
+import cz.bazar.dto.ModerationDtos.ReportCreateRequest;
+import cz.bazar.dto.ModerationDtos.ReportResponse;
 import cz.bazar.service.ModerationService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.Map;
 
 @RestController
 public class ModerationController {
@@ -14,8 +13,8 @@ public class ModerationController {
   public ModerationController(ModerationService moderation) { this.moderation = moderation; }
 
   @PostMapping("/moderation/reports")
-  public ResponseEntity<Map<String, Object>> report(@Valid @RequestBody ReportCreate r) {
+  public ResponseEntity<ReportResponse> report(@Valid @RequestBody ReportCreateRequest r) {
     var rep = moderation.report(r);
-    return ResponseEntity.status(201).body(moderation.toMap(rep));
+    return ResponseEntity.status(201).body(moderation.toResponse(rep));
   }
 }

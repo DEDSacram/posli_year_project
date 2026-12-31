@@ -2,6 +2,8 @@ package cz.bazar.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import cz.bazar.dto.CommonDtos.GeoPlaceResponse;
+import cz.bazar.dto.CommonDtos.ReverseGeoResponse;
 import cz.bazar.exception.ApiException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -36,31 +38,31 @@ public class GeoService {
     this.baseUrl = baseUrl.replaceAll("/+$", "");
     this.http = http;
   }
-  /** Omezená LRU cache proti neomezenému růstu paměti. */
-  private final Map<String, Map<String, Object>> cache =
+  /** Omezená LRU cache proti neomezenému růstu paměti (GeoPlaceResponse nebo ReverseGeoResponse). */
+  private final Map<String, Object> cache =
       new LinkedHashMap<>(128, 0.75f, true) {
-        @Override protected boolean removeEldestEntry(Map.Entry<String, Map<String, Object>> eldest) {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, Object> eldest) {
           return size() > 1000;
         }
       };
 
-  private Map<String, Object> cacheGet(String key) {
+  private Object cacheGet(String key) {
     synchronized (cache) { return cache.get(key); }
   }
 
-  private void cachePut(String key, Map<String, Object> value) {
+  private void cachePut(String key, Object value) {
     synchronized (cache) { cache.put(key, value); }
   }
 
-  public Map<String, Object> zipToCoords(String zip, String countryCode) {
+  public GeoPlaceResponse zipToCoords(String zip, String countryCode) {
     String clean = zip == null ? "" : zip.replaceAll("\\s", "");
     if (!clean.matches("\\d{3,10}")) {
       throw ApiException.badRequest("INVALID_ZIP", "PSČ má obsahovat číslice (např. 110 00).");
     }
     String cc = (countryCode == null || countryCode.isBlank()) ? "cz" : countryCode.trim().toLowerCase();
     String key = cc + ":" + clean;
-    Map<String, Object> hit = cacheGet(key);
-    if (hit != null) return hit;
+    Object hit = cacheGet(key);
+    if (hit != null) return (GeoPlaceResponse) hit;
 
     try {
       String url = baseUrl + "/search?postalcode="
@@ -90,11 +92,7 @@ public class GeoService {
           first.path("address").path("town").asText(
           first.path("address").path("village").asText(
           first.path("display_name").asText(""))));
-      Map<String, Object> out = new LinkedHashMap<>();
-      out.put("zip", clean);
-      out.put("city", city);
-      out.put("lat", lat);
-      out.put("lon", lon);
+      GeoPlaceResponse out = new GeoPlaceResponse(clean, city, lat, lon);
       cachePut(key, out);
       return out;
     } catch (ApiException e) {
@@ -105,13 +103,13 @@ public class GeoService {
   }
 
   /** Reverzní překlad souřadnic na město/PSČ (tlačítko Moje poloha, klik do mapy). */
-  public Map<String, Object> reverse(double lat, double lon) {
+  public ReverseGeoResponse reverse(double lat, double lon) {
     if (lat < -90 || lat > 90 || lon < -180 || lon > 180) {
       throw ApiException.badRequest("INVALID_GEO", "Neplatné souřadnice.");
     }
     String key = "r:" + Math.round(lat * 1000.0) / 1000.0 + "," + Math.round(lon * 1000.0) / 1000.0;
-    Map<String, Object> hit = cacheGet(key);
-    if (hit != null) return hit;
+    Object hit = cacheGet(key);
+    if (hit != null) return (ReverseGeoResponse) hit;
 
     try {
       String url = baseUrl + "/reverse?lat=" + lat + "&lon=" + lon
@@ -134,11 +132,7 @@ public class GeoService {
           addr.path("municipality").asText(""),
           addr.path("hamlet").asText(""));
       String zip = addr.path("postcode").asText("").replaceAll("\\s", "");
-      Map<String, Object> out = new LinkedHashMap<>();
-      out.put("city", city);
-      out.put("zip", zip);
-      out.put("lat", lat);
-      out.put("lon", lon);
+      ReverseGeoResponse out = new ReverseGeoResponse(city, zip, lat, lon);
       cachePut(key, out);
       return out;
     } catch (ApiException e) {

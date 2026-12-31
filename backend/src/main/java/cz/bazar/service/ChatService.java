@@ -1,7 +1,9 @@
 package cz.bazar.service;
 
 import cz.bazar.domain.*;
-import cz.bazar.dto.Dtos.*;
+import cz.bazar.dto.ChatDtos.*;
+import cz.bazar.dto.CommonDtos.Page;
+import cz.bazar.dto.TransactionDtos.TransactionSummaryResponse;
 import cz.bazar.exception.ApiException;
 import cz.bazar.repository.*;
 import cz.bazar.security.ApiRateLimiter;
@@ -66,7 +68,7 @@ public class ChatService {
   }
 
   @Transactional
-  public ChatMessage send(MessageCreate r) {
+  public ChatMessage send(MessageCreateRequest r) {
     User me = current.require();
     rateLimiter.check("chat:" + me.getId(), limits.getChat(), "Příliš mnoho zpráv. Zpomalte prosím.");
     boolean isOffer = r.offerPriceCzk() != null;
@@ -103,27 +105,20 @@ public class ChatService {
     ChatMessage saved = messages.save(m);
     List<Long> participants = participants(c);
     realtime.sendToUsersAfterCommit(participants, "chat_message",
-        Map.of("message", messageToMap(saved)));
+        Map.of("message", messageResponse(saved)));
     realtime.sendToUsersAfterCommit(participants, "conversation_changed",
         Map.of("conversationId", c.getId()));
     return saved;
   }
 
-  public static Map<String, Object> messageToMap(ChatMessage m) {
-    Map<String, Object> x = new LinkedHashMap<>();
-    x.put("id", m.getId());
-    x.put("conversationId", m.getConversationId());
-    x.put("senderId", m.getSenderId());
-    x.put("bodyText", m.getBodyText());
-    x.put("sentAt", m.getSentAt());
-    x.put("kind", m.getKind() == null ? ChatMessage.KIND_USER : m.getKind());
-    x.put("offerPriceCzk", m.getOfferPriceCzk() == null ? null : m.getOfferPriceCzk().setScale(PriceRules.SCALE));
-    x.put("offerStatus", m.getOfferStatus());
-    x.put("offerAcceptedAt", m.getOfferAcceptedAt());
-    return x;
+  public static MessageResponse messageResponse(ChatMessage m) {
+    return new MessageResponse(m.getId(), m.getConversationId(), m.getSenderId(), m.getBodyText(),
+        m.getSentAt(), m.getKind() == null ? ChatMessage.KIND_USER : m.getKind(),
+        m.getOfferPriceCzk() == null ? null : m.getOfferPriceCzk().setScale(PriceRules.SCALE),
+        m.getOfferStatus(), m.getOfferAcceptedAt());
   }
 
-  public Page<Map<String, Object>> history(Long conversationId, Long cursor, int limit) {
+  public Page<MessageResponse> history(Long conversationId, Long cursor, int limit) {
     User me = current.require();
     limit = Math.min(Math.max(limit, 1), 50);
     Conversation c = conversations.findById(conversationId)
@@ -141,7 +136,7 @@ public class ChatService {
       page = rows.subList(0, limit);
       next = String.valueOf(page.get(page.size() - 1).getId());
     }
-    return new Page<>(page.stream().map(ChatService::messageToMap).toList(), next);
+    return new Page<>(page.stream().map(ChatService::messageResponse).toList(), next);
   }
 
   /**
@@ -149,7 +144,7 @@ public class ChatService {
    * poslední obchod mezi tímto kupcem a prodejcem a případná aktivní rezervace.
    */
   @Transactional(readOnly = true)
-  public Map<String, Object> conversationDetail(Long conversationId) {
+  public ConversationDetailResponse conversationDetail(Long conversationId) {
     User me = current.require();
     Conversation c = conversations.findById(conversationId)
         .orElseThrow(() -> ApiException.notFound("CONVERSATION_NOT_FOUND", "Konverzace nenalezena."));
@@ -160,20 +155,10 @@ public class ChatService {
     boolean iAmBuyer = c.getBuyerId().equals(me.getId());
     Long otherId = iAmBuyer ? c.getSellerId() : c.getBuyerId();
 
-    Map<String, Object> out = new LinkedHashMap<>();
-    out.put("id", c.getId());
-    out.put("listingId", c.getListingId());
-    out.put("buyerId", c.getBuyerId());
-    out.put("sellerId", c.getSellerId());
-    out.put("createdAt", c.getCreatedAt());
-    out.put("role", iAmBuyer ? "buyer" : "seller");
-    users.findById(otherId).ifPresent(u -> {
-      Map<String, Object> other = new LinkedHashMap<>();
-      other.put("id", u.getId());
-      other.put("displayName", u.getDisplayName());
-      other.put("sellerType", u.getSellerType());
-      out.put("otherUser", other);
-    });
+    // Protistrana bývá vždy; když smazaná, key se vynechá (NON_NULL).
+    ChatUserDto otherUser = users.findById(otherId)
+        .map(u -> new ChatUserDto(u.getId(), u.getDisplayName(), u.getSellerType()))
+        .orElse(null);
     List<Reservation> activeReservations = reservations.findByListingIdAndStatusIn(
         c.getListingId(), ReservationService.ACTIVE);
     Reservation activeReservation = activeReservations.stream()
@@ -184,30 +169,25 @@ public class ChatService {
             .findFirst())
         .orElse(activeReservations.isEmpty() ? null : activeReservations.get(0));
     Listing l = listings.findById(c.getListingId()).orElse(null);
+    ChatListingDto listingDto = null;
     if (l != null) {
-      Map<String, Object> lm = new LinkedHashMap<>();
-      lm.put("id", l.getId());
-      lm.put("title", l.getTitle());
-      lm.put("priceCzk", l.getPriceCzk() == null ? null : l.getPriceCzk().setScale(PriceRules.SCALE));
-      lm.put("status", l.getStatus());
-      lm.put("city", l.getCity());
-      lm.put("sellerId", l.getSellerId());
-      lm.put("sellerType", l.getSellerTypeSnapshot());
+      // Jméno rezervujícího kupujícího vidí jen vlastník inzerátu.
+      String reservedBuyerName = null;
       if (l.getSellerId().equals(me.getId()) && activeReservation != null) {
-        lm.put("reservedBuyerName", users.findById(activeReservation.getBuyerId())
-            .map(User::getDisplayName).orElse(null));
+        reservedBuyerName = users.findById(activeReservation.getBuyerId())
+            .map(User::getDisplayName).orElse(null);
       }
-      out.put("listing", lm);
+      listingDto = new ChatListingDto(l.getId(), l.getTitle(),
+          l.getPriceCzk() == null ? null : l.getPriceCzk().setScale(PriceRules.SCALE),
+          l.getStatus(), l.getCity(), l.getSellerId(), l.getSellerTypeSnapshot(), reservedBuyerName);
     }
+    ReservationSummaryResponse activeDto = null;
     if (activeReservation != null) {
-      Map<String, Object> active = reservationService.summary(activeReservation);
+      activeDto = reservationService.summary(activeReservation);
       // Cizí rezervace nesmí jinému zájemci prozradit ID (a přes veřejný profil ani jméno) kupujícího.
       if (iAmBuyer && !activeReservation.getBuyerId().equals(me.getId())) {
-        active.remove("buyerId");
+        activeDto = activeDto.withHiddenBuyer();
       }
-      out.put("activeReservation", active);
-    } else {
-      out.put("activeReservation", null);
     }
     // Akce nad rezervací počítá server pro přihlášeného uživatele; klienti je jen zobrazují.
     boolean reservationForConversation = activeReservation != null
@@ -216,36 +196,25 @@ public class ChatService {
     boolean listingActive = l != null && "active".equals(l.getStatus());
     boolean reservationConfirmed = activeReservation != null
         && Reservation.CONFIRMED.equals(activeReservation.getStatus());
-    Map<String, Object> reservationActions = new LinkedHashMap<>();
-    reservationActions.put("canConfirmReservation",
-        !iAmBuyer && reservationForConversation && listingActive && !reservationConfirmed);
-    reservationActions.put("canConfirmSale",
-        !iAmBuyer && reservationForConversation && listingActive && reservationConfirmed);
-    reservationActions.put("canCancelReservation",
+    ReservationActionsResponse reservationActions = new ReservationActionsResponse(
+        !iAmBuyer && reservationForConversation && listingActive && !reservationConfirmed,
+        !iAmBuyer && reservationForConversation && listingActive && reservationConfirmed,
         reservationForConversation && ReservationService.ACTIVE.contains(activeReservation.getStatus()));
-    out.put("reservationActions", reservationActions);
     List<SaleTransaction> txs = transactions.findByListingIdAndBuyerIdOrderByIdDesc(
         c.getListingId(), c.getBuyerId(), PageRequest.of(0, 20));
     SaleTransaction relevant = txs.stream().filter(tx -> "completed".equals(tx.getStatus())).findFirst()
         .or(() -> txs.stream().filter(tx -> "withdrawn".equals(tx.getStatus())).findFirst())
         .orElse(txs.isEmpty() ? null : txs.get(0));
-    out.put("transaction", relevant == null ? null : transactionSummary(relevant));
-    return out;
+    return new ConversationDetailResponse(c.getId(), c.getListingId(), c.getBuyerId(), c.getSellerId(),
+        c.getCreatedAt(), iAmBuyer ? "buyer" : "seller", otherUser, listingDto, activeDto,
+        reservationActions, relevant == null ? null : transactionSummary(relevant), null, null);
   }
 
-  private static Map<String, Object> transactionSummary(SaleTransaction t) {
-    Map<String, Object> m = new LinkedHashMap<>();
-    m.put("id", t.getId());
-    m.put("listingId", t.getListingId());
-    m.put("buyerId", t.getBuyerId());
-    m.put("sellerId", t.getSellerId());
-    m.put("priceCzk", t.getPriceCzk() == null ? null : t.getPriceCzk().setScale(PriceRules.SCALE));
-    m.put("status", t.getStatus());
-    m.put("completedAt", t.getCompletedAt());
-    m.put("withdrawnAt", t.getWithdrawnAt());
-    m.put("confirmed", t.getConfirmedAt() != null);
-    m.put("confirmedAt", t.getConfirmedAt());
-    return m;
+  private static TransactionSummaryResponse transactionSummary(SaleTransaction t) {
+    return new TransactionSummaryResponse(t.getId(), t.getListingId(), t.getBuyerId(), t.getSellerId(),
+        t.getPriceCzk() == null ? null : t.getPriceCzk().setScale(PriceRules.SCALE),
+        t.getStatus(), t.getCompletedAt(), t.getWithdrawnAt(),
+        t.getConfirmedAt() != null, t.getConfirmedAt());
   }
 
   private ChatMessage requirePendingOffer(Conversation c, Long messageId) {
@@ -265,7 +234,7 @@ public class ChatService {
    * nemění; odmítnout lze i nabídku u inzerátu, který už není aktivní.
    */
   @Transactional
-  public Map<String, Object> rejectOffer(Long conversationId, Long messageId) {
+  public ConversationDetailResponse rejectOffer(Long conversationId, Long messageId) {
     User me = current.require();
     Conversation c = conversations.findById(conversationId)
         .orElseThrow(() -> ApiException.notFound("CONVERSATION_NOT_FOUND", "Konverzace nenalezena."));
@@ -280,9 +249,7 @@ public class ChatService {
     BigDecimal offered = PriceRules.normalize(offer.getOfferPriceCzk());
     appendSystemMessage(c, me.getId(),
         "Zamítnuta nabídka " + PriceRules.display(offered) + ".");
-    Map<String, Object> out = conversationDetail(conversationId);
-    out.put("rejectedMessageId", offer.getId());
-    return out;
+    return conversationDetail(conversationId).withOfferResult(null, offer.getId(), null);
   }
 
   /**
@@ -291,7 +258,7 @@ public class ChatService {
    * a zapíše systémovou zprávu. Inzerát zůstává aktivní, jen je rezervovaný.
    */
   @Transactional
-  public Map<String, Object> acceptOffer(Long conversationId, Long messageId) {
+  public ConversationDetailResponse acceptOffer(Long conversationId, Long messageId) {
     User me = current.require();
     Conversation c = conversations.findById(conversationId)
         .orElseThrow(() -> ApiException.notFound("CONVERSATION_NOT_FOUND", "Konverzace nenalezena."));
@@ -332,15 +299,14 @@ public class ChatService {
         "Přijata nabídka " + PriceRules.display(offered) + ". Cena inzerátu změněna na "
             + PriceRules.display(offered) + " a inzerát je rezervován pro kupujícího"
             + (buyerName == null ? "" : " " + buyerName) + ".");
-    Map<String, Object> out = conversationDetail(conversationId);
-    out.put("acceptedMessageId", offer.getId());
-    out.put("transaction", reservationService.summary(res.reservation()));
-    return out;
+    // Místo obchodu se vrátí souhrn nově přiřazené rezervace (stejné místo v JSON).
+    return conversationDetail(conversationId)
+        .withOfferResult(offer.getId(), null, reservationService.summary(res.reservation()));
   }
 
   /** Prodejce ručně rezervuje inzerát vybranému zájemci z chatu (bez nabídky ceny). */
   @Transactional
-  public Map<String, Object> reserveForBuyer(Long conversationId) {
+  public ConversationDetailResponse reserveForBuyer(Long conversationId) {
     User me = current.require();
     Conversation c = conversations.findById(conversationId)
         .orElseThrow(() -> ApiException.notFound("CONVERSATION_NOT_FOUND", "Konverzace nenalezena."));
@@ -361,9 +327,8 @@ public class ChatService {
         "Prodejce rezervoval inzerát za " + PriceRules.display(listing.getPriceCzk())
             + " kupujícímu" + (buyerName == null ? "" : " " + buyerName)
             + ". Inzerát zůstává v nabídce jako rezervovaný.");
-    Map<String, Object> out = conversationDetail(conversationId);
-    out.put("transaction", reservationService.summary(res.reservation()));
-    return out;
+    return conversationDetail(conversationId)
+        .withOfferResult(null, null, reservationService.summary(res.reservation()));
   }
 
   private void notifyCancelledReservations(Conversation currentConv, List<Reservation> cancelled) {
@@ -389,7 +354,7 @@ public class ChatService {
     ChatMessage saved = messages.save(m);
     List<Long> participants = participants(c);
     realtime.sendToUsersAfterCommit(participants, "chat_message",
-        Map.of("message", messageToMap(saved)));
+        Map.of("message", messageResponse(saved)));
     realtime.sendToUsersAfterCommit(participants, "conversation_changed",
         Map.of("conversationId", c.getId()));
   }
@@ -403,18 +368,13 @@ public class ChatService {
       throw ApiException.forbidden("NOT_PARTICIPANT", "Nejste účastníkem konverzace.");
   }
 
-  public List<Map<String, Object>> myConversations() {
+  public List<ConversationResponse> myConversations() {
     User me = current.require();
     return conversations.findByBuyerIdOrSellerIdOrderByIdDesc(me.getId(), me.getId()).stream()
-        .filter(c -> c.getHiddenAt() == null).map(c -> {
-      Map<String, Object> x = new LinkedHashMap<>();
-      x.put("id", c.getId());
-      x.put("listingId", c.getListingId());
-      x.put("buyerId", c.getBuyerId());
-      x.put("sellerId", c.getSellerId());
-      x.put("createdAt", c.getCreatedAt());
-      return x;
-    }).toList();
+        .filter(c -> c.getHiddenAt() == null)
+        .map(c -> new ConversationResponse(c.getId(), c.getListingId(), c.getBuyerId(),
+            c.getSellerId(), c.getCreatedAt()))
+        .toList();
   }
 
   /**
@@ -423,7 +383,7 @@ public class ChatService {
    * zvlášť pro zprávy, profil i inzerát). Skryté konverzace se neuvádějí.
    */
   @Transactional(readOnly = true)
-  public List<Map<String, Object>> myConversationSummaries() {
+  public List<ConversationPollResponse> myConversationSummaries() {
     User me = current.require();
     var convs = conversations.findByBuyerIdOrSellerIdOrderByIdDesc(me.getId(), me.getId()).stream()
         .filter(c -> c.getHiddenAt() == null).toList();
@@ -443,43 +403,25 @@ public class ChatService {
         .forEach(u -> names.put(u.getId(), u.getDisplayName()));
     return convs.stream().map(c -> {
       long otherId = me.getId().equals(c.getBuyerId()) ? c.getSellerId() : c.getBuyerId();
-      Map<String, Object> out = new LinkedHashMap<>();
-      out.put("conversationId", c.getId());
-      out.put("listingId", c.getListingId());
-      out.put("listingTitle", titles.get(c.getListingId()));
-      out.put("buyerId", c.getBuyerId());
-      out.put("sellerId", c.getSellerId());
-      out.put("otherUserId", otherId);
-      out.put("otherDisplayName", names.get(otherId));
       ChatMessage last = latestByConv.get(c.getId());
-      if (last == null) {
-        out.put("lastMessage", null);
-      } else {
-        Map<String, Object> lm = new LinkedHashMap<>();
-        lm.put("id", last.getId());
-        lm.put("senderId", last.getSenderId());
-        lm.put("bodyText", last.getBodyText());
-        lm.put("sentAt", last.getSentAt());
-        lm.put("kind", last.getKind() == null ? ChatMessage.KIND_USER : last.getKind());
-        lm.put("offerPriceCzk", last.getOfferPriceCzk() == null
-            ? null : last.getOfferPriceCzk().setScale(PriceRules.SCALE));
-        lm.put("offerStatus", last.getOfferStatus());
-        out.put("lastMessage", lm);
-      }
-      return out;
+      // Lehčí tvar poslední zprávy (bez conversationId/offerAcceptedAt) jako dřív.
+      LastMessageResponse lastMessage = last == null ? null : new LastMessageResponse(
+          last.getId(), last.getSenderId(), last.getBodyText(), last.getSentAt(),
+          last.getKind() == null ? ChatMessage.KIND_USER : last.getKind(),
+          last.getOfferPriceCzk() == null ? null : last.getOfferPriceCzk().setScale(PriceRules.SCALE),
+          last.getOfferStatus());
+      return new ConversationPollResponse(c.getId(), c.getListingId(), titles.get(c.getListingId()),
+          c.getBuyerId(), c.getSellerId(), otherId, names.get(otherId), lastMessage);
     }).toList();
   }
 
   /** Počet zájemců o inzerát = distinct kupující s konverzací (sociální důkaz, veřejné). */
   @Transactional(readOnly = true)
-  public Map<String, Object> interest(Long listingId) {
+  public InterestResponse interest(Long listingId) {
     listings.findById(listingId)
         .orElseThrow(() -> ApiException.notFound("LISTING_NOT_FOUND", "Inzerát nenalezen."));
     long distinctBuyers = conversations.findByListingId(listingId).stream()
         .map(Conversation::getBuyerId).distinct().count();
-    Map<String, Object> out = new LinkedHashMap<>();
-    out.put("listingId", listingId);
-    out.put("interestCount", distinctBuyers);
-    return out;
+    return new InterestResponse(listingId, distinctBuyers);
   }
 }

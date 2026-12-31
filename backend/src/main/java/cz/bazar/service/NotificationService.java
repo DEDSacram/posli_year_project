@@ -4,7 +4,11 @@ import cz.bazar.domain.Favorite;
 import cz.bazar.domain.Listing;
 import cz.bazar.domain.Notification;
 import cz.bazar.domain.User;
-import cz.bazar.dto.Dtos.Page;
+import cz.bazar.dto.CommonDtos.Page;
+import cz.bazar.dto.UserDtos.MarkAllReadResponse;
+import cz.bazar.dto.UserDtos.MarkReadResponse;
+import cz.bazar.dto.UserDtos.NotificationResponse;
+import cz.bazar.dto.UserDtos.UnreadCountResponse;
 import cz.bazar.exception.ApiException;
 import cz.bazar.repository.FavoriteRepository;
 import cz.bazar.repository.NotificationRepository;
@@ -15,7 +19,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -36,7 +39,7 @@ public class NotificationService {
   private final RealtimeService realtime;
 
   @Transactional(readOnly = true)
-  public Page<Map<String, Object>> mine(Long cursor, int limit) {
+  public Page<NotificationResponse> mine(Long cursor, int limit) {
     User me = current.require();
     limit = Math.min(Math.max(limit, 1), MAX_LIMIT);
     List<Notification> rows = cursor == null
@@ -48,17 +51,17 @@ public class NotificationService {
       page = rows.subList(0, limit);
       next = String.valueOf(page.get(page.size() - 1).getId());
     }
-    return new Page<>(page.stream().map(this::toMap).toList(), next);
+    return new Page<>(page.stream().map(this::toResponse).toList(), next);
   }
 
   @Transactional(readOnly = true)
-  public Map<String, Object> unreadCount() {
+  public UnreadCountResponse unreadCount() {
     User me = current.require();
-    return Map.of("unread", notifications.countByUserIdAndReadAtIsNull(me.getId()));
+    return new UnreadCountResponse(notifications.countByUserIdAndReadAtIsNull(me.getId()));
   }
 
   @Transactional
-  public Map<String, Object> markRead(Long id) {
+  public MarkReadResponse markRead(Long id) {
     User me = current.require();
     // Dotaz je scoped na vlastníka; 0 aktualizovaných řádků = neexistuje nebo cizí
     // (jednotná 404, aby nešlo sondovat cizí ID).
@@ -66,14 +69,14 @@ public class NotificationService {
     if (updated == 0 && !notifications.existsByIdAndUserId(id, me.getId())) {
       throw ApiException.notFound("NOTIFICATION_NOT_FOUND", "Upozornění nenalezeno.");
     }
-    return Map.of("id", id, "read", true);
+    return new MarkReadResponse(id, true);
   }
 
   @Transactional
-  public Map<String, Object> markAllRead() {
+  public MarkAllReadResponse markAllRead() {
     User me = current.require();
     int changed = notifications.markAllRead(me.getId(), OffsetDateTime.now());
-    return Map.of("marked", changed);
+    return new MarkAllReadResponse(changed);
   }
 
   /**
@@ -108,7 +111,7 @@ public class NotificationService {
         Notification saved = txOps.insertNotification(n);
         created++;
         realtime.sendToUserAfterCommit(f.getUserId(), "notification",
-            Map.of("notification", toMap(saved)));
+            Map.of("notification", toResponse(saved)));
       } catch (org.springframework.dao.DataIntegrityViolationException duplicate) {
         // Souběžné zlevnění už upozornění vytvořilo — přeskočit, cenu nerollbackovat.
       }
@@ -116,16 +119,8 @@ public class NotificationService {
     return created;
   }
 
-  public Map<String, Object> toMap(Notification n) {
-    Map<String, Object> m = new LinkedHashMap<>();
-    m.put("id", n.getId());
-    m.put("type", n.getType());
-    m.put("listingId", n.getListingId());
-    m.put("title", n.getTitle());
-    m.put("oldPriceCzk", n.getOldPriceCzk());
-    m.put("newPriceCzk", n.getNewPriceCzk());
-    m.put("read", n.isRead());
-    m.put("createdAt", n.getCreatedAt());
-    return m;
+  public NotificationResponse toResponse(Notification n) {
+    return new NotificationResponse(n.getId(), n.getType(), n.getListingId(), n.getTitle(),
+        n.getOldPriceCzk(), n.getNewPriceCzk(), n.isRead(), n.getCreatedAt());
   }
 }

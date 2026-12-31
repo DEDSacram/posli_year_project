@@ -3,7 +3,10 @@ package cz.bazar.service;
 import cz.bazar.domain.Review;
 import cz.bazar.domain.SaleTransaction;
 import cz.bazar.domain.User;
-import cz.bazar.dto.Dtos.*;
+import cz.bazar.dto.CommonDtos.Page;
+import cz.bazar.dto.UserDtos.ReviewCreateRequest;
+import cz.bazar.dto.UserDtos.ReviewResponse;
+import cz.bazar.dto.UserDtos.ReviewResponseCreateRequest;
 import cz.bazar.exception.ApiException;
 import cz.bazar.repository.ReviewRepository;
 import cz.bazar.repository.SaleTransactionRepository;
@@ -29,7 +32,7 @@ public class ReviewService {
    * prodejce hodnotí kupujícího. Každý účastník může hodnotit nejvýše jednou.
    */
   @Transactional
-  public Review create(Long transactionId, ReviewCreate r) {
+  public Review create(Long transactionId, ReviewCreateRequest r) {
     User me = current.require();
     SaleTransaction t = transactions.findById(transactionId)
         .orElseThrow(() -> ApiException.notFound("TRANSACTION_NOT_FOUND", "Transakce nenalezena."));
@@ -58,7 +61,7 @@ public class ReviewService {
   }
 
   @Transactional
-  public Review respond(Long reviewId, ReviewResponseCreate r) {
+  public Review respond(Long reviewId, ReviewResponseCreateRequest r) {
     User me = current.require();
     Review rev = reviews.findById(reviewId)
         .orElseThrow(() -> ApiException.notFound("REVIEW_NOT_FOUND", "Recenze nenalezena."));
@@ -71,7 +74,7 @@ public class ReviewService {
   }
 
   @Transactional(readOnly = true)
-  public Page<Map<String, Object>> visibleForUser(Long userId, String role, Long cursor, int limit) {
+  public Page<ReviewResponse> visibleForUser(Long userId, String role, Long cursor, int limit) {
     String r = role == null || role.isBlank() ? Review.ROLE_SELLER : role.toLowerCase();
     if (!Review.ROLE_SELLER.equals(r) && !Review.ROLE_BUYER.equals(r))
       throw ApiException.badRequest("INVALID_ROLE", "Role musí být seller nebo buyer.");
@@ -87,26 +90,14 @@ public class ReviewService {
       page = rows.subList(0, limit);
       next = String.valueOf(page.get(page.size() - 1).getId());
     }
-    return new Page<>(page.stream().map(this::toMap).toList(), next);
+    return new Page<>(page.stream().map(this::toResponse).toList(), next);
   }
 
   @Transactional(readOnly = true)
-  public Map<String, Object> toMap(Review r) {
-    Map<String, Object> m = new LinkedHashMap<>();
-    m.put("id", r.getId());
-    m.put("transactionId", r.getTransactionId());
-    m.put("reviewerId", r.getReviewerId());
-    m.put("revieweeId", r.getRevieweeId());
-    m.put("revieweeRole", r.getRevieweeRole());
-    m.put("listingId", r.getListingId());
-    m.put("rating", r.getRating());
-    m.put("text", r.getText());
-    m.put("verifiedPurchase", r.isVerifiedPurchase());
-    m.put("moderationStatus", r.getModerationStatus());
-    m.put("responseText", r.getResponseText());
+  public ReviewResponse toResponse(Review r) {
     // Námitka prodejce: open = čeká na admin, upheld/rejected = rozhodnuto.
-    m.put("disputeStatus", disputes.statusOf(r.getId()));
-    m.put("createdAt", r.getCreatedAt());
-    return m;
+    return new ReviewResponse(r.getId(), r.getTransactionId(), r.getReviewerId(), r.getRevieweeId(),
+        r.getRevieweeRole(), r.getListingId(), r.getRating(), r.getText(), r.isVerifiedPurchase(),
+        r.getModerationStatus(), r.getResponseText(), disputes.statusOf(r.getId()), r.getCreatedAt());
   }
 }

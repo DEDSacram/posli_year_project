@@ -3,7 +3,13 @@ package cz.bazar.service;
 import cz.bazar.domain.ChatMessage;
 import cz.bazar.domain.Report;
 import cz.bazar.domain.User;
-import cz.bazar.dto.Dtos.*;
+import cz.bazar.dto.ModerationDtos.ModerationChatTargetResponse;
+import cz.bazar.dto.ModerationDtos.ModerationListingTargetResponse;
+import cz.bazar.dto.ModerationDtos.ModerationMessageResponse;
+import cz.bazar.dto.ModerationDtos.ModerationReviewTargetResponse;
+import cz.bazar.dto.ModerationDtos.ReportCreateRequest;
+import cz.bazar.dto.ModerationDtos.ReportDetailResponse;
+import cz.bazar.dto.ModerationDtos.ReportResponse;
 import cz.bazar.exception.ApiException;
 import cz.bazar.repository.*;
 import cz.bazar.security.ApiRateLimiter;
@@ -31,7 +37,7 @@ public class ModerationService {
   private final RateLimitProperties limits;
 
   @Transactional
-  public Report report(ReportCreate r) {
+  public Report report(ReportCreateRequest r) {
     User me = current.require();
     rateLimiter.check("report:" + me.getId(), limits.getReport(), "Příliš mnoho hlášení. Zkuste to později.");
     validateTargetExists(r);
@@ -49,7 +55,7 @@ public class ModerationService {
   }
 
   /** Cíl hlášení musí skutečně existovat — fronta nemá řešit neexistující obsah. */
-  private void validateTargetExists(ReportCreate r) {
+  private void validateTargetExists(ReportCreateRequest r) {
     String type = r.targetType() == null ? "" : r.targetType();
     boolean exists = switch (type) {
       case "listing" -> listings.existsById(r.targetId());
@@ -70,10 +76,10 @@ public class ModerationService {
     return reports.countByReporterIdAndStatus(reporter.getId(), "removed") >= TRUSTED_MIN_REMOVALS;
   }
 
-  public List<Map<String, Object>> queue(int limit) {
+  public List<ReportResponse> queue(int limit) {
     limit = Math.min(Math.max(limit, 1), 50);
     return reports.findByStatusOrderByTrustedFlaggerDescIdAsc("open", PageRequest.of(0, limit)).stream()
-        .map(this::toMap).toList();
+        .map(this::toResponse).toList();
   }
 
   @Transactional
@@ -102,94 +108,58 @@ public class ModerationService {
    * aby šlo rozhodnout (u chatu celý přepis zpráv i skryté konverzace).
    */
   @Transactional
-  public Map<String, Object> reportDetail(Long id) {
+  public ReportDetailResponse reportDetail(Long id) {
     User admin = current.require();
     Report rep = reports.findById(id)
         .orElseThrow(() -> ApiException.notFound("REPORT_NOT_FOUND", "Hlášení nenalezeno."));
-    Map<String, Object> out = new LinkedHashMap<>();
-    out.put("report", toMap(rep));
-    users.findById(rep.getReporterId())
-        .ifPresent(u -> out.put("reporterName", u.getDisplayName()));
-    out.put("target", switch (rep.getTargetType()) {
+    String reporterName = users.findById(rep.getReporterId())
+        .map(User::getDisplayName).orElse(null);
+    Object target = switch (rep.getTargetType()) {
       case "listing" -> listingTarget(rep.getTargetId());
       case "review" -> reviewTarget(rep.getTargetId());
       case "chat" -> chatTarget(rep.getTargetId());
       default -> null;
-    });
+    };
     audit.log(admin.getId(), "MODERATION_REPORT_VIEW", "report", id);
-    return out;
+    return new ReportDetailResponse(toResponse(rep), reporterName, target);
   }
 
-  private Map<String, Object> listingTarget(Long id) {
-    return listings.findById(id).map(l -> {
-      Map<String, Object> m = new LinkedHashMap<>();
-      m.put("id", l.getId());
-      m.put("title", l.getTitle());
-      m.put("description", l.getDescription());
-      m.put("priceCzk", l.getPriceCzk() == null ? null : l.getPriceCzk().setScale(PriceRules.SCALE));
-      m.put("category", l.getCategory());
-      m.put("condition", l.getConditionValue());
-      m.put("city", l.getCity());
-      m.put("status", l.getStatus());
-      m.put("sellerId", l.getSellerId());
-      m.put("sellerName", users.findById(l.getSellerId()).map(User::getDisplayName).orElse(null));
-      m.put("createdAt", l.getCreatedAt());
-      return m;
-    }).orElse(null);
+  private ModerationListingTargetResponse listingTarget(Long id) {
+    return listings.findById(id).map(l -> new ModerationListingTargetResponse(
+        l.getId(), l.getTitle(), l.getDescription(),
+        l.getPriceCzk() == null ? null : l.getPriceCzk().setScale(PriceRules.SCALE),
+        l.getCategory(), l.getConditionValue(), l.getCity(), l.getStatus(), l.getSellerId(),
+        users.findById(l.getSellerId()).map(User::getDisplayName).orElse(null),
+        l.getCreatedAt())).orElse(null);
   }
 
-  private Map<String, Object> reviewTarget(Long id) {
-    return reviews.findById(id).map(r -> {
-      Map<String, Object> m = new LinkedHashMap<>();
-      m.put("id", r.getId());
-      m.put("transactionId", r.getTransactionId());
-      m.put("listingId", r.getListingId());
-      m.put("listingTitle", listings.findById(r.getListingId()).map(l -> l.getTitle()).orElse(null));
-      m.put("reviewerId", r.getReviewerId());
-      m.put("reviewerName", users.findById(r.getReviewerId()).map(User::getDisplayName).orElse(null));
-      m.put("revieweeId", r.getRevieweeId());
-      m.put("revieweeName", users.findById(r.getRevieweeId()).map(User::getDisplayName).orElse(null));
-      m.put("revieweeRole", r.getRevieweeRole());
-      m.put("rating", r.getRating());
-      m.put("text", r.getText());
-      m.put("moderationStatus", r.getModerationStatus());
-      m.put("responseText", r.getResponseText());
-      m.put("createdAt", r.getCreatedAt());
-      return m;
-    }).orElse(null);
+  private ModerationReviewTargetResponse reviewTarget(Long id) {
+    return reviews.findById(id).map(r -> new ModerationReviewTargetResponse(
+        r.getId(), r.getTransactionId(), r.getListingId(),
+        listings.findById(r.getListingId()).map(l -> l.getTitle()).orElse(null),
+        r.getReviewerId(), users.findById(r.getReviewerId()).map(User::getDisplayName).orElse(null),
+        r.getRevieweeId(), users.findById(r.getRevieweeId()).map(User::getDisplayName).orElse(null),
+        r.getRevieweeRole(), r.getRating(), r.getText(), r.getModerationStatus(),
+        r.getResponseText(), r.getCreatedAt())).orElse(null);
   }
 
-  private Map<String, Object> chatTarget(Long id) {
+  private ModerationChatTargetResponse chatTarget(Long id) {
     return conversations.findById(id).map(c -> {
-      Map<String, Object> m = new LinkedHashMap<>();
-      m.put("id", c.getId());
-      m.put("listingId", c.getListingId());
-      m.put("listingTitle", listings.findById(c.getListingId()).map(l -> l.getTitle()).orElse(null));
-      m.put("buyerId", c.getBuyerId());
-      m.put("buyerName", users.findById(c.getBuyerId()).map(User::getDisplayName).orElse(null));
-      m.put("sellerId", c.getSellerId());
-      m.put("sellerName", users.findById(c.getSellerId()).map(User::getDisplayName).orElse(null));
-      m.put("createdAt", c.getCreatedAt());
-      m.put("hiddenAt", c.getHiddenAt());
       Map<Long, String> names = new HashMap<>();
       List<ChatMessage> rows = messages.findByConversationIdOrderByIdAsc(c.getId());
       rows.stream().map(ChatMessage::getSenderId).distinct().forEach(uid ->
           names.put(uid, users.findById(uid).map(User::getDisplayName).orElse("#" + uid)));
-      List<Map<String, Object>> msgs = rows.stream().map(msg -> {
-        Map<String, Object> x = new LinkedHashMap<>();
-        x.put("id", msg.getId());
-        x.put("senderId", msg.getSenderId());
-        x.put("senderName", names.get(msg.getSenderId()));
-        x.put("bodyText", msg.getBodyText());
-        x.put("sentAt", msg.getSentAt());
-        x.put("kind", msg.getKind() == null ? ChatMessage.KIND_USER : msg.getKind());
-        x.put("offerPriceCzk", msg.getOfferPriceCzk() == null
-            ? null : msg.getOfferPriceCzk().setScale(PriceRules.SCALE));
-        x.put("offerStatus", msg.getOfferStatus());
-        return x;
-      }).toList();
-      m.put("messages", msgs);
-      return m;
+      List<ModerationMessageResponse> msgs = rows.stream().map(msg ->
+          new ModerationMessageResponse(msg.getId(), msg.getSenderId(), names.get(msg.getSenderId()),
+              msg.getBodyText(), msg.getSentAt(),
+              msg.getKind() == null ? ChatMessage.KIND_USER : msg.getKind(),
+              msg.getOfferPriceCzk() == null ? null : msg.getOfferPriceCzk().setScale(PriceRules.SCALE),
+              msg.getOfferStatus())).toList();
+      return new ModerationChatTargetResponse(c.getId(), c.getListingId(),
+          listings.findById(c.getListingId()).map(l -> l.getTitle()).orElse(null),
+          c.getBuyerId(), users.findById(c.getBuyerId()).map(User::getDisplayName).orElse(null),
+          c.getSellerId(), users.findById(c.getSellerId()).map(User::getDisplayName).orElse(null),
+          c.getCreatedAt(), c.getHiddenAt(), msgs);
     }).orElse(null);
   }
 
@@ -214,16 +184,8 @@ public class ModerationService {
     }
   }
 
-  public Map<String, Object> toMap(Report r) {
-    Map<String, Object> m = new LinkedHashMap<>();
-    m.put("id", r.getId());
-    m.put("targetType", r.getTargetType());
-    m.put("targetId", r.getTargetId());
-    m.put("reporterId", r.getReporterId());
-    m.put("reason", r.getReason());
-    m.put("trustedFlagger", r.isTrustedFlagger());
-    m.put("status", r.getStatus());
-    m.put("createdAt", r.getCreatedAt());
-    return m;
+  public ReportResponse toResponse(Report r) {
+    return new ReportResponse(r.getId(), r.getTargetType(), r.getTargetId(), r.getReporterId(),
+        r.getReason(), r.isTrustedFlagger(), r.getStatus(), r.getCreatedAt());
   }
 }

@@ -1,12 +1,11 @@
 package cz.bazar.controller;
 
+import cz.bazar.dto.CommonDtos.Page;
+import cz.bazar.dto.UserDtos.FavoriteIdsResponse;
+import cz.bazar.dto.UserDtos.FavoriteResponse;
 import cz.bazar.service.FavoriteService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
 
 @RestController
 @RequestMapping("/favorites")
@@ -15,26 +14,22 @@ public class FavoriteController {
   public FavoriteController(FavoriteService favorites) { this.favorites = favorites; }
 
   @GetMapping("/ids")
-  public Map<String, Object> ids() {
-    return Map.of("ids", favorites.ids());
+  public FavoriteIdsResponse ids() {
+    return new FavoriteIdsResponse(favorites.ids());
   }
 
   @GetMapping("/mine")
-  public Map<String, Object> mine() {
-    List<Map<String, Object>> data = favorites.mine();
-    Map<String, Object> out = new LinkedHashMap<>();
-    out.put("data", data);
-    out.put("nextCursor", null);
-    return out;
+  public Page<Object> mine() {
+    return new Page<>(favorites.mine(), null);
   }
 
   @PostMapping("/{listingId}")
-  public ResponseEntity<Map<String, Object>> add(@PathVariable Long listingId) {
+  public ResponseEntity<FavoriteResponse> add(@PathVariable Long listingId) {
     return ResponseEntity.status(201).body(favorites.add(listingId));
   }
 
   @DeleteMapping("/{listingId}")
-  public Map<String, Object> remove(@PathVariable Long listingId) {
+  public FavoriteResponse remove(@PathVariable Long listingId) {
     return favorites.remove(listingId);
   }
 }

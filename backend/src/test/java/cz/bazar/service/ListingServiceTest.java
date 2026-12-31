@@ -267,7 +267,7 @@ class ListingServiceTest {
             e -> assertThat(e.getCode()).isEqualTo("INVALID_VARIANT"));
   }
 
-  // -- toMaps: poloha vidí přesně jen vlastník inzerátu -----------------------
+  // -- toResponse: poloha vidí přesně jen vlastník inzerátu -----------------------
 
   private Listing locatedListing() {
     Listing l = new Listing();
@@ -284,24 +284,24 @@ class ListingServiceTest {
   @Test
   void anonymny_divak_dostane_polohu_zaokrouhlenou_na_1km() {
     // current.optionalId() není naplánován → anonymní divák.
-    var map = service.toMap(locatedListing());
-    assertThat(map.get("lat")).isEqualTo(50.08);
-    assertThat(map.get("lon")).isEqualTo(14.44);
+    var r = service.toResponse(locatedListing());
+    assertThat(r.lat()).isEqualTo(50.08);
+    assertThat(r.lon()).isEqualTo(14.44);
   }
 
   @Test
   void vlastnik_inzeratu_vidi_presne_souradnice() {
     when(current.optionalId()).thenReturn(2L);
-    var map = service.toMap(locatedListing());
-    assertThat(map.get("lat")).isEqualTo(50.0755431);
-    assertThat(map.get("lon")).isEqualTo(14.4378123);
+    var r = service.toResponse(locatedListing());
+    assertThat(r.lat()).isEqualTo(50.0755431);
+    assertThat(r.lon()).isEqualTo(14.4378123);
   }
 
   @Test
   void cizi_pihlasen_uzivatel_take_dostane_zaokrouhlenou_polohu() {
     when(current.optionalId()).thenReturn(99L);
-    var map = service.toMap(locatedListing());
-    assertThat(map.get("lat")).isEqualTo(50.08);
-    assertThat(map.get("lon")).isEqualTo(14.44);
+    var r = service.toResponse(locatedListing());
+    assertThat(r.lat()).isEqualTo(50.08);
+    assertThat(r.lon()).isEqualTo(14.44);
   }
 }

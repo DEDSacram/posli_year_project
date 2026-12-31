@@ -1,7 +1,7 @@
 package cz.bazar.service;
 
 import cz.bazar.domain.User;
-import cz.bazar.dto.Dtos.*;
+import cz.bazar.dto.AuthDtos.*;
 import cz.bazar.exception.ApiException;
 import cz.bazar.repository.UserRepository;
 import cz.bazar.security.ApiRateLimiter;

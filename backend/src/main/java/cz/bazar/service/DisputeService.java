@@ -3,6 +3,7 @@ package cz.bazar.service;
 import cz.bazar.domain.Review;
 import cz.bazar.domain.ReviewDispute;
 import cz.bazar.domain.User;
+import cz.bazar.dto.UserDtos.DisputeResponse;
 import cz.bazar.exception.ApiException;
 import cz.bazar.repository.ReviewDisputeRepository;
 import cz.bazar.repository.ReviewRepository;
@@ -11,9 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 /**
  * Námitky prodejce proti neférovému hodnocení („Námitky proti hodnocení“).
@@ -58,16 +57,16 @@ public class DisputeService {
 
   /** Námitky podané přihlášeným prodejcem (pro jeho profil a seznam hodnocení). */
   @Transactional(readOnly = true)
-  public List<Map<String, Object>> mine() {
+  public List<DisputeResponse> mine() {
     User me = current.require();
-    return disputes.findByDisputerIdOrderByIdDesc(me.getId()).stream().map(this::toMap).toList();
+    return disputes.findByDisputerIdOrderByIdDesc(me.getId()).stream().map(this::toResponse).toList();
   }
 
   /** Otevřená námitka k dané recenzi — pro zobrazení stavu námitky. */
   @Transactional(readOnly = true)
-  public Map<String, Object> openForReview(Long reviewId) {
+  public DisputeResponse openForReview(Long reviewId) {
     return disputes.findByReviewIdAndStatus(reviewId, ReviewDispute.STATUS_OPEN)
-        .map(this::toMap).orElse(null);
+        .map(this::toResponse).orElse(null);
   }
 
   /** Poslední námitka (kterákoliv stav) — kratší tvar pro API hodnocení. */
@@ -78,11 +77,11 @@ public class DisputeService {
   }
 
   @Transactional(readOnly = true)
-  public List<Map<String, Object>> queue(int limit) {
+  public List<DisputeResponse> queue(int limit) {
     int n = Math.min(Math.max(limit, 1), 50);
     return disputes.findByStatusOrderByIdAsc(ReviewDispute.STATUS_OPEN,
             org.springframework.data.domain.PageRequest.of(0, n)).stream()
-        .map(this::toMap).toList();
+        .map(this::toResponse).toList();
   }
 
   @Transactional(readOnly = true)
@@ -118,16 +117,8 @@ public class DisputeService {
     return saved;
   }
 
-  public Map<String, Object> toMap(ReviewDispute d) {
-    Map<String, Object> m = new LinkedHashMap<>();
-    m.put("id", d.getId());
-    m.put("reviewId", d.getReviewId());
-    m.put("disputerId", d.getDisputerId());
-    m.put("reason", d.getReason());
-    m.put("status", d.getStatus());
-    m.put("resolutionNote", d.getResolutionNote());
-    m.put("createdAt", d.getCreatedAt());
-    m.put("resolvedAt", d.getResolvedAt());
-    return m;
+  public DisputeResponse toResponse(ReviewDispute d) {
+    return new DisputeResponse(d.getId(), d.getReviewId(), d.getDisputerId(), d.getReason(),
+        d.getStatus(), d.getResolutionNote(), d.getCreatedAt(), d.getResolvedAt());
   }
 }

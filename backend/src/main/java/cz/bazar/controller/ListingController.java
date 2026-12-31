@@ -1,6 +1,12 @@
 package cz.bazar.controller;
 
-import cz.bazar.dto.Dtos.*;
+import cz.bazar.dto.CommonDtos.Page;
+import cz.bazar.dto.ListingDtos.ImageUploadResponse;
+import cz.bazar.dto.ListingDtos.ListingCreateRequest;
+import cz.bazar.dto.ListingDtos.ListingResponse;
+import cz.bazar.dto.ListingDtos.ListingUpdateRequest;
+import cz.bazar.dto.ListingDtos.RightsInfo;
+import cz.bazar.dto.ListingDtos.SuggestResponse;
 import cz.bazar.service.CurrentUserService;
 import cz.bazar.service.ListingService;
 import cz.bazar.service.SearchService;
@@ -25,27 +31,27 @@ public class ListingController {
   private final CurrentUserService current;
 
   @PostMapping
-  public ResponseEntity<Map<String, Object>> create(@Valid @RequestBody ListingCreate r) {
+  public ResponseEntity<ListingResponse> create(@Valid @RequestBody ListingCreateRequest r) {
     var l = listings.create(r);
-    return ResponseEntity.status(201).body(listings.toMap(l));
+    return ResponseEntity.status(201).body(listings.toResponse(l));
   }
 
   /** Vlastní inzeráty přihlášeného (stránkované kurzorem). */
   @GetMapping("/mine")
-  public Page<Map<String, Object>> mine(
+  public Page<ListingResponse> mine(
       @RequestParam(required = false) Long cursor,
       @RequestParam(defaultValue = "20") int limit) {
     return listings.mine(cursor, limit);
   }
 
   @GetMapping("/{id}")
-  public Map<String, Object> get(@PathVariable Long id) {
-    return listings.toMap(listings.get(id, current.optionalId()));
+  public ListingResponse get(@PathVariable Long id) {
+    return listings.toResponse(listings.get(id, current.optionalId()));
   }
 
   @PutMapping("/{id}")
-  public Map<String, Object> update(@PathVariable Long id, @Valid @RequestBody ListingUpdate r) {
-    return listings.toMap(listings.update(id, r));
+  public ListingResponse update(@PathVariable Long id, @Valid @RequestBody ListingUpdateRequest r) {
+    return listings.toResponse(listings.update(id, r));
   }
 
   @DeleteMapping("/{id}")
@@ -55,10 +61,11 @@ public class ListingController {
   }
 
   @PostMapping("/{id}/images")
-  public ResponseEntity<Map<String, Object>> addImage(@PathVariable Long id,
+  public ResponseEntity<ImageUploadResponse> addImage(@PathVariable Long id,
       @RequestParam("file") MultipartFile file) {
     var img = listings.addImage(id, file);
-    return ResponseEntity.status(201).body(Map.of("id", img.getId(), "mime", img.getMime(), "sortOrder", img.getSortOrder()));
+    return ResponseEntity.status(201)
+        .body(new ImageUploadResponse(img.getId(), img.getMime(), img.getSortOrder()));
   }
 
   @DeleteMapping("/{id}/images/{imgId}")
@@ -90,7 +97,7 @@ public class ListingController {
   }
 
   @GetMapping("/search")
-  public Page<Map<String, Object>> search(
+  public Page<ListingResponse> search(
       @RequestParam(required = false) String q,
       @RequestParam(required = false) String category,
       @RequestParam(required = false) BigDecimal minPrice,
@@ -105,13 +112,13 @@ public class ListingController {
   }
 
   @GetMapping("/feed")
-  public Page<Map<String, Object>> feed(@RequestParam(required = false) Long cursor,
+  public Page<ListingResponse> feed(@RequestParam(required = false) Long cursor,
       @RequestParam(defaultValue = "20") int limit) {
     return listings.feed(cursor, limit);
   }
 
   @GetMapping("/suggest")
-  public Map<String, Object> suggest(@RequestParam(required = false) String title,
+  public SuggestResponse suggest(@RequestParam(required = false) String title,
       @RequestParam(required = false) String category) {
     return listings.suggest(title, category);
   }

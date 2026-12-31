@@ -6,7 +6,11 @@ import cz.bazar.domain.Listing;
 import cz.bazar.domain.Review;
 import cz.bazar.domain.SaleTransaction;
 import cz.bazar.domain.User;
-import cz.bazar.dto.Dtos.*;
+import cz.bazar.dto.TransactionDtos.BuyerOverviewSide;
+import cz.bazar.dto.TransactionDtos.DealOverviewResponse;
+import cz.bazar.dto.TransactionDtos.SellerOverviewSide;
+import cz.bazar.dto.TransactionDtos.TransactionResponse;
+import cz.bazar.dto.TransactionDtos.WithdrawalRightsResponse;
 import cz.bazar.exception.ApiException;
 import cz.bazar.repository.*;
 import lombok.RequiredArgsConstructor;
@@ -16,7 +20,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -94,7 +97,7 @@ public class TransactionService {
     ChatMessage saved = messages.save(m);
     List<Long> participants = List.of(c.getBuyerId(), c.getSellerId());
     realtime.sendToUsersAfterCommit(participants, "chat_message",
-        Map.of("message", ChatService.messageToMap(saved)));
+        Map.of("message", ChatService.messageResponse(saved)));
     realtime.sendToUsersAfterCommit(participants, "conversation_changed",
         Map.of("conversationId", c.getId()));
   }
@@ -103,51 +106,38 @@ public class TransactionService {
    * Právo odstoupení pro danou transakci — používá UI k zobrazení tlačítka i data konce lhůty.
    */
   @Transactional(readOnly = true)
-  public Map<String, Object> withdrawalRights(Long id) {
+  public WithdrawalRightsResponse withdrawalRights(Long id) {
     User me = current.require();
     SaleTransaction t = require(id);
     requireParticipant(t, me);
-    Map<String, Object> m = new LinkedHashMap<>();
-    m.put("applies", "trader".equals(t.getSellerTypeSnapshot()));
-    m.put("days", WITHDRAWAL_DAYS);
-    m.put("completedAt", t.getCompletedAt());
     OffsetDateTime deadline = t.getCompletedAt() == null ? null : t.getCompletedAt().plusDays(WITHDRAWAL_DAYS);
-    m.put("deadline", deadline);
-    m.put("eligible", "completed".equals(t.getStatus()) && deadline != null
-        && !OffsetDateTime.now().isAfter(deadline) && "trader".equals(t.getSellerTypeSnapshot()));
-    m.put("explanationCs", "trader".equals(t.getSellerTypeSnapshot())
-        ? "Nákup od obchodníka — máte " + WITHDRAWAL_DAYS + " dní na odstoupení od smlouvy dle § 1829 OZ."
-        : "Nákup od soukromé osoby — právo odstoupení se neuplatní.");
-    return m;
+    return new WithdrawalRightsResponse(
+        "trader".equals(t.getSellerTypeSnapshot()),
+        WITHDRAWAL_DAYS,
+        t.getCompletedAt(),
+        deadline,
+        "completed".equals(t.getStatus()) && deadline != null
+            && !OffsetDateTime.now().isAfter(deadline) && "trader".equals(t.getSellerTypeSnapshot()),
+        "trader".equals(t.getSellerTypeSnapshot())
+            ? "Nákup od obchodníka — máte " + WITHDRAWAL_DAYS + " dní na odstoupení od smlouvy dle § 1829 OZ."
+            : "Nákup od soukromé osoby — právo odstoupení se neuplatní.");
   }
 
-  public Map<String, Object> toMap(SaleTransaction t) {
+  public TransactionResponse toResponse(SaleTransaction t) {
     Long me = current.currentUserId();
     boolean hasReview = reviewRepo.existsByTransactionId(t.getId());
     boolean hasMyReview = me != null && reviewRepo.existsByTransactionIdAndReviewerId(t.getId(), me);
-    return toMapInternal(t, listings.findById(t.getListingId()).map(Listing::getTitle).orElse(null),
+    return toResponseInternal(t, listings.findById(t.getListingId()).map(Listing::getTitle).orElse(null),
         hasReview, hasMyReview);
   }
 
-  public Map<String, Object> toMapInternal(SaleTransaction t, String listingTitle,
-                                           boolean hasReview, boolean hasMyReview) {
-    Map<String, Object> m = new LinkedHashMap<>();
-    m.put("id", t.getId());
-    m.put("listingId", t.getListingId());
-    m.put("listingTitle", listingTitle);
-    m.put("buyerId", t.getBuyerId());
-    m.put("sellerId", t.getSellerId());
-    m.put("priceCzk", t.getPriceCzk() == null ? null : t.getPriceCzk().setScale(PriceRules.SCALE));
-    m.put("status", t.getStatus());
-    m.put("sellerType", t.getSellerTypeSnapshot());
-    m.put("completedAt", t.getCompletedAt());
-    m.put("withdrawnAt", t.getWithdrawnAt());
-    m.put("confirmed", t.getConfirmedAt() != null);
-    m.put("confirmedAt", t.getConfirmedAt());
-    m.put("role", roleOf(t));
-    m.put("hasReview", hasReview);
-    m.put("hasMyReview", hasMyReview);
-    return m;
+  public TransactionResponse toResponseInternal(SaleTransaction t, String listingTitle,
+                                                 boolean hasReview, boolean hasMyReview) {
+    return new TransactionResponse(
+        t.getId(), t.getListingId(), listingTitle, t.getBuyerId(), t.getSellerId(),
+        t.getPriceCzk() == null ? null : t.getPriceCzk().setScale(PriceRules.SCALE),
+        t.getStatus(), t.getSellerTypeSnapshot(), t.getCompletedAt(), t.getWithdrawnAt(),
+        t.getConfirmedAt() != null, t.getConfirmedAt(), roleOf(t), hasReview, hasMyReview);
   }
 
   /**
@@ -155,7 +145,7 @@ public class TransactionService {
    * (`?role=buyer|seller`), nejnovější první. Obsahuje jen completed/withdrawn.
    */
   @Transactional(readOnly = true)
-  public List<Map<String, Object>> mine(String role) {
+  public List<TransactionResponse> mine(String role) {
     User me = current.require();
     String r = role == null ? "all" : role.toLowerCase();
     if (!Set.of("all", "buyer", "seller").contains(r))
@@ -179,7 +169,7 @@ public class TransactionService {
       }
     }
     return all.stream()
-        .map(t -> toMapInternal(t, titles.get(t.getListingId()),
+        .map(t -> toResponseInternal(t, titles.get(t.getListingId()),
             reviewedTx.contains(t.getId()), myReviewedTx.contains(t.getId())))
         .toList();
   }
@@ -189,17 +179,17 @@ public class TransactionService {
    * (zadání: „Přehled obchodů prodejce“).
    */
   @Transactional(readOnly = true)
-  public Map<String, Object> overview() {
+  public DealOverviewResponse overview() {
     User me = current.require();
     Long id = me.getId();
-    Map<String, Object> out = new LinkedHashMap<>();
-    out.put("asSeller", side(id, true));
-    out.put("asBuyer", side(id, false));
-    return out;
+    return new DealOverviewResponse(sellerSide(id), buyerSide(id));
   }
 
-  private Map<String, Object> side(Long userId, boolean seller) {
-    Map<String, Object> m = new LinkedHashMap<>();
+  /** Společná část obou stran: počty obchodů podle stavu + průměrné hodnocení. */
+  private record SideCounts(long reserved, long completed, long withdrawn,
+                            double ratingAverage, long ratingCount) {}
+
+  private SideCounts sideCounts(Long userId, boolean seller) {
     var rows = seller ? transactions.countByStatusForSeller(userId) : transactions.countByStatusForBuyer(userId);
     long completed = 0, withdrawn = 0;
     for (Object[] r : rows) {
@@ -214,19 +204,25 @@ public class TransactionService {
     long reserved = seller
         ? reservations.countBySellerIdAndStatusIn(userId, ReservationService.ACTIVE)
         : reservations.countByBuyerIdAndStatusIn(userId, ReservationService.ACTIVE);
-    m.put("reserved", reserved);
-    m.put("completed", completed);
-    m.put("withdrawn", withdrawn);
     var stats = reviewRepo.ratingStats(userId, seller ? Review.ROLE_SELLER : Review.ROLE_BUYER);
     Object[] s = stats.isEmpty() ? null : stats.get(0);
     double avg = s != null && s[0] instanceof Number n ? n.doubleValue() : 0;
     long count = s != null && s[1] instanceof Number n ? n.longValue() : 0;
-    if (seller) {
-      m.put("revenueCzk", transactions.sumCompletedBySeller(userId));
-    }
-    m.put("ratingAverage", Math.round(avg * 10.0) / 10.0);
-    m.put("ratingCount", count);
-    return m;
+    double ratingAverage = Math.round(avg * 10.0) / 10.0;
+    return new SideCounts(reserved, completed, withdrawn, ratingAverage, count);
+  }
+
+  private SellerOverviewSide sellerSide(Long userId) {
+    SideCounts c = sideCounts(userId, true);
+    // Tržby vidí jen strana prodávajícího (kupující je nemá).
+    return new SellerOverviewSide(c.reserved(), c.completed(), c.withdrawn(),
+        transactions.sumCompletedBySeller(userId), c.ratingAverage(), c.ratingCount());
+  }
+
+  private BuyerOverviewSide buyerSide(Long userId) {
+    SideCounts c = sideCounts(userId, false);
+    return new BuyerOverviewSide(c.reserved(), c.completed(), c.withdrawn(),
+        c.ratingAverage(), c.ratingCount());
   }
 
   private SaleTransaction require(Long id) {

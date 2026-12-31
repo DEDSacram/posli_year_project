@@ -1,10 +1,12 @@
 package cz.bazar.controller;
 
-import cz.bazar.dto.Dtos.Page;
+import cz.bazar.dto.CommonDtos.Page;
+import cz.bazar.dto.UserDtos.MarkAllReadResponse;
+import cz.bazar.dto.UserDtos.MarkReadResponse;
+import cz.bazar.dto.UserDtos.NotificationResponse;
+import cz.bazar.dto.UserDtos.UnreadCountResponse;
 import cz.bazar.service.NotificationService;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.Map;
 
 /** Upozornění v profilu — zlevnění inzerátů uložených do oblíbených. */
 @RestController
@@ -17,23 +19,23 @@ public class NotificationController {
   }
 
   @GetMapping
-  public Page<Map<String, Object>> list(@RequestParam(required = false) Long cursor,
-                                        @RequestParam(defaultValue = "20") int limit) {
+  public Page<NotificationResponse> list(@RequestParam(required = false) Long cursor,
+                                         @RequestParam(defaultValue = "20") int limit) {
     return notifications.mine(cursor, limit);
   }
 
   @GetMapping("/unread-count")
-  public Map<String, Object> unreadCount() {
+  public UnreadCountResponse unreadCount() {
     return notifications.unreadCount();
   }
 
   @PostMapping("/{id}/read")
-  public Map<String, Object> markRead(@PathVariable Long id) {
+  public MarkReadResponse markRead(@PathVariable Long id) {
     return notifications.markRead(id);
   }
 
   @PostMapping("/read-all")
-  public Map<String, Object> markAllRead() {
+  public MarkAllReadResponse markAllRead() {
     return notifications.markAllRead();
   }
 }

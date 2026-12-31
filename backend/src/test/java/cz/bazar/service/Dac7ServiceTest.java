@@ -57,11 +57,12 @@ class Dac7ServiceTest {
     stubRows(seller(1L, "a@test.cz", "Jan Novák", 30, "60000.00", true),
         seller(2L, "b@test.cz", "Petr Svoboda", 5, "5000.00", false));
     var s = service.summary(2025);
-    assertThat(s).containsEntry("year", 2025).containsEntry("sellerCount", 2)
-        .containsEntry("reportableSellerCount", 1L)
-        .containsEntry("totalSales", 35L)
-        .containsEntry("totalAmountCzk", new BigDecimal("65000.00"))
-        .containsEntry("countThreshold", SellerService.DAC7_COUNT_THRESHOLD);
+    assertThat(s.year()).isEqualTo(2025);
+    assertThat(s.sellerCount()).isEqualTo(2);
+    assertThat(s.reportableSellerCount()).isEqualTo(1L);
+    assertThat(s.totalSales()).isEqualTo(35L);
+    assertThat(s.totalAmountCzk()).isEqualTo(new BigDecimal("65000.00"));
+    assertThat(s.countThreshold()).isEqualTo(SellerService.DAC7_COUNT_THRESHOLD);
   }
 
   @Test

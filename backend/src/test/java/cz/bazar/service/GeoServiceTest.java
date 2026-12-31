@@ -38,7 +38,8 @@ class GeoServiceTest {
     var first = geo.zipToCoords("110 00", "cz");
     var second = geo.zipToCoords("11000", "cz");
 
-    assertThat(first).containsEntry("city", "Praha").containsEntry("zip", "11000");
+    assertThat(first.city()).isEqualTo("Praha");
+    assertThat(first.zip()).isEqualTo("11000");
     assertThat(second).isEqualTo(first);
     assertThat(server.getRequestCount()).isEqualTo(1); // druhá odpověď z cache
     assertThat(server.takeRequest().getPath()).contains("postalcode=11000");
@@ -51,7 +52,8 @@ class GeoServiceTest {
 
     var out = geo.reverse(49.1951, 16.6068);
 
-    assertThat(out).containsEntry("city", "Brno").containsEntry("zip", "60200");
+    assertThat(out.city()).isEqualTo("Brno");
+    assertThat(out.zip()).isEqualTo("60200");
   }
 
   @Test

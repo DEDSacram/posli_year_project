@@ -4,7 +4,7 @@ import cz.bazar.crypto.envelope.EnvelopeCryptoService;
 import cz.bazar.domain.KycDocument;
 import cz.bazar.domain.SellerTaxProfile;
 import cz.bazar.domain.User;
-import cz.bazar.dto.Dtos.*;
+import cz.bazar.dto.UserDtos.*;
 import cz.bazar.exception.ApiException;
 import cz.bazar.repository.ListingRepository;
 import cz.bazar.repository.SaleTransactionRepository;
@@ -19,9 +19,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 @Service
@@ -190,7 +188,7 @@ public class SellerService {
     return plain;
   }
 
-  public Dac7Status dac7Status() {
+  public Dac7StatusResponse dac7Status() {
     User me = current.require();
     int year = LocalDate.now().getYear();
     long count = transactions.countCompletedBySellerAndYear(me.getId(), year);
@@ -198,47 +196,44 @@ public class SellerService {
     if (total == null) total = BigDecimal.ZERO;
     boolean reportable = count >= DAC7_COUNT_THRESHOLD
         || total.compareTo(BigDecimal.valueOf(DAC7_AMOUNT_THRESHOLD_CZK)) >= 0;
-    return new Dac7Status(count, total, reportable);
+    return new Dac7StatusResponse(count, total, reportable);
   }
 
   /** Vlastní daňový profil pro předvyplnění formuláře účtu (dešifrovaný jen vlastníkovi). */
-  public Map<String, Object> mySellerInfo() {
+  public SellerInfoResponse mySellerInfo() {
     User me = current.require();
     audit.log(me.getId(), "SELLER_PROFILE_READ", "user", me.getId(), "OWN_PROFILE", "tax_profile");
     SellerTaxProfile p = profiles.findById(me.getId()).orElse(null);
-    Map<String, Object> m = new LinkedHashMap<>();
-    m.put("sellerType", me.getSellerType());
-    m.put("hasProfile", p != null);
-    m.put("fullName", p == null ? null : crypto.decrypt(p.getFullName()));
-    m.put("dateOfBirth", p == null ? null : crypto.decrypt(p.getDateOfBirth()));
-    m.put("street", p == null ? null : crypto.decrypt(p.getStreet()));
-    m.put("city", p == null ? null : crypto.decrypt(p.getCity()));
-    m.put("postalCode", p == null ? null : crypto.decrypt(p.getPostalCode()));
-    m.put("country", p == null ? null : crypto.decrypt(p.getCountry()));
-    m.put("taxId", p == null ? null : crypto.decrypt(p.getTaxId()));
-    m.put("ico", p == null ? null : crypto.decrypt(p.getIco()));
-    m.put("iban", p == null ? null : crypto.decrypt(p.getIban()));
-    m.put("selfCertification", p != null && p.isSelfCert());
-    m.put("hasIdDocument", kyc.hasLive(me.getId()));
-    return m;
+    return new SellerInfoResponse(
+        me.getSellerType(), p != null,
+        p == null ? null : crypto.decrypt(p.getFullName()),
+        p == null ? null : crypto.decrypt(p.getDateOfBirth()),
+        p == null ? null : crypto.decrypt(p.getStreet()),
+        p == null ? null : crypto.decrypt(p.getCity()),
+        p == null ? null : crypto.decrypt(p.getPostalCode()),
+        p == null ? null : crypto.decrypt(p.getCountry()),
+        p == null ? null : crypto.decrypt(p.getTaxId()),
+        p == null ? null : crypto.decrypt(p.getIco()),
+        p == null ? null : crypto.decrypt(p.getIban()),
+        p != null && p.isSelfCert(),
+        kyc.hasLive(me.getId()));
   }
 
   /** Poloha z daňového profilu pro předvyplnění inzerátu (jen vlastní údaje). */
-  public Map<String, Object> myLocation() {
+  public SellerLocationResponse myLocation() {
     User me = current.require();
     audit.log(me.getId(), "SELLER_LOCATION_READ", "user", me.getId(), "OWN_PROFILE", "city,postalCode,country");
     SellerTaxProfile p = profiles.findById(me.getId()).orElse(null);
-    Map<String, Object> m = new LinkedHashMap<>();
-    m.put("hasProfile", p != null && p.getCity() != null);
-    m.put("city", p == null ? null : crypto.decrypt(p.getCity()));
-    m.put("postalCode", p == null ? null : crypto.decrypt(p.getPostalCode()));
-    m.put("country", p == null ? null : crypto.decrypt(p.getCountry()));
-    return m;
+    return new SellerLocationResponse(
+        p != null && p.getCity() != null,
+        p == null ? null : crypto.decrypt(p.getCity()),
+        p == null ? null : crypto.decrypt(p.getPostalCode()),
+        p == null ? null : crypto.decrypt(p.getCountry()));
   }
 
   /** Uložení polohy z inzerátu do profilu (jen město + PSČ, bez validace celého DAC7). */
   @Transactional
-  public Map<String, Object> saveLocation(LocationUpdate r) {
+  public SellerLocationResponse saveLocation(LocationUpdateRequest r) {
     User me = current.require();
     String city = r.city() == null ? "" : r.city().strip();
     String zip = r.postalCode() == null ? "" : r.postalCode().replaceAll("\\s", "");
@@ -343,31 +338,26 @@ public class SellerService {
   // ---------- Ověřování obchodníků (DSA) ----------
 
   /** Stav ověření vlastního profilu — vidí ho prodejce, ne daňové údaje. */
-  public Map<String, Object> myVerification() {
+  public VerificationStateResponse myVerification() {
     User me = current.require();
     SellerTaxProfile p = profiles.findById(me.getId()).orElse(null);
-    Map<String, Object> m = new LinkedHashMap<>();
-    m.put("status", p == null ? SellerTaxProfile.STATUS_PENDING : p.getVerificationStatus());
-    m.put("hasDocument", kyc.hasLive(me.getId()));
-    m.put("verifiedAt", p == null ? null : p.getVerifiedAt());
-    m.put("note", p == null ? null : p.getVerificationNote());
-    return m;
+    return new VerificationStateResponse(
+        p == null ? SellerTaxProfile.STATUS_PENDING : p.getVerificationStatus(),
+        kyc.hasLive(me.getId()),
+        p == null ? null : p.getVerifiedAt(),
+        p == null ? null : p.getVerificationNote());
   }
 
   /** Obchodníci s nahráným dokladem, kteří čekají na rozhodnutí administrátora. */
   @Transactional(readOnly = true)
-  public List<Map<String, Object>> pendingVerifications() {
-    List<Map<String, Object>> out = new java.util.ArrayList<>();
+  public List<PendingVerificationResponse> pendingVerifications() {
+    List<PendingVerificationResponse> out = new java.util.ArrayList<>();
     for (SellerTaxProfile p : profiles.findPendingTraderVerifications()) {
-      Map<String, Object> m = new LinkedHashMap<>();
-      m.put("userId", p.getUserId());
-      m.put("status", p.getVerificationStatus());
-      m.put("hasIco", hasText(p.getIco()));
-      m.put("selfCert", p.isSelfCert());
-      m.put("submittedAt", p.getUpdatedAt());
-      m.put("verified", p.isVerified());
-      users.findById(p.getUserId()).ifPresent(u -> m.put("displayName", u.getDisplayName()));
-      out.add(m);
+      // displayName chybí, pokud uživatel mezitím zmizí (NON_NULL ho vynechá z JSON).
+      String displayName = users.findById(p.getUserId())
+          .map(User::getDisplayName).orElse(null);
+      out.add(new PendingVerificationResponse(p.getUserId(), p.getVerificationStatus(),
+          hasText(p.getIco()), p.isSelfCert(), p.getUpdatedAt(), p.isVerified(), displayName));
     }
     return out;
   }
@@ -377,7 +367,7 @@ public class SellerService {
    * platný i pro budoucí profilové změny; zamítnutí lze zdůvodnit v poznámce.
    */
   @Transactional
-  public Map<String, Object> decideVerification(Long userId, boolean approve, String note) {
+  public VerificationDecisionResponse decideVerification(Long userId, boolean approve, String note) {
     User admin = current.require();
     User target = users.findById(userId)
         .orElseThrow(() -> ApiException.notFound("USER_NOT_FOUND", "Uživatel nenalezen."));
@@ -400,13 +390,8 @@ public class SellerService {
     profiles.save(p);
     audit.log(admin.getId(), approve ? "TRADER_VERIFICATION_APPROVED" : "TRADER_VERIFICATION_REJECTED",
         "user", userId);
-    Map<String, Object> m = new LinkedHashMap<>();
-    m.put("userId", userId);
-    m.put("status", p.getVerificationStatus());
-    m.put("verified", p.isVerified());
-    m.put("note", p.getVerificationNote());
-    m.put("verifiedAt", p.getVerifiedAt());
-    return m;
+    return new VerificationDecisionResponse(userId, p.getVerificationStatus(),
+        p.isVerified(), p.getVerificationNote(), p.getVerifiedAt());
   }
 
   private boolean hasText(byte[] encrypted) {

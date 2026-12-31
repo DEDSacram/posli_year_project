@@ -3,6 +3,9 @@ package cz.bazar.service;
 import cz.bazar.domain.Favorite;
 import cz.bazar.domain.Listing;
 import cz.bazar.domain.User;
+import cz.bazar.dto.ListingDtos.ListingResponse;
+import cz.bazar.dto.ListingDtos.RemovedListingResponse;
+import cz.bazar.dto.UserDtos.FavoriteResponse;
 import cz.bazar.exception.ApiException;
 import cz.bazar.repository.FavoriteRepository;
 import cz.bazar.repository.ListingRepository;
@@ -13,7 +16,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -34,9 +36,12 @@ public class FavoriteService {
         .map(Favorite::getListingId).toList();
   }
 
-  /** Plné inzeráty + pahýly {id, removed:true} pro smazané/odstraněné. */
+  /**
+   * Plné inzeráty + pahýly {id, removed:true} pro smazané/odstraněné.
+   * Heterogenní seznam → {@code List<Object>} (ListingResponse nebo RemovedListingResponse).
+   */
   @Transactional(readOnly = true)
-  public List<Map<String, Object>> mine() {
+  public List<Object> mine() {
     User me = current.require();
     List<Favorite> favs = favorites.findByUserIdOrderByIdDesc(me.getId());
     Map<Long, Listing> byId = new HashMap<>();
@@ -45,31 +50,28 @@ public class FavoriteService {
     List<Listing> present = favs.stream().map(f -> byId.get(f.getListingId()))
         .filter(l -> l != null && !"removed".equals(l.getStatus()) && !"deleted".equals(l.getStatus()))
         .toList();
-    Map<Long, Map<String, Object>> mapped = new HashMap<>();
-    listingService.toMaps(present).forEach(m -> mapped.put((Long) m.get("id"), m));
-    List<Map<String, Object>> out = new ArrayList<>();
+    Map<Long, ListingResponse> mapped = new HashMap<>();
+    listingService.toResponses(present).forEach(r -> mapped.put(r.id(), r));
+    List<Object> out = new ArrayList<>();
     for (Favorite f : favs) {
       Listing l = byId.get(f.getListingId());
       if (l == null || "removed".equals(l.getStatus()) || "deleted".equals(l.getStatus())) {
-        Map<String, Object> stub = new LinkedHashMap<>();
-        stub.put("id", f.getListingId());
-        stub.put("removed", true);
-        out.add(stub);
+        out.add(new RemovedListingResponse(f.getListingId(), true));
       } else {
-        Map<String, Object> m = mapped.get(f.getListingId());
+        ListingResponse r = mapped.get(f.getListingId());
         // Zlevnění od uložení (badge v Oblíbených).
         if (f.getPriceAtSave() != null && l.getPriceCzk().compareTo(f.getPriceAtSave()) < 0) {
-          m.put("savedPriceCzk", f.getPriceAtSave().setScale(PriceRules.SCALE));
-          m.put("priceDrop", f.getPriceAtSave().subtract(l.getPriceCzk()).setScale(PriceRules.SCALE));
+          r = r.withPriceDrop(f.getPriceAtSave().setScale(PriceRules.SCALE),
+              f.getPriceAtSave().subtract(l.getPriceCzk()).setScale(PriceRules.SCALE));
         }
-        out.add(m);
+        out.add(r);
       }
     }
     return out;
   }
 
   @Transactional
-  public Map<String, Object> add(Long listingId) {
+  public FavoriteResponse add(Long listingId) {
     User me = current.require();
     Listing l = listings.findById(listingId)
         .orElseThrow(() -> ApiException.notFound("LISTING_NOT_FOUND", "Inzerát nenalezen."));
@@ -97,13 +99,13 @@ public class FavoriteService {
         }
       });
     }
-    return Map.of("favorited", true, "listingId", listingId);
+    return new FavoriteResponse(true, listingId);
   }
 
   @Transactional
-  public Map<String, Object> remove(Long listingId) {
+  public FavoriteResponse remove(Long listingId) {
     User me = current.require();
     favorites.deleteByUserIdAndListingId(me.getId(), listingId);
-    return Map.of("favorited", false, "listingId", listingId);
+    return new FavoriteResponse(false, listingId);
   }
 }

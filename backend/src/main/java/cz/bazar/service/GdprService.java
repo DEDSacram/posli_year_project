@@ -2,7 +2,9 @@ package cz.bazar.service;
 
 import cz.bazar.domain.Consent;
 import cz.bazar.domain.User;
-import cz.bazar.dto.Dtos.*;
+import cz.bazar.dto.UserDtos.ConsentCreateRequest;
+import cz.bazar.dto.UserDtos.ConsentStateResponse;
+import cz.bazar.dto.UserDtos.ProcessingRestrictionResponse;
 import cz.bazar.exception.ApiException;
 import cz.bazar.repository.*;
 import cz.bazar.security.TokenRevocationStore;
@@ -40,7 +42,7 @@ public class GdprService {
   private final JdbcTemplate jdbc;
 
   @Transactional
-  public Consent consent(ConsentCreate r) {
+  public Consent consent(ConsentCreateRequest r) {
     User me = current.require();
     if (me.getProcessingRestrictedAt() != null && r.granted()) {
       throw ApiException.conflict("PROCESSING_RESTRICTED",
@@ -59,12 +61,12 @@ public class GdprService {
    * zůstává append-only v DB kvůli průkaznosti a je součástí GDPR exportu;
    * uživatelské UI zobrazuje jen aktuální stav.
    */
-  public Map<String, Object> myConsents() {
+  public ConsentStateResponse myConsents() {
     User me = current.require();
     var history = consents.findByUserIdOrderByIdDesc(me.getId());
     Map<String, Boolean> current = new LinkedHashMap<>();
     for (Consent c : history) current.putIfAbsent(c.getPurpose(), c.isGranted());
-    return Map.of("current", current);
+    return new ConsentStateResponse(current);
   }
 
   /**
@@ -278,7 +280,7 @@ public class GdprService {
 
   /** Procesní omezení (GDPR čl. 18) — blokuje neesenciální zpracování. */
   @Transactional
-  public Map<String, Object> setProcessingRestriction(Long userId, boolean restricted) {
+  public ProcessingRestrictionResponse setProcessingRestriction(Long userId, boolean restricted) {
     User actor = current.require();
     User target = users.findByIdForUpdate(userId)
         .orElseThrow(() -> ApiException.notFound("USER_NOT_FOUND", "Uživatel nenalezen."));
@@ -286,6 +288,6 @@ public class GdprService {
     users.save(target);
     audit.log(actor.getId(), "PROCESSING_RESTRICTION_UPDATED", "user", userId, "GDPR_ART_18",
         "restricted=" + restricted);
-    return Map.of("userId", userId, "restricted", restricted);
+    return new ProcessingRestrictionResponse(userId, restricted);
   }
 }

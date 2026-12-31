@@ -121,7 +121,7 @@ class NotificationServiceTest {
   @Test
   void unreadCountIsScopedToCurrentUser() {
     when(notifications.countByUserIdAndReadAtIsNull(1L)).thenReturn(3L);
-    assertThat(service.unreadCount()).containsEntry("unread", 3L);
+    assertThat(service.unreadCount().unread()).isEqualTo(3L);
   }
 
   @Test
@@ -135,7 +135,7 @@ class NotificationServiceTest {
   @Test
   void markAllReadReturnsChangedCount() {
     when(notifications.markAllRead(eq(1L), any(OffsetDateTime.class))).thenReturn(5);
-    assertThat(service.markAllRead()).containsEntry("marked", 5);
+    assertThat(service.markAllRead().marked()).isEqualTo(5);
   }
 
   @Test
@@ -153,14 +153,15 @@ class NotificationServiceTest {
 
     assertThat(page.data()).hasSize(1);
     assertThat(page.nextCursor()).isEqualTo("10");
-    assertThat(page.data().get(0)).containsEntry("listingId", 7L).containsEntry("read", false);
+    assertThat(page.data().get(0).listingId()).isEqualTo(7L);
+    assertThat(page.data().get(0).read()).isFalse();
   }
 
   @Test
   void markReadUsesCurrentUserScope() {
     when(notifications.existsById(10L)).thenReturn(true);
     when(notifications.markRead(eq(10L), eq(1L), any(OffsetDateTime.class))).thenReturn(1);
-    assertThat(service.markRead(10L)).containsEntry("read", true);
+    assertThat(service.markRead(10L).read()).isTrue();
     verify(notifications).markRead(eq(10L), eq(1L), any(OffsetDateTime.class));
   }
 
