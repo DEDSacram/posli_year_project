@@ -36,8 +36,6 @@
     <string name="logout">Odhlásit</string>
     <string name="account">Můj účet</string>
     <string name="admin">Administrace</string>
-    <string name="server_url">Adresa serveru</string>
-    <string name="save">Uložit</string>
     <string name="delete_account">Smazat účet</string>
     <string name="report_hint">Důvod hlášení…</string>
     <string name="report_btn">Nahlásit</string>
@@ -559,14 +557,10 @@
     <string name="more_favorites">♡ Oblíbené</string>
     <string name="more_guest_info">Nepřihlášen (host) — prohlížet lze bez účtu. Pro prodej, chat a oblíbené uložené v profilu se přihlaste.</string>
     <string name="more_messages">Zprávy</string>
-    <string name="more_server_saved">Uloženo: %1$s</string>
     <string name="more_welcome">Vítejte v PosliToDal</string>
     <string name="no_new_notifications">Žádná nová oznámení.</string>
     <string name="notifications_error_load">Upozornění se nenačetla</string>
     <string name="notifications_with_count">Upozornění (%1$d)</string>
-    <string name="server_url_help">Výchozí http://10.0.2.2:8081 (emulátor). Na telefonu zadejte adresu počítače v síti.</string>
-
-    <!-- Administrace -->
     <string name="admin_audit_actor">aktor #%1$s</string>
     <string name="admin_audit_empty">Záznamy nejsou.</string>
     <string name="admin_audit_filter_hint">Filtrovat podle akce (např. TRADER_VERIFICATION_APPROVED)…</string>

@@ -7,7 +7,6 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -108,16 +107,6 @@ class MoreFragment : Fragment() {
             NotificationsActivity.open(requireContext())
         }
         btnReadAll.setOnClickListener { markAllNotificationsRead() }
-
-        val serverUrl = view.findViewById<EditText>(R.id.server_url)
-        serverUrl.setText(client.baseUrl())
-        view.findViewById<View>(R.id.btn_save_server).setOnClickListener {
-            client.setBaseUrl(serverUrl.text.toString())
-            client = BazarClient.get(requireContext())
-            serverUrl.setText(client.baseUrl())
-            Toast.makeText(requireContext(), getString(R.string.more_server_saved, client.baseUrl()), Toast.LENGTH_SHORT).show()
-            refresh()
-        }
 
         refresh()
         return view
